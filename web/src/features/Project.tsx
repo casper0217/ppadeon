@@ -228,9 +228,17 @@ export default function Project({
               </form>
             ) : st == "완료" ? (
               <>
-                <p>
-                  모든 컷이 승인되었습니다. 아래에서 승인본을 다운로드하세요.
-                </p>
+                <p>모든 컷이 승인되었습니다.</p>
+                {brand && (
+                  <div className="actions">
+                    <a
+                      className="primary"
+                      href={`/api/jobs/${j.id}/approved-photos.zip`}
+                    >
+                      승인본 ZIP 다운로드
+                    </a>
+                  </div>
+                )}
                 {studio &&
                   j.returnState == "반환 대기" &&
                   button("return", "제품 반환 발송 완료")}
