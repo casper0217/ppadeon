@@ -1,3 +1,5 @@
+export const MAX_UPLOAD_BYTES = 12_000_000;
+
 export async function api(path, b?: any) {
   const r = await fetch(
     "/api/" + path,
