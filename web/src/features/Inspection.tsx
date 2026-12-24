@@ -11,11 +11,18 @@ type Review = {
     samples: Version[];
   };
   brand: boolean;
+  reviewEnabled: boolean;
   view: (url: string) => void;
   decide: (i: number, approve: boolean, note: string) => void;
 };
 
-export default function Inspection({ job, brand, view, decide }: Review) {
+export default function Inspection({
+  job,
+  brand,
+  reviewEnabled,
+  view,
+  decide,
+}: Review) {
   const latest = job.files.map((a) => a.at(-1)!);
   const next = latest.findIndex((f) => f.result === "대기");
   const [index, choose] = useState(next < 0 ? 0 : next);
@@ -89,6 +96,7 @@ export default function Inspection({ job, brand, view, decide }: Review) {
           key={index}
           onSubmit={(e) => {
             e.preventDefault();
+            if (!reviewEnabled) return;
             decide(
               index,
               false,
@@ -96,6 +104,9 @@ export default function Inspection({ job, brand, view, decide }: Review) {
             );
           }}
         >
+          {!reviewEnabled && (
+            <p className="warn">구독 복구 후 이 컷을 검수할 수 있습니다.</p>
+          )}
           <label>
             반려 사유
             <input
@@ -103,17 +114,19 @@ export default function Inspection({ job, brand, view, decide }: Review) {
               placeholder="수정할 위치와 원하는 결과를 입력하세요."
               maxLength={500}
               required
+              disabled={!reviewEnabled}
             />
           </label>
           <div className="actions">
             <button
               className="primary"
               type="button"
+              disabled={!reviewEnabled}
               onClick={() => decide(index, true, "")}
             >
               <CheckCircle2 size={18} />이 컷 승인
             </button>
-            <button>반려</button>
+            <button disabled={!reviewEnabled}>반려</button>
           </div>
         </form>
       )}
