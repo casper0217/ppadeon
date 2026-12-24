@@ -1,4 +1,3 @@
-import json
 import re
 import secrets
 from contextlib import ExitStack
@@ -8,12 +7,12 @@ from tempfile import SpooledTemporaryFile
 from typing import Annotated
 from zipfile import ZipFile
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image, ImageOps
 from starlette.background import BackgroundTask
 
-from . import core
+from . import cloud, core, storage
 from .core import (
     PRICE_UNITS,
     SPECIALTIES,
@@ -39,7 +38,7 @@ def upload(file: UploadFile, job: int = 0, u=Depends(me), db=Depends(tx)):
         ).fetchone()
         require(
             owned
-            and json.loads(owned["doc"])["status"]
+            and core.decode(owned["doc"])["status"]
             in ["샘플 촬영", "샘플 수정", "본 촬영", "수정 요청"]
         )
     raw = file.file.read(12_000_001)
@@ -62,7 +61,10 @@ def upload(file: UploadFile, job: int = 0, u=Depends(me), db=Depends(tx)):
     except (OSError, Image.DecompressionBombError, ValueError):
         check(False, "정상적인 JPG 또는 PNG 파일을 선택해 주세요.")
     key = secrets.token_hex(18) + (".jpg" if not job or im.format == "JPEG" else ".png")
-    (core.DATA / key).write_bytes(raw)
+    if cloud.CLOUD:
+        storage.put(key, raw)
+    else:
+        (core.DATA / key).write_bytes(raw)
     db.execute("INSERT INTO photos VALUES(?,?,?,0)", (key, u["id"], job))
     return "/api/photo/" + key
 
@@ -76,13 +78,15 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
             "SELECT doc FROM jobs WHERE id=? AND brand=?", (f["job"], u["id"])
         ).fetchone()
         if row:
-            doc = json.loads(row["doc"])
+            doc = core.decode(row["doc"])
             submitted = any(
                 it.get("photo") == "/api/photo/" + key
                 for group in [doc["samples"], *doc["files"]]
                 for it in group
             )
     require(f and (f["public"] or u and (u["id"] == f["owner"] or submitted)))
+    if cloud.CLOUD:
+        return Response(storage.get(key), media_type=storage.content_type(key))
     return FileResponse(
         core.DATA / key,
         headers={
@@ -103,7 +107,7 @@ def approved_photos(
         "SELECT studio, doc FROM jobs WHERE id=? AND brand=?", (job_id, u["id"])
     ).fetchone()
     require(job, "프로젝트를 찾을 수 없습니다.", 404)
-    doc = json.loads(job["doc"])
+    doc = core.decode(job["doc"])
     versions = doc["files"]
     require(
         doc["status"] == "완료"
@@ -130,15 +134,18 @@ def approved_photos(
             404,
         )
         extension = key.rsplit(".", 1)[1]
-        photos.append((core.DATA / key, f"cut-{index:02d}-v{len(items)}.{extension}"))
+        photos.append((key, f"cut-{index:02d}-v{len(items)}.{extension}"))
 
     # JPEG and PNG are already compressed. Larger archives spill to a temporary file.
     with ExitStack() as resources:
         output = resources.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
         try:
             with ZipFile(output, "w") as archive:
-                for path, filename in photos:
-                    archive.write(path, filename)
+                for key, filename in photos:
+                    if cloud.CLOUD:
+                        archive.writestr(filename, storage.get(key))
+                    else:
+                        archive.write(core.DATA / key, filename)
         except FileNotFoundError as exc:
             raise HTTPException(404, "승인본을 찾을 수 없습니다.") from exc
         output.seek(0)

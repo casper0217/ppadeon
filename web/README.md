@@ -1,6 +1,6 @@
 # 빠던 웹 v2.4
 
-React / TypeScript / Vite, FastAPI, SQLite로 구성한 Windows 로컬 MVP입니다. 웹은 기존 옷결 실행 환경과 독립적입니다. 편집한 JPG 또는 PNG를 웹에 직접 제출합니다.
+React / TypeScript / Vite와 FastAPI를 사용합니다. [Firebase Hosting · Cloud Run · Supabase 배포 가이드](../docs/deployment.md)에 클라우드 환경을 정리했습니다. 아래 실행 방법은 SQLite 기반 Windows 로컬 환경을 기준으로 합니다. 웹은 기존 옷결 실행 환경과 독립적입니다. 편집한 JPG 또는 PNG를 웹에 직접 제출합니다.
 
 로그인 후 홈은 브랜드 /brand, 스튜디오 /studio, 관리자 /admin으로 구분됩니다. 관리자 메뉴의 /members에서 구독을 변경하고 /audit에서 기록을 확인합니다.
 

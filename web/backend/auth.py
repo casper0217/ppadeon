@@ -1,25 +1,24 @@
 import hashlib
 import hmac
 import secrets
-import sqlite3
 import time
-from contextlib import closing
 from typing import Literal
 
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import cloud
 from .core import (
     COOKIE,
     DEMO,
     check,
-    connect,
     hasher,
     me,
     public,
     require,
     session_id,
+    transaction,
     tx,
 )
 
@@ -80,16 +79,25 @@ def verify(row, password):
     return hmac.compare_digest(value, legacy.hex())
 
 
-def limit(req: Request):
+def throttle(req: Request, identity: str = ""):
     client = req.client.host if req.client else "unknown"
+    if cloud.CLOUD and identity:
+        # A shared reverse proxy is not a unique client.
+        client = hashlib.sha256(identity.lower().encode()).hexdigest()
     now = time.time()
-    with closing(connect()) as db, db:
+    with transaction() as db:
+        if cloud.CLOUD:
+            db.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (client,))
         db.execute("DELETE FROM auth_attempts WHERE at<?", (now - 300,))
         attempts = db.execute(
-            "SELECT count(*) FROM auth_attempts WHERE client=?", (client,)
-        ).fetchone()[0]
+            "SELECT count(*) AS total FROM auth_attempts WHERE client=?", (client,)
+        ).fetchone()["total"]
         require(attempts < 15, "잠시 후 다시 로그인해 주세요.", 429)
         db.execute("INSERT INTO auth_attempts VALUES(?,?)", (client, now))
+
+
+def limit(req: Request):
+    throttle(req)
 
 
 def issue(db, res, req, uid):
@@ -107,14 +115,14 @@ def issue(db, res, req, uid):
         token,
         httponly=True,
         samesite="strict",
-        secure=req.url.scheme == "https",
+        secure=cloud.CLOUD or req.url.scheme == "https",
         max_age=43200,
     )
 
 
 def limit_login(req: Request, b: Login):
     if b.mode in ("login", "admin", "join"):
-        limit(req)
+        throttle(req, b.email or "")
     return b
 
 
@@ -141,20 +149,18 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
             check(b.agree and b.role and b.name and b.name.strip())
             check(len(b.password.strip()) >= 12, "비밀번호는 12자 이상 입력해 주세요.")
             check(email != "admin@ppadeon.local")
-            try:
-                db.execute(
-                    "INSERT INTO users(email,name,role,salt,pw) VALUES(?,?,?,'',?)",
-                    (
-                        email,
-                        "입점 준비 중"
-                        if b.company and b.role == "studio"
-                        else b.name.strip(),
-                        b.role,
-                        hasher.hash(b.password),
-                    ),
-                )
-            except sqlite3.IntegrityError:
-                check(False, "해당 이메일로 가입할 수 없습니다.")
+            created = db.execute(
+                "INSERT INTO users(email,name,role,salt,pw) VALUES(?,?,?,'',?) ON CONFLICT(email) DO NOTHING RETURNING id",
+                (
+                    email,
+                    "입점 준비 중"
+                    if b.company and b.role == "studio"
+                    else b.name.strip(),
+                    b.role,
+                    hasher.hash(b.password),
+                ),
+            )
+            check(created.fetchone(), "해당 이메일로 가입할 수 없습니다.")
         user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if b.mode == "join" and b.company:
             c = b.company
@@ -168,7 +174,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                     user["id"],
                     c.name,
                     c.registration or None,
-                    c.overseas,
+                    int(c.overseas),
                     c.industry,
                     c.size,
                     c.referrer,

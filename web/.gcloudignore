@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!requirements-cloud.txt
+!server.py
+!backend/
+backend/*
+!backend/*.py

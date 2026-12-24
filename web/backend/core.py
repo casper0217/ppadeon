@@ -4,11 +4,13 @@ import os
 import secrets
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request
+
+from . import cloud
 
 hasher = PasswordHasher()
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,7 +20,10 @@ DATA = Path(
         ROOT / ("data/demo-v24" if os.getenv("PPA_DEMO") == "1" else "data/private"),
     )
 )
-DATA.mkdir(exist_ok=True, parents=True)
+if cloud.CLOUD:
+    cloud.validate()
+else:
+    DATA.mkdir(exist_ok=True, parents=True)
 DEMO = os.getenv("PPA_DEMO") == "1"
 # Service rates are stored separately from the final project quote.
 SPECIALTIES = (
@@ -45,9 +50,29 @@ catalog = [
 
 
 def connect():
+    if cloud.CLOUD:
+        raise RuntimeError("Local SQLite is disabled in cloud mode")
     db = sqlite3.connect(DATA / "web.sqlite", check_same_thread=False)
     db.row_factory = sqlite3.Row
     return db
+
+
+@contextmanager
+def transaction():
+    if cloud.CLOUD:
+        with cloud.transaction() as db:
+            yield db
+    else:
+        with closing(connect()) as db, db:
+            yield db
+
+
+def locked(sql):
+    return sql + " FOR UPDATE" if cloud.CLOUD else sql
+
+
+def decode(value):
+    return json.loads(value) if isinstance(value, str) else value
 
 
 def encode(x):
@@ -55,8 +80,11 @@ def encode(x):
 
 
 def init():
-    with closing(connect()) as db, db:
-        db.executescript("""
+    with transaction() as db:
+        if cloud.CLOUD:
+            db.execute("SELECT id FROM users LIMIT 0")
+        else:
+            db.executescript("""
         CREATE TABLE IF NOT EXISTS social_accounts(provider TEXT,subject TEXT,uid INTEGER REFERENCES users(id),PRIMARY KEY(provider,subject));
         CREATE TABLE IF NOT EXISTS social_flows(token TEXT PRIMARY KEY,provider TEXT,state TEXT,role TEXT,subject TEXT,expires REAL);
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT,
@@ -68,13 +96,15 @@ def init():
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, msg TEXT);
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER);
         """)
-        db.execute("CREATE TABLE IF NOT EXISTS auth_attempts (client TEXT, at REAL)")
-        db.execute(
-            "CREATE INDEX IF NOT EXISTS attempts_by_client ON auth_attempts(client,at)"
-        )
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER, studio INTEGER, PRIMARY KEY(uid,studio))"
-        )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS auth_attempts (client TEXT, at REAL)"
+            )
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS attempts_by_client ON auth_attempts(client,at)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER, studio INTEGER, PRIMARY KEY(uid,studio))"
+            )
         if DEMO:
             for i, (name, cat, city, pic, price) in enumerate(catalog, 1):
                 db.execute(
@@ -102,7 +132,7 @@ def init():
                 )
             salt = secrets.token_hex(16)
             db.execute(
-                "INSERT OR IGNORE INTO users(email,name,role,salt,pw) VALUES('admin@ppadeon.local','운영자','admin',?,?)",
+                "INSERT INTO users(email,name,role,salt,pw) VALUES('admin@ppadeon.local','운영자','admin',?,?) ON CONFLICT(email) DO NOTHING",
                 (salt, hasher.hash(os.environ["PPA_ADMIN_PASSWORD"])),
             )
 
@@ -117,10 +147,11 @@ def check(ok, msg="입력 내용을 확인해 주세요."):
 
 
 def tx(req: Request):
-    with closing(connect()) as db, db:
+    with transaction() as db:
         if req.method != "GET":
             require(req.headers.get("x-ppadeon") == "web")
-            db.execute("BEGIN IMMEDIATE")
+            if not cloud.CLOUD:
+                db.execute("BEGIN IMMEDIATE")
         yield db
 
 
@@ -137,7 +168,7 @@ def public(u):
         name=u["name"],
         role=u["role"],
         active=u["active"],
-        **json.loads(u["profile"]),
+        **decode(u["profile"]),
     )
 
 
@@ -150,7 +181,7 @@ def string(b, key, n=500):
     return v.strip()
 
 
-COOKIE = "ppd_demo24" if DEMO else "ppd_sid"
+COOKIE = "__session" if cloud.CLOUD else ("ppd_demo24" if DEMO else "ppd_sid")
 
 
 def session_id(req):
