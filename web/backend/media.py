@@ -1,10 +1,17 @@
 import json
+import re
 import secrets
+from contextlib import ExitStack
 from io import BytesIO
+from sqlite3 import Connection, Row
+from tempfile import SpooledTemporaryFile
+from typing import Annotated
+from zipfile import ZipFile
 
-from fastapi import APIRouter, Depends, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image, ImageOps
+from starlette.background import BackgroundTask
 
 from . import core
 from .core import (
@@ -81,6 +88,67 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/api/jobs/{job_id}/approved-photos.zip")
+def approved_photos(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+):
+    require(u and u["role"] == "brand")
+    job = db.execute(
+        "SELECT studio, doc FROM jobs WHERE id=? AND brand=?", (job_id, u["id"])
+    ).fetchone()
+    require(job, "프로젝트를 찾을 수 없습니다.", 404)
+    doc = json.loads(job["doc"])
+    versions = doc["files"]
+    require(
+        doc["status"] == "완료"
+        and bool(versions)
+        and len(versions) == len(doc["cuts"])
+        and all(items and items[-1]["result"] == "승인" for items in versions),
+        "모든 필수 컷을 승인한 후 다운로드할 수 있습니다.",
+        409,
+    )
+
+    photos = []
+    for index, items in enumerate(versions, start=1):
+        match = re.fullmatch(
+            r"/api/photo/([0-9a-f]{36}\.(?:jpg|png))", items[-1]["photo"]
+        )
+        require(match, "승인본을 찾을 수 없습니다.", 404)
+        key = match[1]
+        require(
+            db.execute(
+                "SELECT 1 FROM photos WHERE id=? AND owner=? AND job=?",
+                (key, job["studio"], job_id),
+            ).fetchone(),
+            "승인본을 찾을 수 없습니다.",
+            404,
+        )
+        extension = key.rsplit(".", 1)[1]
+        photos.append((core.DATA / key, f"cut-{index:02d}-v{len(items)}.{extension}"))
+
+    # JPEG and PNG are already compressed. Larger archives spill to a temporary file.
+    with ExitStack() as resources:
+        output = resources.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
+        try:
+            with ZipFile(output, "w") as archive:
+                for path, filename in photos:
+                    archive.write(path, filename)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "승인본을 찾을 수 없습니다.") from exc
+        output.seek(0)
+        return StreamingResponse(
+            iter(lambda: output.read(1024 * 1024), b""),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="project-{job_id}.zip"',
+                "Cache-Control": "private, no-store",
+            },
+            background=BackgroundTask(resources.pop_all().close),
+        )
 
 
 def asset(b, u, db, job):
