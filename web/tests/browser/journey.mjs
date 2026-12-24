@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -95,6 +95,7 @@ try {
   await p.locator("button.kakao").click();
   await p.getByRole("status").waitFor();
   await click("브랜드");
+  await p.waitForURL("**/brand");
 
   await p.goto(url);
   await p.waitForURL("**/brand");
@@ -152,11 +153,29 @@ try {
   await switchTo("브랜드");
   await click("샘플 승인");
   await switchTo("스튜디오");
+  const orderButton = p.getByRole("button", { name: "작업지시 JSON 받기" });
+  const downloadOrder = async () => {
+    const [file] = await Promise.all([
+      p.waitForEvent("download"),
+      orderButton.click(),
+    ]);
+    assert.match(file.suggestedFilename(), /^work-order-\d+-r\d+\.json$/);
+    await wait();
+    return JSON.parse(readFileSync(await file.path(), "utf8"));
+  };
+  assert.equal(await orderButton.count(), 0);
   await click("본 촬영 시작");
+  const originalOrder = await downloadOrder();
+  assert.equal(originalOrder.stage, "main");
+  assert.deepEqual(
+    originalOrder.products.flatMap((p) => p.cuts.map((c) => c.needsSubmission)),
+    [true, true],
+  );
   await upload(0);
   await upload(1);
   await click("결과물 제출");
   await switchTo("브랜드");
+  assert.equal(await orderButton.count(), 0);
   await p.locator(".review").waitFor();
   if (process.env.PREVIEW) {
     await p.locator(".review").evaluate((el) => el.scrollIntoView());
@@ -168,6 +187,13 @@ try {
   await fill("note", "경계 잘림");
   await click("반려");
   await switchTo("스튜디오");
+  const revisionOrder = await downloadOrder();
+  assert.equal(revisionOrder.stage, "revision");
+  assert.ok(revisionOrder.revision > originalOrder.revision);
+  assert.deepEqual(
+    revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.needsSubmission)),
+    [false, true],
+  );
   await upload(0);
   await click("결과물 제출");
   await switchTo("브랜드");
