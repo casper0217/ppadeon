@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옷결 · 상품 사진 편집실</title><link rel="icon" href="mark.ico"><link rel="stylesheet" href="style.css"><script defer src="editor.js"></script></head>
+<body>
+<header>
+<div class="brand"><span class="symbol"><svg viewBox="0 0 32 32"><path d="M13 8a3 3 0 1 1 4 3v2l11 7q2 2-1 3H5q-3-1-1-3l10-6M11 20l5-3 5 3"/></svg></span>옷결</div>
+<div class="sub">상품 사진 편집실　4.0 시험판</div><span class="grow"></span>
+<button class="plain" id="guide" data-i="help">사용법</button>
+<button class="outline" id="save" data-i="save" disabled>현재 사진 저장</button>
+<button class="primary" id="batch" data-i="box" disabled>일괄 저장</button>
+</header>
+<main>
+<aside class="left">
+<div class="line"><h2>작업 목록 <span id="count">0</span></h2><span class="grow"></span><button class="icon" data-i="trash" id="remove" title="선택한 사진을 목록에서 빼기" disabled></button></div>
+<button class="add" id="add" data-i="plus">사진 추가</button>
+<input type="file" accept=".jpg,.jpeg,.webp,.png" id="files" multiple hidden>
+<div id="list"></div>
+<div class="foot"><button class="plain" id="samples" data-i="photo" hidden>예제 사진 불러오기</button>
+<div class="note"><i data-i="shield"></i>이 PC에서만 처리해요</div></div>
+</aside>
+<section class="center">
+<div class="bar"><div class="tools"><button class="icon" id="undo" data-i="undo" title="실행 취소 (Ctrl+Z)" disabled></button><button class="icon" id="redo" data-i="redo" title="다시 실행 (Ctrl+Y)" disabled></button></div>
+<div class="seg" id="modes"><button data-mode="before">원본</button><button data-mode="split" data-i="split">비교</button><button class="on" data-mode="after">보정본</button></div>
+<button class="plain axis" data-i="axis" id="axis" aria-pressed="false">중심선</button></div>
+<div id="view">
+<div id="paper"><canvas id="edited" width="2000" height="3000"></canvas><canvas id="marks" width="2000" height="3000"></canvas><img id="before" alt="원본" draggable="false" hidden><div id="mid" hidden></div><div id="divider" hidden><b>‹ ›</b></div></div>
+<div id="cursor" hidden></div>
+<div id="empty"><div data-i="photo"></div><h1>보정할 사진을 여기에 놓으세요</h1><p>밝은 배경에서 의류 한 벌을 촬영한 사진이 가장 잘 맞아요.</p><button id="open" class="primary" data-i="plus">사진 선택</button><small>JPG · PNG · WEBP　/　여러 장 선택 가능</small></div>
+<div id="loading" hidden><div class="spinner"></div><b id="activity">사진을 분석하고 있어요</b></div>
+<div id="drop" hidden>놓아서 사진 추가</div>
+<div id="err" hidden><p id="why"></p><button class="primary" id="retry">다시 시도</button></div>
+</div>
+<div class="status"><span id="filename">사진을 추가해 주세요</span>
+<div class="zoom"><button id="minus" data-i="minus" class="icon" title="축소"></button><button id="scale" class="plain" title="화면에 맞춤">100%</button><button id="plus" data-i="plus" class="icon" title="확대"></button><button id="fit" data-i="fit" class="icon" title="화면에 맞춤"></button></div>
+<span id="dimensions"></span></div>
+</section>
+<aside class="right">
+<div class="tabs"><button id="autoTab" class="active" data-i="tune">자동 보정</button><button id="handTab" data-i="brush">부분 수정</button></div>
+<div id="options"><button class="apply" id="inspect">실제 크기 검수 · 펜툴</button>
+<section style="padding:14px 20px;background:#eff7f4;line-height:1.7">
+<b>작업 순서</b>
+<select id="order" aria-label="부분 수정 순서">
+<option value="early">대칭 → 부분 수정 → 통합 누끼 → 목 복원</option>
+<option value="late">대칭 → 통합 누끼 → 목 복원 → 부분 수정</option></select>
+<p>선명도 → 크기·여백 → 배경 → 저장</p>
+</section>
+<div id="autoBox"><section><div class="line"><h2>좌우 대칭</h2><span class="grow"></span><output id="powerVal"></output></div>
+<input id="power" aria-label="좌우 대칭 강도" type="range" min="0" max="100" value="85">
+<div class="ends"><span>유지</span><span>강하게</span></div>
+<button class="apply" id="manualStart">대칭 적용 후 부분 수정</button></section>
+<section>
+<label for="shoot" class="field">촬영 방식</label>
+<select id="shoot"><option value="studio">행거 · 밝은 배경판</option><option value="wall">벽면 · 기존 방식</option></select>
+<div class="line"><h2>통합 누끼 · 그림자 제거</h2><span class="grow"></span><label class="switch"><input type="checkbox" id="cut" checked aria-label="배경 분리"><span></span></label></div>
+<p>패더 0 px · 경계 흐림 없음</p><label class="field" for="precision">행거 촬영 · 누끼 품질</label><select id="precision"><option value="C" selected>C 정밀 · AI와 원본 대조</option><option value="A">빠르게 · 기본 누끼</option></select>
+<select id="edge" aria-label="누끼 경계"><option value="auto">자동 · 셔링과 굴곡 보호</option><option value="smooth">일반 의류 · 옆선 정리</option><option value="fur">모 · 퍼 잔털 보존</option><option value="old">기존 누끼</option></select><p id="fitHelp">옷 종류에 맞춰 크기와 여백을 맞춰요.</p>
+<div class="line neck"><label for="neck" id="neckLabel">허리 집게 보정</label><span class="grow"></span><label class="switch"><input type="checkbox" id="neck" checked><span></span></label></div>
+<div id="pinBox">
+<label for="pins" class="field">고정핀</label>
+<select id="pins"><option value="auto">자동 감지 후 지우기</option><option value="review">위치만 확인</option><option value="off">핀 없음 · 패딩 등</option></select>
+<div id="pinLine" hidden><span id="pinText"></span><button id="pinZoom" class="plain">확대</button></div>
+</div>
+</section>
+<section>
+<h2>선명도</h2>
+<label>선명도 <output id="sharpVal">0%</output><input id="sharp" type="range" min="0" max="100" value="0"></label>
+<div class="line space"><h2>화면 채우기</h2><span class="grow"></span><output id="sizeVal"></output></div>
+<input id="size" aria-label="화면 채우기" type="range" min="62" max="94" value="89">
+<div class="ends"><span>여백 넓게</span><span>좁게</span></div>
+<button class="apply" id="apply" data-i="magic">설정 적용</button><button class="textBtn" id="applyAll">모든 사진에 같은 설정 적용</button>
+</section>
+</div>
+<div id="handBox" hidden><section><button class="apply" id="finish">다음 단계 적용 · 결과 보기</button><p id="flowHint"></p></section>
+<section><h2>수정 도구</h2>
+<div id="palette">
+<button data-tool="pan" class="on" data-i="hand">이동</button><button data-tool="push" data-i="wind">유동화</button>
+<button data-tool="erase" data-i="erase">지우기</button><button data-tool="restore" data-i="brush">살리기</button>
+<button data-tool="heal" data-i="heal">메우기</button><button data-tool="clone" data-i="stamp">도장</button>
+</div>
+<p id="toolTip"></p>
+<button class="outline" id="source" hidden>도장 원본 위치 지정</button>
+<div class="line space"><label for="radius">브러시 크기</label><span class="grow"></span><output id="radiusVal"></output></div><input type="range" id="radius" min="4" max="350" value="64">
+<button class="textBtn" id="reset">부분 수정 초기화</button>
+</section></div>
+<section>
+<h2>배경색</h2><div class="swatches" id="colors"></div>
+<div class="line choice"><input type="color" id="color" value="#ffffff" aria-label="직접 고른 배경색"><input type="text" maxlength="7" value="#FFFFFF" id="hex" aria-label="배경 색상 코드"><button class="outline" data-i="grid" id="checker">투명 확인</button></div>
+</section>
+<div class="info" id="report"><b>자동 보정 안내</b><p>사진을 추가하면 순서대로 보정해요. 원본 파일은 그대로 유지돼요.</p></div>
+</div>
+</aside>
+</main>
+<dialog id="export"><div class="line"><h1 id="titleSave">보정본 저장</h1><span class="grow"></span><button class="icon close" data-i="close" title="닫기"></button></div>
+<p id="summary"></p>
+<h2>파일 형식</h2><div class="formats" style="display:grid;grid-template-columns:1fr 1fr"><label><input type="radio" name="format" value="png">투명 PNG</label><label><input type="radio" name="format" value="jpeg">배경 JPG</label><label><input type="radio" name="format" value="psd">레이어 PSD</label><label><input type="radio" name="format" value="all" checked>세 형식 모두</label></div>
+<h2>출력 픽셀</h2><select id="resolution"><option value="0">원본 크기</option><option value="3000">3000 × 4500</option><option value="4000">4000 × 6000</option><option value="-1">직접 입력</option><option value="2000">2,000 × 3,000 px</option><option value="1000">1,000 × 1,500 px</option></select>
+<div id="dims" hidden><input type="number" id="pw" value="3333" style="width:90px"> × <input type="number" id="ph" value="5000" style="width:90px"> px <label><input type="checkbox" checked id="ratio"> 2:3 유지</label></div>
+<p><label>해상도 <input type="number" id="dpi" min="1" max="1200" value="1200" style="width:80px"> PPI</label>　<label>JPG 품질 <input type="number" id="quality" value="98" style="width:62px"> %</label></p>
+<p>최대 2,400만 화소 · 긴 변 8,000px. 비율이 다르면 여백이 추가돼요. 원본보다 키워도 디테일은 늘지 않아요.</p>
+<p id="caption"></p><button id="download" class="primary" data-i="save">저장하기</button></dialog>
+<dialog id="help"><div class="line"><h1>옷결 사용법</h1><span class="grow"></span><button class="icon close" data-i="close" title="닫기"></button></div>
+<h2>01　사진을 놓으면 자동으로 시작해요</h2><p>밝은 단색 배경의 정면 상품 사진을 사용하세요. 투명 PNG는 기존 누끼를 사용해요. 분리가 어려우면 상품 분리를 끄고 설정을 적용하세요.</p>
+<h2>02　핀과 원단을 확인해요</h2><p>행거 모드에서는 작은 고정핀을 주변 원단으로 메워요. 핀이 있는 옷은 확대 버튼으로 위치를 확인하세요. 패딩은 핀 없음을 선택하고 설정 적용을 누르세요. 비교 선을 끌거나 휠로 확대하고 스페이스바를 누른 채 끌어 이동하세요.</p>
+<h2>03　부분 수정으로 마무리해요</h2><p>옷걸이, 택, 밑단 지퍼를 확인하세요. 안쪽은 메우기와 도장으로 정리하고, 외곽은 지우기와 살리기로 수정하세요. Ctrl+Z로 실행 취소, Ctrl+Y로 다시 실행해요.</p>
+<h2>04　사진을 저장해요</h2><p>PSD는 제품과 배경을 두 레이어로 나눠요. PNG에는 투명 배경이, JPG에는 선택한 배경색이 적용돼요. 여러 파일은 ZIP으로 저장해요. 창을 닫거나 새로고침하기 전에 보정본을 저장하세요.</p></dialog>
+<div id="toast" hidden role="status"></div>
+<dialog id="proof" style="width:95vw;max-width:95vw;padding:14px"><div class="line"><b>누끼 검수　<span id="actual"></span></b><span class="grow"></span>
+<button id="whole">전체</button><button id="z1">100%</button><button id="z2">200%</button><button id="z4">400%</button><button id="z8">800%</button>
+<select id="backProof" style="width:110px"><option value="#888">회색</option><option value="#111">검정</option><option value="#fff">흰색</option></select><button class="close">닫기</button></div>
+<div id="scrollProof" style="height:66vh;overflow:auto;background:#888;margin:12px 0"><div id="sheetProof" style="position:relative;margin:auto"><canvas id="proofPhoto"></canvas><canvas id="trace"></canvas></div></div>
+<div class="line"><label><input id="curve" type="checkbox" checked> 곡선</label><button id="samPick">SAM 2 부분 선택</button><button id="popNode">마지막 점 취소</button><button id="clearNodes">점 초기화</button><span class="grow"></span><button id="penKeep">원단 살리기</button><button class="primary" id="penCut">영역 지우기</button></div>
+<p id="proofNote">수정할 곳을 따라 점을 찍고 드래그로 조정하세요. 곡선을 끄면 직선으로 연결돼요. 적용 후 Ctrl+Z로 취소할 수 있어요.</p>
+</dialog><style>#sheetProof canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}#trace{cursor:crosshair;touch-action:none}#proof button{padding:7px 12px;border:1px solid #ccdcd6;border-radius:8px}#inspect{margin:12px 5%;width:90%}</style></body></html>
