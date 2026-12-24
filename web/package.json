@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
-    "test:e2e":"node tests/browser/journey.mjs",
+    "test:e2e":"node tests/browser/journey.mjs && node tests/browser/approved-zip.mjs",
     "check:ui":"node tests/browser/check.mjs"
   },
   "devDependencies": {
