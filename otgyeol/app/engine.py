@@ -227,7 +227,7 @@ def neckline(col,a):
     z[:]=np.rint(z*(1-weight)+fill*weight)
     return True
 
-def edit(b,strength=.85,mode='auto',occupancy=.89,neck=True,studio_mode=False,pin_mode='auto',edge='auto',large=0,precise=True):
+def edit(b,strength=.85,mode='auto',occupancy=.89,neck=True,studio_mode=False,pin_mode='auto',edge='auto',large=0,precise=True,native_cut=False):
     import studio
     kind=None;patches=[];pins=[];marks=[];guide=None
     rgb,alpha=load(b)
@@ -302,6 +302,12 @@ def edit(b,strength=.85,mode='auto',occupancy=.89,neck=True,studio_mode=False,pi
     if pins or patches:
         fixed=Image.fromarray(studio.retouch(src,patches,pins if pin_mode=='auto' else []))
     if guide:fixed=studio.mend(fixed or rgb,guide)
+    if native_cut:
+        out=(fixed if fixed is not None else rgb).convert('RGBA')
+        mask=Image.fromarray(alpha)
+        if mask.size!=out.size:mask=mask.resize(out.size,Image.Resampling.BILINEAR)
+        out.putalpha(mask)
+        return out
     if scale<.7 and not large:
         rgb=rgb.resize((round(sw*scale*1.35),round(sh*scale*1.35)),Image.Resampling.LANCZOS)
         src=np.asarray(rgb)
