@@ -1,0 +1,533 @@
+.businessButton {
+  border: 1px solid #dde1e9;
+  border-radius: 10px;
+  background: white;
+  font-size: 14px;
+  padding: 9px 12px;
+}
+@media (max-width: 900px) {
+  .bar:has(.businessMenu) nav:not(.expanded) {
+    display: none;
+  }
+  .bar:has(.businessMenu) .menu {
+    display: flex;
+  }
+  .bar:has(.businessMenu) nav.expanded {
+    display: grid;
+    position: absolute;
+    top: 60px;
+    left: 0;
+    right: 0;
+    background: white;
+    padding: 20px;
+    box-shadow: 0 10px 20px #0001;
+  }
+}
+@media (max-width: 650px) {
+  .businessButton {
+    font-size: 12px;
+    padding: 8px;
+    gap: 2px;
+  }
+  .bar:has(.businessMenu) .right {
+    gap: 6px;
+  }
+  .bar:has(.businessMenu) .right > button[aria-label="검색"] {
+    display: none;
+  }
+  .bar:has(.businessMenu) .logo {
+    font-size: 19px;
+    gap: 3px;
+  }
+  .bar:has(.businessMenu) .logo svg {
+    width: 21px;
+  }
+}
+@media (max-width: 430px) {
+  .bar:has(.businessMenu) {
+    gap: 5px;
+  }
+  .bar:has(.businessMenu) .logo {
+    font-size: 17px;
+  }
+  .bar:has(.businessMenu) .businessButton {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+  .bar:has(.businessMenu) .logo svg,
+  .businessButton svg {
+    display: none;
+  }
+  .bar:has(.businessMenu) .join {
+    font-size: 11px;
+    padding: 7px 4px;
+  }
+}
+
+header .bar button {
+  transition-property: color, background-color, border-color;
+}
+
+.businessPage,
+.access {
+  --accent: #0667ff;
+  letter-spacing: -0.035em;
+  color: #15161a;
+}
+.businessPage header {
+  background: rgba(245, 249, 255, 0.78);
+  backdrop-filter: blur(20px);
+  border: 0;
+}
+.bizNav,
+.bizLogo,
+.bizLinks,
+.bizActions {
+  display: flex;
+  align-items: center;
+}
+.bizNav {
+  justify-content: space-between;
+  gap: 15px;
+  height: 58px;
+  padding: 0 2.6%;
+  max-width: 1480px;
+  margin: auto;
+}
+.bizLogo {
+  font-size: 23px;
+  font-weight: 860;
+  gap: 4px;
+  letter-spacing: -1.4px;
+}
+.bizLogo span {
+  font-size: 19px;
+}
+.bizLogo svg,
+.access header svg {
+  color: var(--accent);
+}
+.bizLinks {
+  gap: clamp(12px, 2vw, 35px);
+}
+.bizLinks a,
+.bizLinks button {
+  color: inherit;
+  font-size: 14px;
+  font-weight: 620;
+}
+.bizLinks a:first-child,
+.bizLinks a:hover,
+.bizLinks button:hover {
+  color: var(--accent);
+}
+.bizActions {
+  gap: 7px;
+  justify-content: center;
+}
+.bizActions > * {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 11px;
+  background: #fff;
+  color: #151619;
+  font-weight: 680;
+  font-size: 13px;
+  padding: 0 14px;
+  height: 35px;
+  box-shadow: 0 0 0 1px #00000005;
+}
+.bizActions .blue,
+.access .continue,
+.companyButtons button:last-child,
+#contact button {
+  background: var(--accent);
+  color: white;
+}
+.bizActions .dark {
+  background: #101116;
+  color: white;
+}
+.bizActions > *:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px #1e427526;
+}
+.bizHero {
+  min-height: max(640px, 100svh);
+  margin: -58px 0 0;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  text-align: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #c6d5e8;
+  padding: 160px 20px max(6vh, 44px);
+}
+.bizHero:before,
+.bizHero:after {
+  content: "";
+  position: absolute;
+  inset: -25px;
+  z-index: -1;
+}
+.bizHero:before {
+  background:
+    linear-gradient(41deg, #fdfcf9 18%, #faf9f8 46%, transparent 47%),
+    linear-gradient(115deg, #d6e3f6, #b1c2da 69%, #c2d0e2);
+  filter: blur(12px);
+}
+.bizHero:after {
+  background:
+    linear-gradient(
+      88deg,
+      transparent 19%,
+      #869fc34d 19.5%,
+      #829bbb5c 20.9%,
+      transparent 21.5%,
+      transparent 37%,
+      #7991b533 37.5%,
+      #a0b1cf4a 38.2%,
+      transparent 39%
+    ),
+    linear-gradient(175deg, transparent 55%, #fff6);
+  filter: blur(9px);
+}
+.bizHero strong {
+  color: var(--accent);
+  font-size: clamp(16px, 1.55vw, 22px);
+}
+.bizHero h1 {
+  font-size: clamp(38px, 4.45vw, 72px);
+  letter-spacing: -0.056em;
+  margin: 17px 0 22px;
+  font-weight: 810;
+  line-height: 1.29;
+  color: #06080d;
+}
+.bizHero p {
+  font-size: clamp(16px, 1.3vw, 20px);
+  color: #27282b;
+  line-height: 1.6;
+  font-weight: 520;
+}
+.bizHero .bizActions {
+  margin-top: 35px;
+  gap: 12px;
+}
+.bizHero .bizActions > * {
+  height: 50px;
+  padding: 0 22px;
+  font-size: 15px;
+  border-radius: 15px;
+}
+.bizBody {
+  width: min(1050px, 90%);
+  margin: auto;
+}
+.bizBody section {
+  margin: 0;
+  padding: 80px 0;
+  border-bottom: 1px solid #e8ebef;
+  scroll-margin-top: 58px;
+}
+.bizBody small,
+.bizBody button {
+  font-size: 16px;
+  color: var(--accent);
+  font-weight: 680;
+}
+.bizBody h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  margin: 14px 0 26px;
+}
+.bizBody p {
+  line-height: 1.7;
+}
+.bizSteps,
+#price {
+  display: grid;
+  gap: 26px;
+  grid-template-columns: repeat(3, 1fr);
+}
+.bizSteps article {
+  background: #f5f8ff;
+  border-radius: 20px;
+  padding: 30px;
+}
+.bizSteps svg {
+  color: var(--accent);
+}
+.bizSteps p {
+  margin: 0;
+}
+#price {
+  grid-template-columns: 1fr 40%;
+  align-items: center;
+  gap: 7%;
+}
+#price img {
+  border-radius: 20px;
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+}
+#contact form {
+  max-width: 580px;
+}
+#contact button {
+  border-radius: 12px;
+  height: 48px;
+}
+.access header {
+  padding: 0 24px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  position: static;
+}
+.access header button {
+  font-size: 17px;
+  font-weight: 720;
+}
+.accessBody {
+  padding: 70px 20px 55px;
+  display: flex;
+  justify-content: center;
+}
+.accessBody.chooser {
+  min-height: calc(100svh - 54px);
+  align-items: center;
+  padding: 46px 20px;
+}
+.accessCard {
+  width: min(100%, 400px);
+  text-align: center;
+}
+.accessCard h1 {
+  font-size: 24px;
+  letter-spacing: -0.045em;
+  font-weight: 730;
+  margin: 0 0 40px;
+}
+.chooser h1 {
+  font-size: clamp(22px, 4vw, 28px);
+  margin: 0 0 18px;
+}
+.chooser .accessCard > p {
+  color: #85878c;
+  font-weight: 540;
+  line-height: 1.55;
+  margin: 0 0 48px;
+}
+.social {
+  display: grid;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+.social button,
+.emailStart,
+.companyButtons button,
+.continue,
+.typeSelect button {
+  border: 1px solid #e0e2e6;
+  border-radius: 14px;
+  height: 48px;
+  font-weight: 620;
+  font-size: 15px;
+  width: 100%;
+}
+.social .kakao {
+  background: #fee500;
+  border-color: #fee500;
+  color: #111;
+}
+.social b {
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 950;
+  display: flex;
+}
+.naver b {
+  color: #03c75a;
+}
+.google b {
+  background: conic-gradient(
+    #4285f4 0 27%,
+    #34a853 27% 58%,
+    #fbbc05 58% 71%,
+    #ea4335 71%
+  );
+  background-clip: text;
+  color: transparent;
+}
+.social p {
+  font-size: 14px;
+  margin: 0;
+}
+.accessLinks {
+  display: flex;
+  justify-content: center;
+  margin: 48px 0 0;
+}
+.accessLinks button,
+.backLink {
+  color: #82868e;
+  font-size: 14px;
+  padding: 0 18px;
+  font-weight: 560;
+}
+.accessLinks button + button {
+  border-left: 1px solid #ddd;
+}
+.accessLinks button:hover,
+.backLink:hover {
+  color: var(--accent);
+}
+.backLink {
+  margin: 24px 0;
+}
+.accessCard form {
+  text-align: left;
+  border-top: 2px solid #e0e1e4;
+  padding-top: 30px;
+  margin: 0;
+  gap: 23px;
+}
+.accessCard .companyForm {
+  gap: 30px;
+}
+.accessCard label {
+  font-weight: 480;
+  color: #494d55;
+  line-height: 1.5;
+}
+.accessCard input:not([type="checkbox"]),
+.accessCard select {
+  border-radius: 14px;
+  font-size: 14px;
+  min-height: 48px;
+  padding: 0 15px;
+  margin-top: 8px;
+  border: 1px solid #e0e2e7;
+}
+.accessCard input:disabled {
+  background: #f5f6f8;
+}
+.accessCard input[type="checkbox"] {
+  vertical-align: middle;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0 5px 2px 0;
+}
+.accessCard select:invalid,
+.companyForm small,
+.accessCard input::placeholder {
+  color: #8a8e95;
+}
+.companyForm small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.corpNumber {
+  display: flex;
+  justify-content: space-between;
+}
+.companyButtons,
+.typeSelect {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 12px;
+}
+.typeSelect {
+  grid-template-columns: 1fr 1fr;
+}
+.typeSelect button[aria-pressed="true"] {
+  background: #eef5ff;
+  color: #086aff;
+  border-color: #086aff;
+}
+.companyButtons button:disabled {
+  background: #f4f4f5;
+  border: none;
+  color: #c3c6cc;
+  cursor: not-allowed;
+}
+.accessCard .accessError {
+  color: #be3345;
+  font-size: 14px;
+  margin: 15px auto;
+}
+.access .demo {
+  margin-top: 30px;
+}
+@media (max-width: 1030px) {
+  .bizLinks {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .bizSteps,
+  #price {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  .bizNav {
+    padding: 0 14px;
+    gap: 4px;
+  }
+  .bizLogo {
+    font-size: 18px;
+  }
+  .bizLogo span {
+    font-size: 15px;
+  }
+  .bizLogo svg {
+    display: none;
+  }
+  .bizActions > * {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .bizNav .dark {
+    display: none;
+  }
+  .bizHero {
+    padding: 130px 16px 12vh;
+    min-height: max(550px, 100svh);
+  }
+  .bizHero h1 {
+    font-size: clamp(24px, 7.25vw, 39px);
+  }
+  .bizHero strong,
+  .bizHero p {
+    font-size: 14px;
+  }
+  .bizHero .bizActions {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .bizHero .bizActions > * {
+    padding: 0 10px;
+    font-size: 13px;
+    height: 45px;
+    border-radius: 12px;
+  }
+  .bizBody section {
+    padding: 48px 0;
+  }
+  .accessBody {
+    padding: 42px 20px;
+  }
+  .accessLinks button {
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .access header {
+    padding: 0 16px;
+  }
+}

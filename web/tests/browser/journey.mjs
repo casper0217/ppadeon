@@ -1,0 +1,304 @@
+import { execFileSync } from "node:child_process";
+import { chromium } from "playwright-core";
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+const python =
+  process.env.PYTHON ||
+  (process.platform === "win32"
+    ? ".venv/Scripts/python.exe"
+    : ".venv/bin/python");
+function portfolioPhoto(id) {
+  const buffer = execFileSync(python, [
+    "-c",
+    "from PIL import Image;import sys;im=Image.open('public/photos/'+sys.argv[1]+'.webp');im.thumbnail((750,750));im.save(sys.stdout.buffer,'JPEG')",
+    String(id),
+  ]);
+  return { name: "studio" + id + ".jpg", mimeType: "image/jpeg", buffer };
+}
+const first = portfolioPhoto(1),
+  second = portfolioPhoto(2);
+const proc = spawn(
+  process.env.PYTHON ||
+    (process.platform === "win32"
+      ? ".venv/Scripts/python.exe"
+      : ".venv/bin/python"),
+  ["-m", "uvicorn", "server:app", "--port", "0"],
+  {
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PPA_KAKAO_CLIENT_ID: "",
+      PPA_DEMO: "1",
+      PPA_DATA: mkdtempSync(join(tmpdir(), "ppadeon-")),
+    },
+  },
+);
+let browser;
+try {
+  const url = await new Promise((res, rej) => {
+    proc.stderr.on("data", (bytes) => {
+      const url = String(bytes).match(/http:\/\/127\.0\.0\.1:\d+/);
+      if (url) res(url[0]);
+      else if (String(bytes).includes("Error")) console.error(String(bytes));
+    });
+    proc.on("exit", () => rej(Error("서버 시작 실패")));
+  });
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const p = await browser.newPage();
+  p.setDefaultTimeout(4000);
+  p.on("pageerror", console.error);
+  p.on("response", async (r) => {
+    if (r.status() >= 400) console.log(r.url(), r.status());
+  });
+  const click = (label) =>
+    p.getByRole("button", { name: label, exact: true }).first().click();
+  const fill = (key, value) =>
+    p
+      .locator('[name="' + key + '"]')
+      .first()
+      .fill(value);
+  const wait = async () => {
+    await p.locator(".busy").waitFor({ state: "hidden" });
+    assert.equal(
+      await p.locator(".toast").count(),
+      0,
+      (await p.locator(".toast").allTextContents()) + "",
+    );
+  };
+  const switchTo = async (role) => {
+    await wait();
+    await p.locator(".account").click();
+    await click(role);
+    await wait();
+
+    await p.locator(".project").first().waitFor();
+    assert.equal(
+      await p.locator("nav").getByText("촬영 의뢰", { exact: true }).count(),
+      role === "브랜드" ? 1 : 0,
+    );
+    if (process.env.PREVIEW)
+      await p.screenshot({
+        path: "data/" + (role === "브랜드" ? "brand" : "studio") + ".png",
+      });
+    await p.locator(".project").first().click();
+  };
+  const upload = async (i) =>
+    p
+      .locator("input[type=file]")
+      .nth(i)
+      .setInputFiles(i === 0 ? first : second);
+  await p.goto(url);
+  await click("회원가입/로그인");
+  await p.locator("button.kakao").click();
+  await p.getByRole("status").waitFor();
+  await click("브랜드");
+
+  await p.goto(url);
+  await p.waitForURL("**/brand");
+  await p.goto(url + "/studio");
+  await p
+    .getByText("이 페이지에 접근할 수 없습니다.", { exact: false })
+    .waitFor();
+  await p.locator(".logo").click();
+  await p.waitForURL("**/brand");
+  await click("스튜디오 찾기");
+  await click("스튜디오 온도 북마크");
+  await wait();
+  await p.reload();
+  await click("북마크");
+  await p.locator(".card").first().waitFor();
+  assert.equal(await p.locator(".card").count(), 1);
+  await p.locator(".logo").click();
+  await click("새 촬영 의뢰");
+  await p.locator("[name=studio]").selectOption("1");
+  for (const [k, v] of Object.entries({
+    title: "세럼 촬영",
+    product0: "세럼 A",
+  }))
+    await fill(k, v);
+  if (process.env.PREVIEW) await p.screenshot({ path: "data/request.png" });
+  await click("다음");
+  for (const [k, v] of Object.entries({
+    criteria: "흰색",
+    budget: "협의",
+    sample: "2030-03-04",
+    shoot: "2030-03-06",
+    due: "2030-03-07",
+  }))
+    await fill(k, v);
+  await click("다음");
+  await click("견적 요청 보내기");
+  await switchTo("스튜디오");
+  for (const [k, v] of Object.entries({
+    valid: "2030-03-01",
+    arrival: "2030-03-02",
+    reply: "2030-03-05",
+    mainCost: "100000",
+    terms: "세금 포함",
+  }))
+    await fill(k, v);
+  await p.getByText("100,000원", { exact: true }).waitFor();
+  await click("견적서 보내기");
+  await switchTo("브랜드");
+  await click("일정·견적 확정");
+  await click("제품 전달 완료");
+  await switchTo("스튜디오");
+  await click("제품 상태 확인 · 수령 완료");
+  await upload(0);
+  await click("샘플 제출");
+  await switchTo("브랜드");
+  await click("샘플 승인");
+  await switchTo("스튜디오");
+  await click("본 촬영 시작");
+  await upload(0);
+  await upload(1);
+  await click("결과물 제출");
+  await switchTo("브랜드");
+  await p.locator(".review").waitFor();
+  if (process.env.PREVIEW) {
+    await p.locator(".review").evaluate((el) => el.scrollIntoView());
+    await p.evaluate(() => scrollBy(0, -75));
+    await p.screenshot({ path: "data/inspection.png" });
+  }
+  await click("이 컷 승인");
+  await wait();
+  await fill("note", "경계 잘림");
+  await click("반려");
+  await switchTo("스튜디오");
+  await upload(0);
+  await click("결과물 제출");
+  await switchTo("브랜드");
+  await click("이 컷 승인");
+  await wait();
+  await p.getByText("모든 컷이 승인되었습니다.", { exact: false }).waitFor();
+  assert.equal(await p.getByText("승인본 다운로드").count(), 2);
+  await p.locator(".account").click();
+  await p.locator(".demo").getByText("관리자", { exact: true }).click();
+  await p.waitForURL("**/admin");
+  await p.goto(url);
+  await p.waitForURL("**/admin");
+  assert.equal(await p.locator('button[aria-label="검색"]').count(), 0);
+  await click("회원 관리");
+  await p.reload();
+  await p
+    .getByRole("button", { name: "구독 중지", exact: true })
+    .first()
+    .waitFor();
+  await p.getByRole("searchbox").fill("온도");
+  await click("구독 중지");
+  await fill("reason", "시연 일시 중지");
+  await click("구독 중지 확정");
+  await wait();
+  await click("복구");
+  await fill("reason", "재개");
+  await click("구독 복구 확정");
+  await wait();
+  await click("변경 이력");
+  await p.getByText("시연 일시 중지", { exact: false }).waitFor();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("메뉴");
+  await click("운영 현황");
+  if (process.env.PREVIEW) await p.screenshot({ path: "data/admin.png" });
+  await p.locator(".account").click();
+  await click("로그아웃");
+  await p.getByText("회원가입/로그인").waitFor();
+  await p.reload();
+  await p.locator(".hero").waitFor();
+  await p.goBack();
+  assert.equal(await p.locator(".project").count(), 0);
+  await p.getByText("관리자 로그인", { exact: true }).waitFor();
+  await p.goto(url);
+  await click("회원가입/로그인");
+  await click("이메일로 시작하기");
+  await click("처음이라면 회원가입");
+  await fill("name", "신규 브랜드");
+  await fill("email", "brand@example.test");
+  await fill("password", "test-password-123");
+  await fill("passwordAgain", "test-password-123");
+  await p.locator("[name=agree]").check();
+  await click("가입하고 시작하기");
+  await p.waitForURL("**/brand");
+  await click("새 촬영 의뢰");
+  if (process.env.PREVIEW)
+    await p.screenshot({ path: "data/mobile-request.png" });
+  assert.equal(
+    await p
+      .locator(".modal")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    true,
+  );
+  await click("닫기");
+  await p.locator(".account").click();
+  await click("비밀번호 변경");
+  await fill("current", "test-password-123");
+  await fill("new", "changed-password-123");
+  await fill("confirm", "changed-password-123");
+  await click("비밀번호 저장");
+  await click("확인");
+  await p.locator(".account").click();
+  await click("로그아웃");
+  await click("회원가입/로그인");
+  await click("이메일로 시작하기");
+  await fill("email", "brand@example.test");
+  await fill("password", "changed-password-123");
+  await click("로그인");
+  await p.waitForURL("**/brand");
+  await p.locator(".account").click();
+  await click("로그아웃");
+  await p.setViewportSize({ width: 1400, height: 950 });
+  await click("기업 서비스");
+  await p.waitForURL("**/business");
+  await p.locator(".bizHero").waitFor();
+  if (process.env.PREVIEW) await p.screenshot({ path: "data/business.png" });
+  await fill("company", "테스트 기업");
+  await fill("email", "inquiry@example.test");
+  await fill("message", "입점 문의");
+  await p.locator("[name=agree]").check();
+  await click("문의 보내기");
+  await p.getByText(/문의가 접수되었습니다/).waitFor();
+  await click("기업 회원가입");
+  await fill("name", "테스트 촬영실");
+  await fill("registration", "1234567890");
+  await p
+    .locator("select[name=industry]")
+    .selectOption({ label: "사진·영상 스튜디오" });
+  await p.locator("select[name=size]").selectOption({ label: "1인" });
+  await click("계속하기");
+  await click("스튜디오 · 촬영 제공");
+  await fill("email", "studio@example.test");
+  await fill("password", "test-password-123");
+  await fill("passwordAgain", "test-password-123");
+  await p.locator("[name=agree]").check();
+  await click("가입하고 시작하기");
+  await p.waitForURL("**/studio");
+  await click("포트폴리오 관리");
+  await fill("city", "경기 성남시");
+  await fill("price", "180000");
+  await fill("bio", "스킨케어 제품 연출 사진을 촬영합니다.");
+  await p.locator("input[type=file]").setInputFiles([first, second]);
+  await click("대표로 설정");
+  await p.locator(".galleryEdit img").first().waitFor();
+  if (process.env.PREVIEW) await p.screenshot({ path: "data/profile.png" });
+  await click("저장하고 공개하기");
+  await p.waitForURL("**/studio");
+  await p.locator(".account").click();
+  await click("로그아웃");
+  await click("스튜디오 찾기");
+  await p.locator(".card").filter({ hasText: "테스트 촬영실" }).click();
+  await click("작업 사진 2");
+  assert.equal(
+    await p
+      .locator(".detailCover img")
+      .evaluate((el) => el.complete && el.naturalWidth > 0),
+    true,
+  );
+  console.log(
+    "PASS: quote, sample, delivery, partial revision, approved downloads",
+  );
+} finally {
+  await browser?.close();
+  proc.kill();
+}

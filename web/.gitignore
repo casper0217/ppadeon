@@ -1,0 +1,15 @@
+package/
+npm.tgz
+node_modules/
+dist/
+data/
+public/photos/*.jpg
+.pytest_cache/
+
+.audit-env/
+.ruff_cache/
+.tools/
+
+build/
+
+build24/

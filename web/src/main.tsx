@@ -1,0 +1,655 @@
+import { Business } from "./features/Business";
+import Access from "./features/Access";
+
+import { Profile, StudioDetail } from "./features/Portfolio";
+import { DemoButtons, AdminLogin } from "./features/Login";
+import { api } from "./api";
+import RequestWizard from "./features/RequestWizard";
+import Admin from "./features/Admin";
+import "./styles/workflows.css";
+import Workspace from "./features/Workspace";
+import Project from "./features/Project";
+import { useRef, useEffect, useState as state } from "react";
+import { createRoot } from "react-dom/client";
+import { Bell, Aperture, Search, Bookmark, X, Menu } from "lucide-react";
+import "pretendard/dist/web/variable/pretendardvariable.css";
+import "./styles/style.css";
+import "./styles/business.css";
+import Discover from "./features/Discover";
+
+const cats = [
+  "전체",
+  "뷰티",
+  "패션",
+  "푸드",
+  "리빙",
+  "주얼리",
+  "디지털",
+  "기타",
+];
+import { Field } from "./components/fields";
+const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자" };
+function App() {
+  const [data, set] = state<any>({ studios: [], jobs: [] }),
+    [path, route] = state(location.pathname.slice(1)),
+    [modal, show] = state(""),
+    [pick, select] = state<any>(),
+    [cat, filter] = state("전체"),
+    [query, search] = state(""),
+    [role, as] = state("brand"),
+    [busy, wait] = state(false),
+    [error, err] = state(""),
+    [enlarged, enlarge] = state(false),
+    [zoom, view] = state(""),
+    [saved, save] = state<number[]>([]),
+    [current, open] = state(Number(location.hash.slice(1))),
+    [expanded, expand] = state(false);
+  const { user: u, studios, jobs, demo } = data,
+    brand = u?.role == "brand",
+    studio = u?.role == "studio",
+    admin = u?.role == "admin";
+  const page =
+    u && ["", "login", "email", "company", "signup", "projects"].includes(path)
+      ? u.role
+      : path;
+  const job = jobs.find((j) => j.id == current),
+    key = "saved0";
+  useEffect(() => enlarge(false), [zoom]);
+  const sequence = useRef(0);
+  const load = async () => {
+    const id = ++sequence.current;
+    const next = await api("state");
+    if (id === sequence.current) set(next);
+  };
+  useEffect(() => {
+    const refresh = () => load().catch((e) => err(e.message));
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  useEffect(() => {
+    view("");
+    expand(false);
+
+    if (!u || (modal === "new" && !brand) || (modal === "toggle" && !admin)) {
+      show("");
+      select(undefined);
+    }
+  }, [u?.id]);
+
+  useEffect(() => {
+    if (u && path !== page) {
+      history.replaceState({}, "", "/" + page + location.hash);
+      route(page);
+    }
+  }, [page, path, u]);
+
+  useEffect(() => {
+    load().catch((e) => err(e.message));
+    const pop = () => {
+      route(location.pathname.slice(1));
+      open(Number(location.hash.slice(1)));
+      load().catch((e) => err(e.message));
+      show("");
+      err("");
+    };
+    window.addEventListener("popstate", pop);
+    const esc = (e) => {
+      if (e.key == "Escape") {
+        if (!document.querySelector(".zoom")) show("");
+        view("");
+        err("");
+        expand(false);
+      }
+    };
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("keydown", esc);
+    };
+  }, []);
+  useEffect(() => {
+    save(
+      brand ? data.saved || [] : JSON.parse(localStorage.getItem(key) || "[]"),
+    );
+  }, [brand, data.saved]);
+  function go(p = "", id = 0) {
+    history.pushState({}, "", "/" + p + (id ? "#" + id : ""));
+    route(p);
+    open(id);
+    show("");
+    err("");
+    expand(false);
+    search("");
+    filter("전체");
+    window.scrollTo(0, 0);
+    load().catch((e) => err(e.message));
+  }
+  function dialog(m = "", st?: any) {
+    err("");
+    if (m === "login" || m === "join") {
+      select(st);
+      go(m === "login" ? "login" : "company");
+      return;
+    }
+    show(m);
+    select(st);
+    expand(false);
+  }
+  async function run(fn) {
+    if (busy) return;
+    wait(true);
+    err("");
+    try {
+      await fn();
+    } catch (e) {
+      err(e instanceof Error ? e.message : String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const auth = (b) =>
+    run(async () => {
+      const a = await api("auth", b);
+      await load();
+      view("");
+      go(a?.role || "");
+      if (
+        a?.role == "brand" &&
+        pick?.cover &&
+        ["login", "company", "email"].includes(page)
+      )
+        dialog("new", pick);
+    });
+  function form(fn) {
+    return (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      run(() => fn(Object.fromEntries(f)));
+    };
+  }
+  async function upload(file, id = 0) {
+    if (!file?.size || file.size > 12000000)
+      throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
+    const f = new FormData();
+    f.append("file", file);
+    return api("upload?job=" + id, f);
+  }
+  function act(action, j, b = {}) {
+    return api("job", {
+      action,
+      id: j?.id,
+      version: j?.events.length,
+      ...b,
+    }).then(async (id) => {
+      await load();
+      if (current !== id) go(u.role, id);
+      else window.scrollTo(0, 0);
+    });
+  }
+  function request(st?: any) {
+    if (!brand) {
+      as("brand");
+      dialog(u ? "switch" : "login", st);
+      return;
+    }
+    dialog("new", st);
+  }
+  function handle(p) {
+    if (p == "new") return request();
+    if (p == "projects") return u ? go(u.role) : dialog("login");
+    go(p);
+  }
+  const nav = admin
+    ? [
+        ["admin", "운영 현황"],
+        ["members", "회원 관리"],
+        ["audit", "변경 이력"],
+      ]
+    : studio
+      ? [
+          ["studio", "작업 관리"],
+          ["profile", "포트폴리오"],
+          ["guide", "이용 가이드"],
+        ]
+      : brand
+        ? [
+            ["brand", "촬영 관리"],
+            ["explore", "스튜디오 찾기"],
+            ["new", "촬영 의뢰"],
+            ["guide", "이용 가이드"],
+          ]
+        : [
+            ["explore", "스튜디오 찾기"],
+            ["new", "촬영 의뢰"],
+            ["projects", "내 프로젝트"],
+            ["guide", "이용 가이드"],
+          ];
+  async function saveProfile(values, photos) {
+    const paths: string[] = [];
+    for (const p of photos) paths.push(p.path || (await upload(p.file)));
+    await api("profile", {
+      ...values,
+      photo: paths[0],
+      gallery: paths.slice(1),
+    });
+    go("studio");
+  }
+  function workspace() {
+    if (!u)
+      return (
+        <div className="panel narrow">
+          <AdminLogin {...{ form, auth, labels, demo }} />
+        </div>
+      );
+    if (
+      page != u.role &&
+      !(studio && page == "profile") &&
+      !(admin && ["members", "audit"].includes(page))
+    )
+      return (
+        <div className="empty">
+          이 페이지에 접근할 수 없습니다.{" "}
+          <button onClick={() => go(u.role)}>내 화면으로</button>
+        </div>
+      );
+    if (admin) return <Admin {...{ page, data, u, labels, dialog, go }} />;
+    if (page == "profile")
+      return (
+        <Profile key={u.id} u={u} cats={cats} run={run} save={saveProfile} />
+      );
+    if (job)
+      return (
+        <Project
+          {...{ job, brand, act, form, run, upload, view, go, u, request }}
+        />
+      );
+    return (
+      <Workspace
+        key={u.id}
+        name={u.name}
+        brand={brand}
+        jobs={jobs}
+        hasProfile={!!u.cover}
+        onCreate={() => (brand ? request() : go("profile"))}
+        onOpen={(id) => go(u.role, id)}
+        onRefresh={() => run(load)}
+        controls={
+          <>
+            {!u.active && (
+              <p className="warn">
+                구독이 중지되었습니다. 관리자에게 복구를 요청하세요.
+              </p>
+            )}
+            {studio && demo && u.id <= 8 && (
+              <label className="demo">
+                시연용 스튜디오 전환
+                <select
+                  value={u.id}
+                  onChange={(e) => auth({ mode: "demo", id: +e.target.value })}
+                >
+                  {studios
+                    .filter((a) => a.id <= 8)
+                    .map((a) => (
+                      <option value={a.id} key={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+          </>
+        }
+      />
+    );
+  }
+  const guide = (
+    <section>
+      <h2>촬영 이용 가이드</h2>
+      {[
+        [
+          "촬영 의뢰",
+          "브랜드로 가입하고 스튜디오를 고른 뒤 제품별 컷과 희망 일정, 예산을 입력하세요.",
+        ],
+        [
+          "견적과 일정 확정",
+          "스튜디오가 항목별 비용과 일정을 제안합니다. 변경을 요청하거나 확정한 후 제품을 전달하세요.",
+        ],
+        [
+          "샘플 테스트",
+          "대표 제품의 조명과 구도를 확인하세요. 샘플 승인 후에만 본 촬영을 시작할 수 있습니다.",
+        ],
+        [
+          "본 촬영과 납품",
+          "스튜디오는 승인 샘플을 참고해 촬영하고 편집한 결과물을 컷별로 제출하세요.",
+        ],
+        [
+          "검수와 승인",
+          "승인 또는 반려 사유를 남기세요. 수정한 컷만 재검수하면 최종 승인본을 내려받을 수 있습니다.",
+        ],
+      ].map(([h, p], i) => (
+        <div className="panel" key={h}>
+          <h3>
+            0{i + 1}　{h}
+          </h3>
+          <p>{p}</p>
+        </div>
+      ))}
+    </section>
+  );
+  if (data.user === undefined)
+    return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
+  if (page === "business") return <Business {...{ u, go }} />;
+  const accessPage = ["brand", "studio", "profile", "projects"].includes(page)
+    ? "login"
+    : page;
+  if (!u && ["login", "company", "signup", "email"].includes(accessPage))
+    return (
+      <Access
+        key={accessPage}
+        page={accessPage}
+        {...{ go, role, as, auth, busy, error, form, demo, labels }}
+      />
+    );
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <button className="logo" onClick={() => go(u?.role || "")}>
+            <Aperture strokeWidth={2.7} />
+            ppadeon
+          </button>
+          <nav className={expanded ? "expanded" : ""}>
+            {nav.map(([p, l]) => (
+              <button
+                key={p}
+                className={page == p ? "selected" : ""}
+                onClick={() => handle(p)}
+              >
+                {l}
+              </button>
+            ))}
+          </nav>
+          <div className="row right">
+            {(!u || brand) && (
+              <button aria-label="검색" onClick={() => go("explore")}>
+                <Search />
+              </button>
+            )}
+            {u ? (
+              <>
+                {!admin && (
+                  <button
+                    aria-label="알림"
+                    onClick={() => {
+                      load();
+                      dialog("alerts");
+                    }}
+                  >
+                    <Bell size={21} />
+                  </button>
+                )}
+                {brand && (
+                  <button aria-label="북마크" onClick={() => go("saved")}>
+                    <Bookmark />
+                  </button>
+                )}
+                <button className="account" onClick={() => dialog("account")}>
+                  {u.name}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="join"
+                  onClick={() => {
+                    as("brand");
+                    dialog("login");
+                  }}
+                >
+                  회원가입/로그인
+                </button>
+                <button
+                  className="businessMenu businessButton"
+                  onClick={() => {
+                    as("brand");
+                    go("business");
+                  }}
+                >
+                  기업 서비스
+                </button>
+              </>
+            )}
+            <button
+              className="menu"
+              aria-label="메뉴"
+              onClick={() => expand(!expanded)}
+            >
+              <Menu />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        {(!u || brand) && ["", "explore", "saved"].includes(page) ? (
+          <Discover
+            {...{
+              page,
+              studios,
+              saved,
+              save,
+              brand,
+              run,
+              load,
+              go,
+              dialog,
+              request,
+              as,
+              cats,
+              cat,
+              filter,
+              query,
+              search,
+            }}
+          />
+        ) : !admin && page == "guide" ? (
+          guide
+        ) : (
+          workspace()
+        )}
+      </main>
+      <footer>
+        <div className="wrap between">
+          <b>ppadeon</b>
+          {!admin && <button onClick={() => go("guide")}>이용 가이드</button>}
+          {!u && <button onClick={() => go("admin")}>관리자</button>}
+          {demo && <small>로컬 데모 · 예시 스튜디오</small>}
+        </div>
+      </footer>
+      {modal && (
+        <div
+          className="veil"
+          onMouseDown={(e) =>
+            modal !== "new" && e.target === e.currentTarget && dialog()
+          }
+        >
+          <div
+            className={"modal " + (modal == "new" ? "wide" : "")}
+            role="dialog"
+            aria-modal="true"
+          >
+            <button
+              className="close"
+              aria-label="닫기"
+              onClick={() => dialog()}
+            >
+              <X />
+            </button>
+
+            {modal === "new" && brand && (
+              <RequestWizard
+                studios={studios}
+                picked={pick}
+                templates={u.active ? jobs : []}
+                send={(b) => run(() => act("new", null, b))}
+              />
+            )}
+            {modal === "detail" && (
+              <StudioDetail studio={pick} request={request} view={view} />
+            )}
+            {modal == "alerts" && (
+              <>
+                <h2>프로젝트 알림</h2>
+                {!jobs.length && <p>진행 중인 프로젝트가 없습니다.</p>}
+                {jobs
+                  .flatMap((j) =>
+                    j.events.map((e, i) => ({
+                      ...e,
+                      id: j.id,
+                      title: j.title,
+                      i,
+                    })),
+                  )
+                  .sort((a, b) => b.time.localeCompare(a.time) || b.i - a.i)
+                  .map((e, i) => (
+                    <button
+                      key={i}
+                      className="line"
+                      onClick={() => go(u.role, e.id)}
+                    >
+                      <b>
+                        {e.title} · {e.status}
+                      </b>
+                      <span>{e.note}</span>
+                      <small>
+                        {e.by} · {e.time}
+                      </small>
+                    </button>
+                  ))}
+              </>
+            )}
+            {modal == "account" && (
+              <>
+                <h2>{u?.name}</h2>
+                <p>
+                  {labels[u?.role]} · {u?.active ? "활성" : "중지"}
+                </p>
+                <div className="actions">
+                  <button onClick={() => go(u.role)}>내 작업 공간</button>
+                  {data.passwordEnabled && (
+                    <button onClick={() => dialog("password")}>
+                      비밀번호 변경
+                    </button>
+                  )}
+                  <button onClick={() => auth({ mode: "out" })}>
+                    로그아웃
+                  </button>
+                </div>
+                <DemoButtons {...{ demo, labels, auth }} />
+              </>
+            )}
+            {modal === "password" && (
+              <>
+                <h2>비밀번호 변경</h2>
+                <form
+                  onSubmit={form(async (b) => {
+                    if (b.new !== b.confirm)
+                      throw Error("새 비밀번호가 일치하지 않습니다.");
+                    await api("password", { current: b.current, new: b.new });
+                    dialog("passwordDone");
+                  })}
+                >
+                  <Field
+                    type="password"
+                    name="current"
+                    autoComplete="current-password"
+                    label="현재 비밀번호"
+                  />
+                  <Field
+                    type="password"
+                    name="new"
+                    label="새 비밀번호 (12자 이상)"
+                    minLength={12}
+                    autoComplete="new-password"
+                  />
+                  <Field
+                    type="password"
+                    name="confirm"
+                    label="새 비밀번호 확인"
+                    autoComplete="new-password"
+                  />
+                  <p>다른 기기의 로그인은 종료됩니다.</p>
+                  <button className="primary">비밀번호 저장</button>
+                </form>
+              </>
+            )}
+            {modal === "passwordDone" && (
+              <>
+                <h2>변경 완료</h2>
+                <p>비밀번호가 변경되었습니다.</p>
+                <button className="primary" onClick={() => dialog()}>
+                  확인
+                </button>
+              </>
+            )}
+            {modal == "switch" && (
+              <>
+                <h2>브랜드 계정이 필요합니다</h2>
+                <button
+                  className="primary"
+                  onClick={() => auth({ mode: "out" })}
+                >
+                  로그아웃
+                </button>
+                <DemoButtons {...{ demo, labels, auth }} />
+              </>
+            )}
+            {modal == "toggle" && (
+              <form
+                onSubmit={form(async (b) => {
+                  await api("toggle", {
+                    id: pick.id,
+                    active: pick.active,
+                    ...b,
+                  });
+                  await load();
+                  dialog();
+                })}
+              >
+                <h2>{pick.name}</h2>
+                <Field type="area" label="변경 사유" name="reason" />
+                <button className="primary">
+                  구독 {pick.active ? "중지" : "복구"} 확정
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+      {zoom && (
+        <div
+          className={"veil zoom" + (enlarged ? " isLarge" : "")}
+          onClick={() => view("")}
+        >
+          <img
+            src={zoom}
+            alt="촬영본 확대"
+            onClick={(e) => {
+              e.stopPropagation();
+              enlarge(!enlarged);
+            }}
+          />
+          <button className="close">
+            <X />
+          </button>
+        </div>
+      )}
+      {error && (
+        <button className="toast" onClick={() => err("")}>
+          {error}　×
+        </button>
+      )}
+      {busy && <div className="busy" />}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

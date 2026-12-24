@@ -1,0 +1,193 @@
+import { useState } from "react";
+import {
+  ArrowRight,
+  Camera,
+  ClipboardCheck,
+  FileText,
+  Images,
+  PackageCheck,
+  Plus,
+  RefreshCw,
+  Store,
+  ChevronRight,
+} from "lucide-react";
+
+type Job = {
+  id: number;
+  title: string;
+  studio: string;
+  brand: string;
+  status: string;
+  due: string;
+  quotes: { due: string }[];
+  returnState: string;
+};
+type Props = {
+  brand: boolean;
+  name: string;
+  jobs: Job[];
+  hasProfile: boolean;
+  onCreate: () => void;
+  onOpen: (id: number) => void;
+  onRefresh: () => void;
+  controls: React.ReactNode;
+};
+const groups = [
+  ["견적 요청", "재견적 요청", "견적 검토"],
+  ["제품 전달 대기", "제품 수령 대기", "샘플 촬영", "샘플 수정", "샘플 검토"],
+  ["샘플 승인", "본 촬영", "납품 검수", "수정 요청"],
+  ["완료"],
+];
+const icons = [FileText, Camera, ClipboardCheck, PackageCheck];
+const actions: Record<string, [string, string]> = {
+  "견적 요청": ["", "견적 작성"],
+  "재견적 요청": ["", "견적 변경"],
+  "견적 검토": ["견적 확인", ""],
+  "제품 전달 대기": ["제품 발송", ""],
+  "제품 수령 대기": ["", "수령 확인"],
+  "샘플 촬영": ["", "샘플 제출"],
+  "샘플 수정": ["", "샘플 재제출"],
+  "샘플 검토": ["샘플 검수", ""],
+  "샘플 승인": ["", "본 촬영 시작"],
+  "본 촬영": ["", "결과물 제출"],
+  "납품 검수": ["컷별 판정", ""],
+  "수정 요청": ["", "수정본 제출"],
+};
+function nextJob(j: Job, brand: boolean) {
+  if (j.status === "완료") {
+    if (brand && j.returnState === "반환 발송") return "반환 확인";
+    if (!brand && j.returnState === "반환 대기") return "제품 반환";
+  }
+  return actions[j.status]?.[brand ? 0 : 1] || "";
+}
+const due = (j: Job) => j.quotes.at(-1)?.due || j.due;
+export default function Workspace({
+  brand,
+  name,
+  jobs,
+  hasProfile,
+  onCreate,
+  onOpen,
+  onRefresh,
+  controls,
+}: Props) {
+  const [tab, choose] = useState(-1);
+  const labels = brand
+    ? ["견적 협의", "제품 전달 · 샘플", "본 촬영 · 검수", "승인 완료"]
+    : ["견적 관리", "제품 수령 · 샘플", "본 촬영 · 납품", "납품 완료"];
+  const rows = jobs
+    .filter(
+      (j) =>
+        tab === -1 ||
+        (tab === -2 ? !!nextJob(j, brand) : groups[tab].includes(j.status)),
+    )
+    .sort(
+      (a, b) =>
+        Number(!!nextJob(b, brand)) - Number(!!nextJob(a, brand)) ||
+        due(a).localeCompare(due(b)),
+    );
+  const count = jobs.filter((j) => nextJob(j, brand)).length;
+  return (
+    <section className={"workspace " + (brand ? "buyer" : "supplier")}>
+      <div className="between">
+        <div>
+          <small>
+            {brand ? "브랜드" : "스튜디오"}　/　{name}
+          </small>
+          <h2>{brand ? "촬영 관리" : "작업 관리"}</h2>
+        </div>
+        <button className="primary" onClick={onCreate}>
+          {brand ? <Plus size={18} /> : <Store size={18} />}
+          {brand ? "새 촬영 의뢰" : "포트폴리오 관리"}
+        </button>
+      </div>
+      <div className="stats">
+        {labels.map((l, i) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={i}
+              aria-pressed={tab === i}
+              onClick={() => choose(tab === i ? -1 : i)}
+            >
+              <Icon size={21} />
+              <span>{l}</span>
+              <b>{jobs.filter((j) => groups[i].includes(j.status)).length}</b>
+            </button>
+          );
+        })}
+      </div>
+      {controls}
+      <div className="queue between">
+        <button aria-pressed={tab === -1} onClick={() => choose(-1)}>
+          전체 {jobs.length}
+        </button>
+        <button aria-pressed={tab === -2} onClick={() => choose(-2)}>
+          내가 처리할 일 {count}
+        </button>
+        <button aria-label="목록 새로고침" onClick={onRefresh}>
+          <RefreshCw size={18} />
+        </button>
+      </div>
+      {tab >= 0 && (
+        <p>
+          {labels[tab]} · {rows.length}건
+        </p>
+      )}
+      {rows.map((j) => (
+        <button
+          key={j.id}
+          className="project line"
+          onClick={() => onOpen(j.id)}
+        >
+          <b>{j.title}</b>
+          <span>{brand ? j.studio : j.brand}</span>
+          <span>
+            {!j.quotes.length
+              ? "희망"
+              : groups[0].includes(j.status)
+                ? "제안"
+                : "합의"}{" "}
+            납기 {due(j)}
+          </span>
+          <em>{j.status}</em>
+          {nextJob(j, brand) && <strong>{nextJob(j, brand)}</strong>}
+          <ChevronRight size={18} />
+        </button>
+      ))}
+      {!rows.length && (
+        <div className="no-work">
+          {brand ? <Images /> : <Camera />}
+          <h3>
+            {jobs.length
+              ? "해당 조건의 프로젝트 없음"
+              : brand
+                ? "첫 제품 촬영 의뢰"
+                : hasProfile
+                  ? "새 의뢰 대기 중"
+                  : "포트폴리오 등록"}
+          </h3>
+          <p>
+            {jobs.length
+              ? "전체 프로젝트를 확인하세요."
+              : brand
+                ? "제품별 필수 컷, 촬영 희망일과 예산을 입력하면 스튜디오에 견적을 요청할 수 있습니다."
+                : hasProfile
+                  ? "의뢰가 들어오면 여기서 견적과 일정을 제안할 수 있습니다."
+                  : "촬영 분야와 대표 사진을 공개하면 브랜드가 스튜디오를 찾을 수 있습니다."}
+          </p>
+          <button onClick={jobs.length ? () => choose(-1) : onCreate}>
+            {jobs.length
+              ? "전체 보기"
+              : brand
+                ? "의뢰서 작성"
+                : hasProfile
+                  ? "소개 수정"
+                  : "대표 사진 등록"}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

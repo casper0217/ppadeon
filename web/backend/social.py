@@ -1,0 +1,189 @@
+"""Authorization code flow. No access tokens or email-based account merging."""
+
+import hashlib
+import os
+import secrets
+import time
+from contextlib import closing
+from urllib.parse import urlencode, urlsplit
+
+import httpx
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
+
+from .auth import issue
+from .core import DEMO, check, connect, public, require, string, tx
+
+router = APIRouter(prefix="/api/social")
+PROVIDERS = {
+    "google": (
+        "https://accounts.google.com/o/oauth2/v2/auth",
+        "https://oauth2.googleapis.com/token",
+        "https://openidconnect.googleapis.com/v1/userinfo",
+    ),
+    "kakao": (
+        "https://kauth.kakao.com/oauth/authorize",
+        "https://kauth.kakao.com/oauth/token",
+        "https://kapi.kakao.com/v2/user/me",
+    ),
+    "naver": (
+        "https://nid.naver.com/oauth2.0/authorize",
+        "https://nid.naver.com/oauth2.0/token",
+        "https://openapi.naver.com/v1/nid/me",
+    ),
+}
+COOKIE = "ppd_flow_demo" if DEMO else "ppd_flow"
+BASE = os.getenv("PPA_PUBLIC_URL", "http://127.0.0.1:8715").rstrip("/")
+
+
+def credentials(provider):
+    prefix = "PPA_" + provider.upper()
+    return os.getenv(prefix + "_CLIENT_ID", "").strip(), os.getenv(
+        prefix + "_CLIENT_SECRET", ""
+    ).strip()
+
+
+def enabled(provider):
+    client, secret = credentials(provider)
+    return bool(client and (secret or provider == "kakao"))
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def redirect(provider):
+    return BASE + "/api/social/" + provider + "/callback"
+
+
+def remember(res, token):
+    res.set_cookie(
+        COOKIE,
+        token,
+        httponly=True,
+        secure=BASE.startswith("https:"),
+        samesite="lax",
+        max_age=600,
+    )
+    return res
+
+
+@router.get("/providers")
+def options():
+    return {key: enabled(key) for key in PROVIDERS}
+
+
+@router.get("/{provider}/start")
+def start(provider: str, request: Request, role: str = "brand"):
+    require(provider in PROVIDERS and role in ("brand", "studio"), code=404)
+    if not enabled(provider):
+        return RedirectResponse("/login?social=setup", 303)
+    parts = urlsplit(BASE)
+    require(parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1"))
+    if str(request.base_url).rstrip("/") != BASE:
+        return RedirectResponse("/login?social=origin", 303)
+    state = secrets.token_urlsafe(32)
+    token = secrets.token_urlsafe(32)
+    with closing(connect()) as db, db:
+        db.execute("DELETE FROM social_flows WHERE expires<=?", (time.time(),))
+        db.execute(
+            "INSERT INTO social_flows VALUES (?,?,?,?,?,?)",
+            (digest(token), provider, state, role, None, time.time() + 600),
+        )
+    params = dict(
+        client_id=credentials(provider)[0],
+        redirect_uri=redirect(provider),
+        state=state,
+        response_type="code",
+    )
+    if provider == "google":
+        params["scope"] = "openid profile"
+    return remember(
+        RedirectResponse(PROVIDERS[provider][0] + "?" + urlencode(params), 303), token
+    )
+
+
+def identity(provider, code, state):
+    client, secret = credentials(provider)
+    payload = dict(
+        client_id=client,
+        code=code,
+        grant_type="authorization_code",
+        redirect_uri=redirect(provider),
+    )
+    if secret:
+        payload["client_secret"] = secret
+    if provider == "naver":
+        payload["state"] = state
+    _, endpoint, profile = PROVIDERS[provider]
+    with httpx.Client(timeout=8.0, follow_redirects=False) as http:
+        result = http.post(endpoint, data=payload).raise_for_status().json()
+        access = result["access_token"]
+        data = (
+            http.get(profile, headers={"Authorization": "Bearer " + access})
+            .raise_for_status()
+            .json()
+        )
+    if provider == "naver":
+        data = data["response"]
+    sub = data["sub" if provider == "google" else "id"]
+    if type(sub) not in (str, int) or not 0 < len(str(sub)) <= 255:
+        raise ValueError()
+    return str(sub)
+
+
+@router.get("/{provider}/callback")
+def callback(provider: str, request: Request, state: str = "", code: str = ""):
+    fail = RedirectResponse("/login?social=failed", 303)
+    if provider not in PROVIDERS or not enabled(provider):
+        return fail
+    with closing(connect()) as db, db:
+        flow = db.execute(
+            "DELETE FROM social_flows WHERE token=? AND provider=? AND state=? AND subject IS NULL AND expires>? RETURNING role",
+            (digest(request.cookies.get(COOKIE, "")), provider, state, time.time()),
+        ).fetchone()
+    if not flow or not code:
+        return fail
+    try:
+        sub = identity(provider, code, state)
+    except (httpx.HTTPError, TypeError, KeyError, ValueError):
+        return fail
+    with closing(connect()) as db, db:
+        user = db.execute(
+            "SELECT u.id,u.role FROM social_accounts s JOIN users u ON s.uid=u.id WHERE provider=? AND subject=? AND u.role IN ('brand','studio')",
+            (provider, sub),
+        ).fetchone()
+        if user:
+            res = RedirectResponse("/" + user["role"], 303)
+            res.delete_cookie(COOKIE)
+            issue(db, res, request, user["id"])
+            return res
+        token = secrets.token_urlsafe(32)
+        db.execute(
+            "INSERT INTO social_flows VALUES (?,?,?,?,?,?)",
+            (digest(token), provider, None, flow["role"], sub, time.time() + 600),
+        )
+        return remember(RedirectResponse("/signup?role=" + flow["role"], 303), token)
+
+
+@router.post("/complete")
+def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
+    check(b.get("role") in ("brand", "studio") and b.get("agree") is True)
+    flow = db.execute(
+        "DELETE FROM social_flows WHERE token=? AND subject IS NOT NULL AND expires>? RETURNING provider,subject",
+        (digest(request.cookies.get(COOKIE, "")), time.time()),
+    ).fetchone()
+    require(flow, "인증이 만료되었습니다. 다시 로그인하세요.")
+    check(
+        not db.execute(
+            "SELECT 1 FROM social_accounts WHERE provider=? AND subject=?", tuple(flow)
+        ).fetchone(),
+        "이미 가입한 계정입니다. 다시 로그인하세요.",
+    )
+    uid = db.execute(
+        "INSERT INTO users(name,role) VALUES(?,?)", (string(b, "name", 40), b["role"])
+    ).lastrowid
+    db.execute("INSERT INTO social_accounts VALUES(?,?,?)", (*tuple(flow), uid))
+    res.delete_cookie(COOKIE)
+    issue(db, res, request, uid)
+    return public(db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())

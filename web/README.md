@@ -1,0 +1,87 @@
+# 빠던 웹 v2.4
+
+React / TypeScript / Vite, FastAPI, SQLite로 구성한 Windows 로컬 MVP입니다. 웹은 기존 옷결 실행 환경과 독립적입니다. 편집한 JPG 또는 PNG를 웹에 직접 제출합니다.
+
+로그인 후 홈은 브랜드 /brand, 스튜디오 /studio, 관리자 /admin으로 구분됩니다. 관리자 메뉴의 /members에서 구독을 변경하고 /audit에서 기록을 확인합니다.
+
+## 단일 포트 실행
+
+저장소 루트의 [run-ppadeon-lan.cmd](../run-ppadeon-lan.cmd)를 더블클릭하면 serve.py가 8715에서 실행되고 브라우저가 열립니다. 같은 파일을 한 번 더 실행하면 정상 종료를 요청합니다. 이 PC는 http://127.0.0.1:8715/ 를 사용합니다. Wi-Fi가 192.168.0.0/24인 경우 콘솔에 내부망 주소도 표시됩니다. 다른 네트워크에서는 로컬만 사용합니다. 공용 Wi-Fi에서 실행하지 마세요.
+
+데이터는 web/data/lan에 저장합니다. HTTP 테스트용으로만 사용하고 실정보는 입력하지 마세요. 시연 계정은 비활성화됩니다. 기존 시연용 run-demo.cmd는 서버를 먼저 종료한 뒤에만 별도로 사용합니다. 화면을 수정하면 다시 빌드합니다.
+
+- /business에서 기업 사이트와 도입문의를 제공합니다. 관리자 운영 현황에 최근 문의 100건이 표시됩니다.
+- /login은 통합 로그인, /email은 이메일 로그인과 브랜드 가입, /company는 기업 정보와 역할별 계정 등록입니다. 등록번호는 형식만 확인합니다.
+
+## 폴더 안내
+
+| 경로 | 역할 |
+|---|---|
+| src/main.tsx · src/api.ts | 화면 이동, 로그인 상태, 공통 HTTP 요청 |
+| src/features | 탐색, 로그인, 포트폴리오, 의뢰서, 대시보드, 프로젝트, 검수, 관리자 |
+| src/components · src/styles · public | 재사용 UI, 스타일과 공개 예시 사진 |
+| server.py · backend | 서버 진입점, DB와 세션, 인증, 회원·구독, 프로젝트, 파일, HTTP 정책 |
+| tests · tests/browser | Python API 테스트와 Edge 사용자 여정 테스트 |
+| data · build24 | Git 제외. 데이터와 새 빌드 산출물을 분리한다. 기존 dist는 구버전 서버용이다. |
+
+[변경 내역과 보안 점검 결과](../docs/web-v2.3.md)
+
+## 실행
+
+빌드와 설치가 끝난 이 PC에서는 **run-demo.cmd**를 실행하고 [시연 홈](http://127.0.0.1:8715/)을 엽니다. 이미 실행 중이면 브라우저만 열면 됩니다. 구버전 포트 8711~8713과 데이터가 분리됩니다. 저장소에서 새로 설치하는 경우 Python 3.13, Node 24와 npm을 준비하고 저장소 루트에서 다음 명령을 실행합니다.
+
+```powershell
+Set-Location web
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+npm ci
+npm run build
+./run-demo.cmd
+```
+
+개발 중에는 시연 서버를 켜고 다른 터미널의 web 폴더에서 `npm run dev`를 실행합니다. Vite가 /api를 8715로 전달합니다. 시연 서버는 build24를 제공하므로 변경 후 다시 빌드합니다.
+
+이 PC에서 npm이 PATH에 없으면 web 폴더에서 `node .tools/package/bin/npm-cli.js run build`로 빌드할 수 있습니다. .tools는 로컬 도구이며 소스에 포함하지 않습니다.
+
+## 시연 순서
+
+1. 회원가입/로그인에서 브랜드 체험을 선택합니다. 스튜디오 온도에 촬영을 의뢰합니다. 제품을 추가하고 정면·후면·디테일 등 유형과 장수를 지정합니다. 일정과 예산을 작성한 후 확인 단계에서 전송합니다.
+2. 우측 상단 계정명에서 스튜디오로 전환합니다. 기본은 스튜디오 온도입니다. 다른 스튜디오에 의뢰했다면 작업 홈에서 해당 스튜디오를 선택합니다.
+3. 견적서에 유효기한, 제품 도착, 샘플 제출, 회신 기한, 본 촬영, 납품일을 순서대로 입력합니다. 브랜드에서 변경 요청 또는 확정 후 제품 전달을 처리합니다.
+4. 스튜디오에서 수령 후 샘플을 제출합니다. 브랜드가 승인한 뒤 스튜디오에서 본 촬영을 시작합니다. JPG/PNG는 각 12MB, 3,200만 화소 이하입니다.
+5. 브랜드에서 정면은 승인하고 측면은 사유를 입력해 반려합니다. 스튜디오에서 측면만 재제출하고 브랜드가 승인합니다. 필요 시 제품 반환도 처리합니다.
+6. 관리자 체험에서 구독 중지와 복구를 시험합니다. 웹 검수, 검색 노출, 신규 견적에 적용됩니다. 별도의 옷결 실행 파일은 제어하지 않습니다.
+
+새 스튜디오로 가입했다면 포트폴리오 관리에서 공개 가능한 대표 사진을 등록해야 검색에 노출됩니다. 로그인한 브랜드의 북마크는 서버에, 방문자의 북마크는 현재 브라우저에 저장됩니다. 진행 알림은 종 아이콘으로 조회합니다.
+
+## 운영 구분
+
+- 시연 모드는 로컬 전용입니다. 관리자 체험을 포함해 시연 계정은 누구나 전환할 수 있습니다. 실제 고객 정보와 비공개 사진은 사용하지 마세요. 샘플 업체와 요금은 가상이며 [이미지 출처](PHOTOS.md)를 참고하세요.
+- 시연 DB와 파일은 web/data/demo-v24에 저장합니다. 별도 테스트는 PPA_DEMO를 설정하지 않고 `.venv/Scripts/python.exe -m uvicorn server:app --host 127.0.0.1 --port 8715 --no-access-log`로 실행합니다. 이 경우 data/private를 사용하며, 최초 실행 시 PPA_ADMIN_PASSWORD 환경 변수에 12자 이상의 암호를 지정하면 admin@ppadeon.local 계정을 생성합니다. 관리자는 /admin으로 로그인합니다.
+- 실제 공개 서비스 전에는 메일 인증·비밀번호 재설정·탈퇴, 관리자 추가 인증, HTTPS, 저장 한도와 미사용 파일 정리, 백업, 견적 확정 후 일정 재협의·계약 취소 정책, 이미지 이용 권한을 검토해야 합니다. 실결제, 배송사 연결, 테더 감지·AI 분류 및 PC 라이선스 연동은 포함하지 않습니다.
+
+## 검증
+
+- `.venv/Scripts/python.exe -m pytest -q`로 계정과 권한, 견적 변경, 샘플 승인, 파일 접근, 재검수, 구독, 반환을 확인합니다.
+- `node tests/browser/journey.mjs`는 Edge와 임시 서버를 사용해 의뢰부터 다운로드 링크 표시까지 확인합니다.
+- `node tests/browser/check.mjs`는 실행 중인 시연 홈에서 PC·모바일 화면과 의뢰 양식을 확인합니다.
+
+## v2.4 기업 서비스 및 소셜 로그인
+
+- /business는 브랜드와 스튜디오의 이용 절차를 구분합니다. 헤더의 기업 서비스 버튼으로 바로 이동합니다.
+- Access.tsx는 통합 로그인과 기업 가입, Business.tsx는 기업 소개와 문의, SocialLogin.tsx는 제공사 선택과 가입 완료, backend/social.py는 인증 코드 교환과 세션 발급을 담당합니다.
+- 서버 PC의 루프백 주소에서만 [설계 보고서 다운로드](http://127.0.0.1:8715/downloads/ppadeon-v2.4.html)를 제공합니다. backend/report.py가 요청마다 스키마와 파일 목록으로 생성하며 서버에 보고서를 저장하지 않습니다.
+
+### 제공사 앱 설정
+
+서버 프로세스에 PPA_PUBLIC_URL을 지정합니다. 기본값은 http://127.0.0.1:8715 입니다. 이 주소 뒤에 아래 경로를 붙인 전체 URL을 제공사에 등록하고 같은 주소로 접속합니다. 제공사가 로컬 주소를 허용하지 않으면 등록 가능한 HTTPS 테스트 도메인이 필요합니다. Vite 개발 포트와 시연 주소를 혼용하지 않습니다.
+
+| 제공사 | 서버 환경 변수 | 콜백 경로 |
+|---|---|---|
+| [Google](https://developers.google.com/identity/protocols/oauth2/web-server) | PPA_GOOGLE_CLIENT_ID, PPA_GOOGLE_CLIENT_SECRET | /api/social/google/callback |
+| [카카오](https://developers.kakao.com/docs/latest/ko/kakaologin/rest-api) | PPA_KAKAO_CLIENT_ID (REST API 키), PPA_KAKAO_CLIENT_SECRET (시크릿 사용 시 필수) | /api/social/kakao/callback |
+| [네이버](https://developers.naver.com/docs/login/api/api.md) | PPA_NAVER_CLIENT_ID, PPA_NAVER_CLIENT_SECRET | /api/social/naver/callback |
+
+키는 서버 환경에서만 관리하고 저장소와 클라이언트에 넣지 않습니다. 설정 후 서버를 재시작하고 /api/social/providers에서 설정 여부를 확인합니다. true는 키 입력 여부만 표시합니다. 실제 앱 동의, 취소, 신규 가입과 재로그인은 제공사별 검증이 필요합니다. 콜백 쿼리가 프록시 로그에 기록되지 않도록 설정합니다.
+
+최초 인증 후 /signup에서 역할과 이름, 동의를 받습니다. 제공사별 고유 ID로 식별하며 기존 이메일 계정과 자동 병합하지 않습니다. 인증 요청은 10분 이내 한 번만 사용합니다. 관리자 가입은 지원하지 않습니다.

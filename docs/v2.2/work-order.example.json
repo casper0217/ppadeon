@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "projectId": "P024",
+  "revision": 3,
+  "stage": "main",
+  "approvedSample": {
+    "id": "S024",
+    "version": 2
+  },
+  "criteria": {
+    "background": "transparent",
+    "preserveOriginal": true
+  },
+  "products": [
+    {
+      "sku": "TOP-01",
+      "label": "레드 상의",
+      "cuts": [
+        {
+          "id": "P024-1-1",
+          "type": "front",
+          "sequence": 1,
+          "processing": "remove_background"
+        },
+        {
+          "id": "P024-1-2",
+          "type": "back",
+          "sequence": 1,
+          "processing": "remove_background"
+        },
+        {
+          "id": "P024-1-3",
+          "type": "detail",
+          "sequence": 1,
+          "processing": "preserve"
+        }
+      ]
+    },
+    {
+      "sku": "TOP-02",
+      "label": "브라운 상의",
+      "cuts": [
+        {
+          "id": "P024-2-1",
+          "type": "front",
+          "sequence": 1,
+          "processing": "remove_background"
+        },
+        {
+          "id": "P024-2-2",
+          "type": "back",
+          "sequence": 1,
+          "processing": "remove_background"
+        },
+        {
+          "id": "P024-2-3",
+          "type": "detail",
+          "sequence": 1,
+          "processing": "preserve"
+        }
+      ]
+    }
+  ]
+}

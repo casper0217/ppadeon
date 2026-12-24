@@ -1,0 +1,201 @@
+import hashlib
+import hmac
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+from typing import Literal
+
+from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from .core import (
+    COOKIE,
+    DEMO,
+    check,
+    connect,
+    hasher,
+    me,
+    public,
+    require,
+    session_id,
+    tx,
+)
+
+router = APIRouter()
+DUMMY = hasher.hash(secrets.token_urlsafe(24))
+
+
+class Company(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=40)
+    registration: str = Field(max_length=10, pattern=r"^([0-9]{10})?$")
+    overseas: bool
+    industry: Literal[
+        "패션·의류",
+        "뷰티·화장품",
+        "식품·음료",
+        "리빙·인테리어",
+        "주얼리·잡화",
+        "디지털·가전",
+        "사진·영상 스튜디오",
+        "광고·마케팅",
+        "기타",
+    ]
+    size: Literal["1인", "2~9명", "10~49명", "50~99명", "100~299명", "300명 이상"]
+    referrer: str = Field("", max_length=60)
+
+
+class Login(BaseModel):
+    company: Company | None = None
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["join", "login", "admin", "out", "demo"]
+    email: str | None = Field(
+        None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
+    password: str | None = Field(None, max_length=128)
+    role: Literal["brand", "studio"] | None = None
+    name: str | None = Field(None, max_length=40)
+    agree: bool = False
+    id: int | None = Field(None, ge=1, le=10)
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(min_length=8, max_length=128)
+    new: str = Field(min_length=12, max_length=128)
+
+
+def verify(row, password):
+    value = row["pw"] if row and row["pw"] else DUMMY
+    if value.startswith("$argon2"):
+        try:
+            return hasher.verify(value, password) and row is not None
+        except (VerificationError, InvalidHashError):
+            return False
+    # Existing v2.2 hashes used stripped input. Upgrade on successful login.
+    legacy = hashlib.scrypt(
+        password.strip().encode(), salt=row["salt"].encode(), n=2**14, r=8, p=1
+    )
+    return hmac.compare_digest(value, legacy.hex())
+
+
+def limit(req: Request):
+    client = req.client.host if req.client else "unknown"
+    now = time.time()
+    with closing(connect()) as db, db:
+        db.execute("DELETE FROM auth_attempts WHERE at<?", (now - 300,))
+        attempts = db.execute(
+            "SELECT count(*) FROM auth_attempts WHERE client=?", (client,)
+        ).fetchone()[0]
+        require(attempts < 15, "잠시 후 다시 로그인해 주세요.", 429)
+        db.execute("INSERT INTO auth_attempts VALUES(?,?)", (client, now))
+
+
+def issue(db, res, req, uid):
+    token = secrets.token_urlsafe(32)
+    db.execute(
+        "DELETE FROM sessions WHERE token=? OR expires<=?",
+        (session_id(req), time.time()),
+    )
+    db.execute(
+        "INSERT INTO sessions VALUES(?,?,?)",
+        (hashlib.sha256(token.encode()).hexdigest(), uid, time.time() + 43200),
+    )
+    res.set_cookie(
+        COOKIE,
+        token,
+        httponly=True,
+        samesite="strict",
+        secure=req.url.scheme == "https",
+        max_age=43200,
+    )
+
+
+def limit_login(req: Request, b: Login):
+    if b.mode in ("login", "admin", "join"):
+        limit(req)
+    return b
+
+
+@router.post("/api/auth")
+def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
+    if b.mode == "out":
+        db.execute("DELETE FROM sessions WHERE token=?", (session_id(req),))
+        res.delete_cookie(COOKIE)
+        return
+    if b.mode == "demo":
+        require(DEMO)
+        user = db.execute(
+            "SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10 AND email IS NULL AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)",
+            (b.id,),
+        ).fetchone()
+        require(user)
+    else:
+        check(
+            b.email and b.password and len(b.password) >= 8,
+            "이메일과 비밀번호를 확인해 주세요.",
+        )
+        email = b.email.lower()
+        if b.mode == "join":
+            check(b.agree and b.role and b.name and b.name.strip())
+            check(len(b.password.strip()) >= 12, "비밀번호는 12자 이상 입력해 주세요.")
+            check(email != "admin@ppadeon.local")
+            try:
+                db.execute(
+                    "INSERT INTO users(email,name,role,salt,pw) VALUES(?,?,?,'',?)",
+                    (email, b.name.strip(), b.role, hasher.hash(b.password)),
+                )
+            except sqlite3.IntegrityError:
+                check(False, "해당 이메일로 가입할 수 없습니다.")
+        user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if b.mode == "join" and b.company:
+            c = b.company
+            check(
+                c.name == user["name"] and (c.overseas == (c.registration == "")),
+                "기업명과 사업자 등록번호를 확인해 주세요.",
+            )
+            db.execute(
+                "INSERT INTO companies VALUES(?,?,?,?,?,?,?)",
+                (
+                    user["id"],
+                    c.name,
+                    c.registration or None,
+                    c.overseas,
+                    c.industry,
+                    c.size,
+                    c.referrer,
+                ),
+            )
+        if b.mode != "join":
+            require(
+                verify(user, b.password)
+                and (user["role"] == "admin") == (b.mode == "admin"),
+                "로그인 정보 또는 접속 경로를 확인해 주세요.",
+            )
+            if not user["pw"].startswith("$argon2") or hasher.check_needs_rehash(
+                user["pw"]
+            ):
+                db.execute(
+                    "UPDATE users SET salt='',pw=? WHERE id=?",
+                    (hasher.hash(b.password), user["id"]),
+                )
+    issue(db, res, req, user["id"])
+    return public(user)
+
+
+@router.post("/api/password", dependencies=[Depends(limit)])
+def change_password(
+    b: PasswordChange, req: Request, res: Response, u=Depends(me), db=Depends(tx)
+):
+    require(u and u["pw"])
+    require(verify(u, b.current), "현재 비밀번호를 확인해 주세요.")
+    check(
+        len(b.new.strip()) >= 12 and b.new != b.current,
+        "다른 비밀번호를 12자 이상 입력해 주세요.",
+    )
+    db.execute(
+        "UPDATE users SET pw=?,salt='' WHERE id=?", (hasher.hash(b.new), u["id"])
+    )
+    db.execute("DELETE FROM sessions WHERE uid=?", (u["id"],))
+    issue(db, res, req, u["id"])
