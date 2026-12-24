@@ -1,4 +1,5 @@
 import Inspection from "./Inspection";
+import WorkOrderDownload from "./WorkOrderDownload";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { dates, costs, won, Field } from "../components/fields";
@@ -97,6 +98,14 @@ export default function Project({
         <div>
           <div className="panel">
             <h3>{st}</h3>
+            {studio && inState("본 촬영", "수정 요청") && (
+              <WorkOrderDownload
+                jobId={j.id}
+                active={Boolean(u.active)}
+                hasCuts={Boolean(j.cutDetails?.length)}
+                run={run}
+              />
+            )}
             {last.note && (
               <p className="warn">
                 {last.by} · {last.note}

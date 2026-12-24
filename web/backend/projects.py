@@ -1,6 +1,8 @@
 import json
 import secrets
 from datetime import date, datetime
+from sqlite3 import Connection, Row
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
@@ -8,6 +10,98 @@ from .core import check, encode, me, number, positive_id, public, require, strin
 from .media import asset
 
 router = APIRouter()
+
+CUT_TYPES = {
+    "정면": "front",
+    "후면": "back",
+    "측면": "side",
+    "디테일": "detail",
+    "세부": "detail",
+    "확대": "closeup",
+}
+
+
+def cut_label(cut: dict) -> str:
+    return f"{cut['product']} · {cut['view']} {cut['sequence']}"
+
+
+def work_order_products(doc: dict) -> list[dict]:
+    details = doc.get("cutDetails")
+    require(
+        details and len(details) == len(doc["cuts"]) == len(doc["files"]),
+        "제품과 컷이 연결되지 않았습니다. 작업지시를 만들기 전에 컷 매핑을 확인해 주세요.",
+        409,
+    )
+    cut_ids = set()
+    products = {}
+    for index, (cut, label, versions) in enumerate(
+        zip(details, doc["cuts"], doc["files"], strict=True)
+    ):
+        require(
+            cut_label(cut) == label,
+            "제품별 컷 순서와 납품 순서가 일치하지 않습니다. 컷 매핑을 확인해 주세요.",
+            409,
+        )
+        cut_id = cut["id"]
+        require(cut_id not in cut_ids, "작업지시에 중복된 컷 ID가 있습니다.", 409)
+        cut_ids.add(cut_id)
+        product = products.setdefault(
+            cut["productId"],
+            {"id": cut["productId"], "label": cut["product"], "cuts": []},
+        )
+        cut_type = CUT_TYPES.get(cut["view"], "other")
+        product["cuts"].append(
+            {
+                "id": cut_id,
+                "label": cut["view"],
+                "type": cut_type,
+                "sequence": cut["sequence"],
+                "index": index,
+                "processing": "preserve"
+                if cut_type in {"detail", "closeup"}
+                else "manual_review",
+                "needsSubmission": not versions or versions[-1]["result"] == "반려",
+            }
+        )
+    return list(products.values())
+
+
+@router.get("/api/jobs/{job_id}/work-order")
+def get_work_order(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+):
+    require(u and u["role"] == "studio")
+    job_id = positive_id(job_id)
+    row = db.execute(
+        "SELECT doc FROM jobs WHERE id=? AND studio=?", (job_id, u["id"])
+    ).fetchone()
+    require(row, "프로젝트를 찾을 수 없습니다.", 404)
+    require(u["active"], "구독이 중지되었습니다.")
+    doc = json.loads(row["doc"])
+    samples = doc["samples"]
+    require(
+        doc["status"] in {"본 촬영", "수정 요청"}
+        and samples
+        and samples[-1].get("result") == "샘플 승인",
+        "샘플을 승인하고 본 촬영을 시작한 뒤 작업지시를 조회할 수 있습니다.",
+        409,
+    )
+    products = work_order_products(doc)
+    approved_photo = asset(samples[-1], u, db, job_id)
+    return {
+        "schemaVersion": 1,
+        "projectId": job_id,
+        "revision": len(doc["events"]),
+        "stage": "revision" if doc["status"] == "수정 요청" else "main",
+        "approvedSample": {
+            "id": approved_photo.rsplit("/", 1)[-1],
+            "version": len(samples),
+        },
+        "criteria": {"notes": doc["criteria"], "preserveOriginal": True},
+        "products": products,
+    }
 
 
 def schedule(b, keys):
@@ -78,7 +172,7 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
                                 sequence=sequence,
                             )
                         )
-            cuts = [f"{d['product']} · {d['view']} {d['sequence']}" for d in details]
+            cuts = [cut_label(cut) for cut in details]
         else:
             cuts = [
                 c.strip()

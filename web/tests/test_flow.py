@@ -1,12 +1,15 @@
+from contextlib import closing
 from datetime import date
 from io import BytesIO
 from zipfile import ZipFile
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 
-def test_workflow(tmp_path, monkeypatch):
+@pytest.mark.parametrize("structured_cuts", [False, True])
+def test_workflow(tmp_path, monkeypatch, structured_cuts):
     monkeypatch.setenv("PPA_DATA", str(tmp_path))
     monkeypatch.setenv("PPA_DEMO", "1")
     import server
@@ -44,25 +47,38 @@ def test_workflow(tmp_path, monkeypatch):
         assert r.status_code == 200, r.text
         return r.json()
 
-    def toggle(state):
+    def toggle(state, user_id=9):
         assert (
             a.post(
-                "/api/toggle", json=dict(id=9, active=state, reason="test")
+                "/api/toggle", json={"id": user_id, "active": state, "reason": "test"}
             ).status_code
             == 200
         )
 
+    cut_input = {"cuts": "A,B"}
+    if structured_cuts:
+        cut_input = {
+            "products": [
+                {"name": "샘플 A", "views": [{"label": "정면", "count": 1}]},
+                {"name": "샘플 B", "views": [{"label": "디테일", "count": 1}]},
+            ]
+        }
     post(
         b,
         "new",
         title="캠페인",
         studio=1,
         budget="협의",
-        cuts="A,B",
         criteria="white",
         returnItem=True,
+        **cut_input,
         **dates,
     )
+    work_order = "/api/jobs/1/work-order"
+    assert s.get(work_order).status_code == 409
+    assert x.get(work_order).status_code == 404
+    for account in (b, a, client()):
+        assert account.get(work_order).status_code == 403
     post(x, "quote", 403)
     q = dict(
         **dates,
@@ -88,21 +104,97 @@ def test_workflow(tmp_path, monkeypatch):
     assert b.get(p).status_code == 200
     assert a.get(p).status_code == x.get(p).status_code == 403
     post(b, "retry", note="다시")
-    post(s, "sample", photo=upload())
+    approved_sample = upload()
+    post(s, "sample", photo=approved_sample)
     toggle(1)
     post(b, "accept", 403)
     toggle(0)
     post(b, "accept")
+    assert s.get(work_order).status_code == 409
     post(s, "start")
+    response = s.get(work_order)
+    if structured_cuts:
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        order = response.json()
+        job = s.get("/api/state").json()["jobs"][0]
+        assert order["projectId"] == 1 and order["schemaVersion"] == 1
+        assert order["revision"] == len(job["events"]) and order["stage"] == "main"
+        assert order["approvedSample"] == {
+            "id": approved_sample.split("/")[-1],
+            "version": 2,
+        }
+        assert order["criteria"] == {"notes": "white", "preserveOriginal": True}
+        assert [product["id"] for product in order["products"]] == [
+            cut["productId"] for cut in job["cutDetails"]
+        ]
+        cuts = [cut for product in order["products"] for cut in product["cuts"]]
+        assert [cut["id"] for cut in cuts] == [cut["id"] for cut in job["cutDetails"]]
+        assert [cut["index"] for cut in cuts] == [0, 1]
+        assert [cut["type"] for cut in cuts] == ["front", "detail"]
+        assert [cut["processing"] for cut in cuts] == ["manual_review", "preserve"]
+        assert all(cut["needsSubmission"] for cut in cuts)
+        toggle(1, user_id=1)
+        assert s.get(work_order).status_code == 403
+        toggle(0, user_id=1)
+        assert s.get(work_order).json() == order
+    else:
+        assert response.status_code == 409
+        assert "컷 매핑" in response.json()["detail"]
     archive_url = "/api/jobs/1/approved-photos.zip"
     front, rejected_back = upload("blue"), upload("red")
     post(s, "deliver", photos={"0": front, "1": rejected_back})
+    toggle(1)
+    post(b, "pass", 403, index=0)
+    toggle(0)
     post(b, "pass", index=0)
     post(b, "reject", index=1, note="잘림")
+    if structured_cuts:
+        revised_order = s.get(work_order).json()
+        assert revised_order["stage"] == "revision"
+        assert revised_order["revision"] > order["revision"]
+        assert revised_order["approvedSample"] == order["approvedSample"]
+        assert [
+            cut["needsSubmission"]
+            for product in revised_order["products"]
+            for cut in product["cuts"]
+        ] == [False, True]
+        with closing(core.connect()) as db, db:
+            original_doc = db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()[0]
+        doc = s.get("/api/state").json()["jobs"][0]
+        doc.pop("id")
+        first, second = doc["cutDetails"]
+        second_id = second["id"]
+        second["id"] = first["id"]
+        with closing(core.connect()) as db, db:
+            db.execute("UPDATE jobs SET doc=? WHERE id=1", (core.encode(doc),))
+        conflict = s.get(work_order)
+        assert conflict.status_code == 409 and "중복" in conflict.json()["detail"]
+        second["id"] = second_id
+        doc["cutDetails"].reverse()
+        with closing(core.connect()) as db, db:
+            db.execute("UPDATE jobs SET doc=? WHERE id=1", (core.encode(doc),))
+        conflict = s.get(work_order)
+        assert conflict.status_code == 409 and "순서" in conflict.json()["detail"]
+        with closing(core.connect()) as db, db:
+            db.execute("UPDATE jobs SET doc=? WHERE id=1", (original_doc,))
     assert b.get(archive_url).status_code == 409
     revised_back = upload("green")
+    if structured_cuts:
+        stale = s.post(
+            "/api/job",
+            json={
+                "id": 1,
+                "action": "deliver",
+                "version": order["revision"],
+                "photos": {"1": revised_back},
+            },
+        )
+        assert stale.status_code == 400
+        assert s.get(work_order).json() == revised_order
     post(s, "deliver", photos={"1": revised_back})
     post(b, "pass", index=1)
+    assert s.get(work_order).status_code == 409
     for account in (s, a, x, client()):
         assert account.get(archive_url).status_code == 403
     archive = b.get(archive_url)
@@ -115,6 +207,9 @@ def test_workflow(tmp_path, monkeypatch):
         assert bundle.namelist() == ["cut-01-v1.png", "cut-02-v2.png"]
         assert bundle.read("cut-01-v1.png") == b.get(front).content
         assert bundle.read("cut-02-v2.png") == b.get(revised_back).content
+    toggle(1)
+    assert b.get(archive_url).status_code == 200
+    toggle(0)
     post(s, "return")
     post(b, "confirmReturn")
     j = b.get("/api/state").json()["jobs"][0]
