@@ -1,5 +1,6 @@
 from datetime import date
 from io import BytesIO
+from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -36,9 +37,9 @@ def test_workflow(tmp_path, monkeypatch):
         )
         assert resp.status_code == code, resp.text
 
-    def upload():
+    def upload(color="white"):
         buf = BytesIO()
-        Image.new("RGB", (10, 10)).save(buf, "PNG")
+        Image.new("RGB", (10, 10), color).save(buf, "PNG")
         r = s.post("/api/upload?job=1", files={"file": ("test.png", buf.getvalue())})
         assert r.status_code == 200, r.text
         return r.json()
@@ -93,11 +94,27 @@ def test_workflow(tmp_path, monkeypatch):
     toggle(0)
     post(b, "accept")
     post(s, "start")
-    post(s, "deliver", photos={"0": upload(), "1": upload()})
+    archive_url = "/api/jobs/1/approved-photos.zip"
+    front, rejected_back = upload("blue"), upload("red")
+    post(s, "deliver", photos={"0": front, "1": rejected_back})
     post(b, "pass", index=0)
     post(b, "reject", index=1, note="잘림")
-    post(s, "deliver", photos={"1": upload()})
+    assert b.get(archive_url).status_code == 409
+    revised_back = upload("green")
+    post(s, "deliver", photos={"1": revised_back})
     post(b, "pass", index=1)
+    for account in (s, a, x, client()):
+        assert account.get(archive_url).status_code == 403
+    archive = b.get(archive_url)
+    assert archive.status_code == 200
+    assert archive.headers["content-type"] == "application/zip"
+    assert (
+        archive.headers["content-disposition"] == 'attachment; filename="project-1.zip"'
+    )
+    with ZipFile(BytesIO(archive.content)) as bundle:
+        assert bundle.namelist() == ["cut-01-v1.png", "cut-02-v2.png"]
+        assert bundle.read("cut-01-v1.png") == b.get(front).content
+        assert bundle.read("cut-02-v2.png") == b.get(revised_back).content
     post(s, "return")
     post(b, "confirmReturn")
     j = b.get("/api/state").json()["jobs"][0]
@@ -119,3 +136,13 @@ def test_workflow(tmp_path, monkeypatch):
     info = {"mode": "login", "email": info["email"], "password": info["password"]}
     assert c.post("/api/auth", json=info).status_code == 200
     assert c.get("/api/state").json()["jobs"] == []
+    info = {
+        "mode": "join",
+        "role": "brand",
+        "email": "other@localhost.test",
+        "password": "local-testing",
+        "name": "다른 브랜드",
+        "agree": True,
+    }
+    assert c.post("/api/auth", json=info).status_code == 200
+    assert c.get(archive_url).status_code == 404
