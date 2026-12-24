@@ -3,7 +3,7 @@ import Access from "./features/Access";
 
 import { Profile, StudioDetail } from "./features/Portfolio";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api } from "./api";
+import { api, MAX_UPLOAD_BYTES } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin from "./features/Admin";
 import "./styles/workflows.css";
@@ -168,7 +168,7 @@ function App() {
     };
   }
   async function upload(file, id = 0) {
-    if (!file?.size || file.size > 12000000)
+    if (!file?.size || file.size > MAX_UPLOAD_BYTES)
       throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
     const f = new FormData();
     f.append("file", file);

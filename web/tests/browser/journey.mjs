@@ -193,6 +193,39 @@ try {
   );
   await upload(0);
   await upload(1);
+  const firstCut = p.locator('input[type="file"][name="0"]');
+  const firstCutError = p.locator("#delivery-error-1-0");
+  const checkInvalidPhoto = async (file, message) => {
+    await firstCut.setInputFiles(file);
+    await click("결과물 제출");
+    await firstCutError.getByText(message, { exact: true }).waitFor();
+    assert.equal(await firstCut.getAttribute("aria-invalid"), "true");
+    assert.equal(await p.locator(".toast").count(), 0);
+  };
+  await checkInvalidPhoto(
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") },
+    "JPG 또는 PNG 파일을 선택하세요.",
+  );
+  await checkInvalidPhoto(
+    {
+      name: "large.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.alloc(12_000_001),
+    },
+    "사진은 12MB 이하여야 합니다.",
+  );
+  await checkInvalidPhoto(
+    {
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: execFileSync(python, [
+        "-c",
+        "from PIL import Image;import sys;Image.new('L',(8001,4000)).save(sys.stdout.buffer,'PNG')",
+      ]),
+    },
+    "사진 해상도가 너무 큽니다.",
+  );
+  await upload(0);
   await click("결과물 제출");
   await switchTo("브랜드");
   assert.equal(await orderButton.count(), 0);

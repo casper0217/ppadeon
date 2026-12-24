@@ -3,6 +3,7 @@ import WorkOrderDownload from "./WorkOrderDownload";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { dates, costs, won, Field } from "../components/fields";
+import DeliveryForm from "./DeliveryForm";
 
 export default function Project({
   job: j,
@@ -221,28 +222,13 @@ export default function Project({
             ) : studio && st == "샘플 승인" ? (
               button("start", "본 촬영 시작")
             ) : studio && inState("본 촬영", "수정 요청") ? (
-              <form
-                onSubmit={form(async (b) => {
-                  const photos = {};
-                  for (const [i, f] of Object.entries(b))
-                    photos[i] = await upload(f, j.id);
-                  await act("deliver", j, { photos });
-                })}
-              >
-                <p>
-                  편집한 JPG/PNG를 컷별로 등록하세요. 각 12MB · 3,200만 화소
-                  이하
-                </p>
-                {j.files.map(
-                  (a, i) =>
-                    a.at(-1)?.result != "승인" &&
-                    file(
-                      String(i),
-                      j.cuts[i] + (a.length ? " · " + a.at(-1).note : ""),
-                    ),
-                )}
-                <button className="primary">결과물 제출</button>
-              </form>
+              <DeliveryForm
+                key={j.id}
+                job={j}
+                form={form}
+                upload={upload}
+                deliver={(photos) => act("deliver", j, { photos })}
+              />
             ) : st == "완료" ? (
               <>
                 <p>모든 컷이 승인되었습니다.</p>
