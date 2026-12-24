@@ -77,7 +77,7 @@ export function CompleteSignup({ form, go }) {
             name: b.name,
             agree: b.agree === "on",
           });
-          go(role);
+          go(role === "studio" ? "profile" : role);
         })}
       >
         <label>
@@ -88,7 +88,7 @@ export function CompleteSignup({ form, go }) {
           </select>
         </label>
         <label>
-          표시 이름
+          {role === "studio" ? "입점 활동명 (사업자명 제외)" : "표시 이름"}
           <input required name="name" maxLength={40} />
         </label>
         <label>

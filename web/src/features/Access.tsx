@@ -42,6 +42,13 @@ function Company({ go, role, as, submit, busy }) {
               </button>
             ))}
           </div>
+          {role === "studio" && (
+            <small>
+              가입 후 입점 등록 화면에서 활동명, 전문 분야, 소개글, 서비스
+              가격과 포트폴리오를 등록하세요. 기업명은 자동으로 공개되지
+              않습니다.
+            </small>
+          )}
           <Credentials join company busy={busy} />
           <button type="button" onClick={() => set(false)}>
             기업 정보 수정

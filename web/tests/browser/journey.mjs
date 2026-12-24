@@ -260,7 +260,7 @@ try {
   await click("문의 보내기");
   await p.getByText(/문의가 접수되었습니다/).waitFor();
   await click("기업 회원가입");
-  await fill("name", "테스트 촬영실");
+  await fill("name", "비공개 법인");
   await fill("registration", "1234567890");
   await p
     .locator("select[name=industry]")
@@ -273,21 +273,50 @@ try {
   await fill("passwordAgain", "test-password-123");
   await p.locator("[name=agree]").check();
   await click("가입하고 시작하기");
-  await p.waitForURL("**/studio");
-  await click("포트폴리오 관리");
+  await p.waitForURL("**/profile");
+  assert.equal(await p.locator("[name=activityName]").inputValue(), "");
+  await fill("activityName", "테스트 촬영실");
   await fill("city", "경기 성남시");
-  await fill("price", "180000");
-  await fill("bio", "스킨케어 제품 연출 사진을 촬영합니다.");
+  await p.getByLabel("고스트컷", { exact: true }).check();
+  await p.getByLabel("영상촬영·기획", { exact: true }).check();
+  await p.getByLabel("고스트컷 판매 금액").fill("18000");
+  await p.getByLabel("영상촬영·기획 판매 금액").fill("180000");
+  await p.getByLabel("영상촬영·기획 가격 단위").selectOption("시간");
+  await fill(
+    "bio",
+    "의류의 실루엣을 자연스럽게 살리는 고스트컷과 브랜드 영상을 촬영합니다.",
+  );
   await p.locator("input[type=file]").setInputFiles([first, second]);
   await click("대표로 설정");
   await p.locator(".galleryEdit img").first().waitFor();
-  if (process.env.PREVIEW) await p.screenshot({ path: "data/profile.png" });
+  for (const width of [320, 390, 820, 1400]) {
+    await p.setViewportSize({ width, height: 950 });
+    assert.ok(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    if (process.env.PREVIEW)
+      await p.screenshot({
+        path: "data/studio-" + width + ".png",
+        fullPage: true,
+      });
+  }
   await click("저장하고 공개하기");
   await p.waitForURL("**/studio");
+  await click("입점 정보 관리");
+  assert.equal(await p.getByLabel("고스트컷 판매 금액").inputValue(), "18000");
+  assert.equal(
+    await p.getByLabel("영상촬영·기획 가격 단위").inputValue(),
+    "시간",
+  );
   await p.locator(".account").click();
   await click("로그아웃");
   await click("스튜디오 찾기");
+  await p.locator(".search input").fill("영상촬영.기획");
   await p.locator(".card").filter({ hasText: "테스트 촬영실" }).click();
+  await p.getByText("180,000원 / 1시간", { exact: true }).waitFor();
+  await p.getByText("18,000원 / 1컷", { exact: true }).waitFor();
   await click("작업 사진 2");
   assert.equal(
     await p

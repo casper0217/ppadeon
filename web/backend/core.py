@@ -20,6 +20,18 @@ DATA = Path(
 )
 DATA.mkdir(exist_ok=True, parents=True)
 DEMO = os.getenv("PPA_DEMO") == "1"
+# Service rates are stored separately from the final project quote.
+SPECIALTIES = (
+    "의류누끼컷",
+    "고스트컷",
+    "마네킨컷",
+    "모델컷",
+    "VMD연출컷",
+    "영상촬영·기획",
+    "웨딩촬영",
+    "스냅촬영",
+)
+PRICE_UNITS = ("컷", "건", "시간")
 catalog = [
     ("스튜디오 온도", "뷰티", "서울 성동구", 1, 150000),
     ("포커스 랩", "패션", "서울 마포구", 11, 180000),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ImagePlus, MapPin, X } from "lucide-react";
+import { ServicePrices, startingPrice } from "../components/ServicePrices";
 import { Field, won } from "../components/fields";
 
 type Item = { path?: string; file?: File };
@@ -16,66 +17,169 @@ function Preview({ item }: { item: Item }) {
   }, [item]);
   return <img src={url} alt="포트폴리오 사진" />;
 }
-export function Profile({ u, cats, save, run }) {
+
+type Rate = { specialty: string; price: string; unit: string };
+
+export function Profile({ u, cats, options, save, run, busy }) {
   const [photos, update] = useState<Item[]>(() =>
     [u.cover, ...(u.gallery || [])].filter(Boolean).map((path) => ({ path })),
   );
   const [error, message] = useState("");
+  const [bio, setBio] = useState(u.bio || "");
+  const [rates, setRates] = useState<Rate[]>(() =>
+    (u.services || []).map((r) => ({ ...r, price: String(r.price) })),
+  );
+  function toggle(specialty: string, selected: boolean) {
+    message("");
+    if (!selected)
+      return setRates(rates.filter((r) => r.specialty !== specialty));
+    setRates([
+      ...rates,
+      { specialty, price: "", unit: specialty.endsWith("컷") ? "컷" : "건" },
+    ]);
+  }
+  function change(key: string, patch: Partial<Rate>) {
+    setRates(rates.map((r) => (r.specialty === key ? { ...r, ...patch } : r)));
+  }
   return (
     <section className="portfolio">
-      <h2>포트폴리오 관리</h2>
-      <p>
-        브랜드에 공개할 작업을 등록하세요. 첫 사진이 검색 결과에 표시됩니다.
-      </p>
+      <h2>{u.cover ? "입점 정보 관리" : "스튜디오 입점 등록"}</h2>
+      <p>저장하면 브랜드가 스튜디오를 검색하고 촬영을 의뢰할 수 있습니다.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!photos.length) return message("대표 사진을 등록하세요.");
           const values = Object.fromEntries(new FormData(e.currentTarget));
-          run(() => save(values, photos));
+          if (bio.length > 300)
+            return message("소개글은 300자 이내로 줄여 주세요.");
+          if (!String(values.activityName).trim() || !bio.trim())
+            return message("활동명과 소개글을 입력하세요.");
+          if (!rates.length)
+            return message("전문 분야를 한 개 이상 선택하세요.");
+          if (!photos.length)
+            return message("포트폴리오 사진을 한 장 이상 등록하세요.");
+          message("");
+          run(() =>
+            save(
+              { ...values, city: String(values.city).trim(), services: rates },
+              photos,
+            ),
+          );
         }}
       >
         <div className="panel">
-          <h3>스튜디오 정보</h3>
-          <label>
-            촬영 분야
-            <select name="category" defaultValue={u.category}>
-              {cats.slice(1).map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <Field
-            label="활동 지역"
-            name="city"
-            placeholder="예) 서울 성동구"
+          <h3>
+            <small>01</small> 입점 활동명
+          </h3>
+          <input
+            required
+            aria-label="입점 활동명"
+            name="activityName"
             maxLength={40}
-            value={u.city}
+            defaultValue={options.activityName}
+            placeholder="예) 스튜디오 온도"
           />
-          <Field
-            label="시작 가격 (원)"
-            name="price"
-            type="number"
-            max={999999999}
-            value={u.price}
-          />
-          <Field
-            label="스튜디오 소개"
-            type="area"
+          <p>사업자명은 제외하고 브랜드에 공개할 이름만 입력하세요.</p>
+          <div className="studioMeta">
+            <label>
+              검색 카테고리
+              <select name="category" defaultValue={u.category || "패션"}>
+                {cats.slice(1).map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <Field
+              label="활동 지역 (선택)"
+              name="city"
+              required={false}
+              placeholder="예) 서울 성동구"
+              maxLength={40}
+              value={u.city}
+            />
+          </div>
+          <h3>
+            <small>02</small> 전문 분야 <span>복수 선택 가능</span>
+          </h3>
+          <div className="specialties" role="group" aria-label="전문 분야">
+            {options.specialties.map((s) => (
+              <label key={s}>
+                <input
+                  type="checkbox"
+                  checked={rates.some((r) => r.specialty === s)}
+                  onChange={(e) => toggle(s, e.target.checked)}
+                />
+                {s}
+              </label>
+            ))}
+          </div>
+          <h3>
+            <small>03</small> 스튜디오 소개글 <span>{bio.length} / 300자</span>
+          </h3>
+          <textarea
+            aria-label="스튜디오 소개글"
+            required
             name="bio"
-            maxLength={500}
-            placeholder="촬영 방식과 장점, 포함된 서비스 등을 소개하세요."
-            value={u.bio}
+            maxLength={300}
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder="촬영 스타일, 작업 방식, 서비스에 포함되는 내용을 소개해 주세요."
           />
-          <button className="primary">저장하고 공개하기</button>
         </div>
         <div className="panel">
+          <h3>
+            <small>04</small> 서비스 판매 금액
+          </h3>
+          <p>
+            분야별로 단가를 입력하세요. 최종 견적은 의뢰별로 조율할 수 있습니다.
+          </p>
+          {!rates.length && (
+            <div className="priceHint">
+              전문 분야를 선택하면 금액을 입력할 수 있습니다.
+              {!u.services && u.price > 0 && (
+                <p>기존 시작 가격 {won(u.price)}</p>
+              )}
+            </div>
+          )}
+          {rates.map(({ specialty, price, unit }) => (
+            <div key={specialty} className="rateEdit">
+              <b>{specialty}</b>
+              <div>
+                <input
+                  aria-label={specialty + " 판매 금액"}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[1-9][0-9]{0,8}"
+                  title="1원부터 999999999원까지 숫자로 입력하세요."
+                  required
+                  maxLength={9}
+                  placeholder="금액"
+                  value={price}
+                  onChange={(e) => change(specialty, { price: e.target.value })}
+                />
+                <span>원</span>
+              </div>
+              <select
+                aria-label={specialty + " 가격 단위"}
+                value={unit}
+                onChange={(e) => change(specialty, { unit: e.target.value })}
+              >
+                {options.units.map((n) => (
+                  <option key={n} value={n}>
+                    1{n}당
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
           <div className="between">
-            <h3>작업 사진</h3>
+            <h3>
+              <small>05</small> 포트폴리오 업로드
+            </h3>
             <b>{photos.length} / 6</b>
           </div>
           <p>
-            공개 권한이 있는 JPG·PNG 파일만 선택하세요. 파일당 최대 12MB입니다.
+            검색에 표시할 대표 사진을 선택하세요. 공개 가능한 JPG·PNG만 등록할
+            수 있습니다. (1~6장, 장당 최대 12MB·3,200만 화소)
           </p>
           <div className="galleryEdit">
             {photos.map((item, i) => (
@@ -137,6 +241,9 @@ export function Profile({ u, cats, save, run }) {
               {error}
             </p>
           )}
+          <button className="primary" disabled={busy}>
+            {busy ? "저장 중…" : "저장하고 공개하기"}
+          </button>{" "}
         </div>
       </form>
     </section>
@@ -172,13 +279,14 @@ export function StudioDetail({ studio, request, view }) {
       )}
       <p className="row">
         <MapPin size={16} />
-        {studio.city} · {studio.category}
+        {[studio.city, studio.category].filter(Boolean).join(" · ")}
       </p>
-      <p>
+      <p className="studioBio">
         {studio.bio || studio.category + " 제품의 특징을 살리는 스튜디오 촬영"}
       </p>
+      <ServicePrices studio={studio} />
       <div className="between">
-        <h3>{won(studio.price)}~</h3>
+        <h3>{startingPrice(studio)}</h3>
         <button className="primary" onClick={() => request(studio)}>
           촬영 의뢰하기 <ArrowRight size={15} />
         </button>
