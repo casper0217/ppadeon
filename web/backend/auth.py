@@ -144,7 +144,14 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
             try:
                 db.execute(
                     "INSERT INTO users(email,name,role,salt,pw) VALUES(?,?,?,'',?)",
-                    (email, b.name.strip(), b.role, hasher.hash(b.password)),
+                    (
+                        email,
+                        "입점 준비 중"
+                        if b.company and b.role == "studio"
+                        else b.name.strip(),
+                        b.role,
+                        hasher.hash(b.password),
+                    ),
                 )
             except sqlite3.IntegrityError:
                 check(False, "해당 이메일로 가입할 수 없습니다.")
@@ -152,7 +159,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
         if b.mode == "join" and b.company:
             c = b.company
             check(
-                c.name == user["name"] and (c.overseas == (c.registration == "")),
+                c.name == b.name.strip() and (c.overseas == (c.registration == "")),
                 "기업명과 사업자 등록번호를 확인해 주세요.",
             )
             db.execute(

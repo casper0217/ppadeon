@@ -166,9 +166,16 @@ def test_public_image_derivative(env):
         assert (
             s.post(
                 "/api/profile",
-                json=dict(
-                    photo=key, category="리빙", price="10000", city="서울", bio="작업실"
-                ),
+                json={
+                    "photo": key,
+                    "category": "리빙",
+                    "activityName": "사진실",
+                    "services": [
+                        {"specialty": "모델컷", "price": "10000", "unit": "컷"}
+                    ],
+                    "city": "서울",
+                    "bio": "작업실",
+                },
             ).status_code
             == 200
         )
@@ -223,7 +230,14 @@ def test_gallery_ownership_and_removal(env):
         ).json()
 
     a, b = send(s), send(s)
-    profile = dict(city="city", price=123, bio="intro", category="product", photo=a)
+    profile = {
+        "city": "city",
+        "activityName": "사진실",
+        "services": [{"specialty": "의류누끼컷", "price": 123, "unit": "컷"}],
+        "bio": "intro",
+        "category": "product",
+        "photo": a,
+    }
     assert (
         s.post("/api/profile", json={**profile, "gallery": [send(other)]}).status_code
         == 403
@@ -234,6 +248,85 @@ def test_gallery_ownership_and_removal(env):
     assert s.post("/api/profile", json={**profile, "gallery": []}).status_code == 200
     assert guest.get(b).status_code == 403
     assert guest.get(a).status_code == 200
+
+
+def test_studio_onboarding_and_public_prices(env):
+    core, client = env
+    s, guest = client(), client()
+    company = {
+        "name": "법인 비공개",
+        "industry": "기타",
+        "registration": "1234567890",
+        "size": "1인",
+        "overseas": False,
+        "referrer": "",
+    }
+    data = {
+        "mode": "join",
+        "role": "studio",
+        "name": company["name"],
+        "email": "photo@example.test",
+        "password": "test-account-123",
+        "agree": True,
+        "company": company,
+    }
+    uid = s.post("/api/auth", json=data).json()["id"]
+    assert len(s.get("/api/state").json()["profileOptions"]["specialties"]) == 8
+    buf = BytesIO()
+    Image.new("RGB", (24, 24)).save(buf, format="PNG")
+    photo = s.post("/api/upload", files={"file": ("work.png", buf.getvalue())}).json()
+    cut = {"specialty": "의류누끼컷", "price": "15000", "unit": "컷"}
+    video = {"specialty": "영상촬영·기획", "price": 150000, "unit": "시간"}
+    profile = {
+        "activityName": "  여름 사진관  ",
+        "bio": "가" * 300,
+        "category": "패션",
+        "photo": photo,
+        "services": [video, cut],
+        "price": 1,
+    }
+    for invalid in [
+        {"activityName": " "},
+        {"activityName": "법인비공개"},
+        {"activityName": "x" * 41},
+        {"bio": "가" * 301},
+        {"services": []},
+        {"services": [cut, cut]},
+        {"services": [None]},
+        {"services": [{**cut, "specialty": "미등록"}]},
+        {"services": [{**cut, "unit": "기타"}]},
+        *({"services": [{**cut, "price": v}]} for v in (0, -1, 0.3, "abc", 1000000000)),
+    ]:
+        assert s.post("/api/profile", json={**profile, **invalid}).status_code == 400
+    assert all(row["id"] != uid for row in guest.get("/api/state").json()["studios"])
+    assert guest.get(photo).status_code == 403
+    assert s.post("/api/profile", json=profile).status_code == 200
+    public = guest.get("/api/state")
+    assert company["name"] not in public.text
+    row = next(r for r in public.json()["studios"] if r["id"] == uid)
+    assert row["name"] == "여름 사진관" and row["price"] == 15000
+    assert (
+        row["services"] == [video, {**cut, "price": 15000}]
+        and row["bio"] == profile["bio"]
+    )
+    assert (
+        s.post(
+            "/api/profile",
+            json={**profile, "activityName": "여름 영상", "services": [video]},
+        ).status_code
+        == 200
+    )
+    user = s.get("/api/state").json()["user"]
+    assert (
+        user["name"] == "여름 영상"
+        and user["price"] == 150000
+        and user["services"] == [video]
+    )
+    with closing(core.connect()) as db:
+        assert (
+            db.execute("SELECT name FROM companies WHERE uid=?", (uid,)).fetchone()[0]
+            == company["name"]
+        )
 
 
 def test_company_registration_private(env):

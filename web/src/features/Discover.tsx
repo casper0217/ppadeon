@@ -7,9 +7,11 @@ import {
   ChevronLeft,
   ArrowRight,
 } from "lucide-react";
-import { won, photo } from "../components/fields";
+import { startingPrice } from "../components/ServicePrices";
+import { photo } from "../components/fields";
 import Category from "../components/Category";
 import { api } from "../api";
+const normalize = (value: string) => value.toLowerCase().replace(/[.·\s]/g, "");
 const slides = [
   ["브랜드의 첫인상,", "제품 촬영부터 다르게", "촬영 의뢰하기", 14, ""],
   [
@@ -52,10 +54,13 @@ export default function Discover({
         <button className="card" onClick={() => dialog("detail", a)}>
           <img src={a.cover} alt={a.name + " 대표 촬영"} />
           <h3>{a.name}</h3>
-          <span>
-            {a.category} <i /> {a.city}
-          </span>
-          <strong>{won(a.price)}~</strong>
+          <span>{[a.category, a.city].filter(Boolean).join(" · ")}</span>
+          {a.services?.length > 0 && (
+            <span className="specialtySummary">
+              {a.services.map((r) => r.specialty).join(" · ")}
+            </span>
+          )}
+          <strong>{startingPrice(a)}</strong>
         </button>
         <button
           className="bookmark"
@@ -89,7 +94,14 @@ export default function Discover({
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
         (cat == "전체" || a.category == cat) &&
-        [a.name, a.city, a.category].join(" ").includes(query.trim()),
+        normalize(
+          [
+            a.name,
+            a.city,
+            a.category,
+            ...(a.services || []).map((r) => r.specialty),
+          ].join(" "),
+        ).includes(normalize(query)),
     );
     if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
     return (
@@ -140,7 +152,7 @@ export default function Discover({
               <input
                 autoFocus
                 value={query}
-                placeholder="스튜디오명, 지역, 촬영 분야 검색"
+                placeholder="스튜디오명, 지역, 전문 분야 검색"
                 onChange={(e) => search(e.target.value)}
               />
             </label>

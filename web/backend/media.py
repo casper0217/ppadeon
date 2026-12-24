@@ -15,6 +15,8 @@ from starlette.background import BackgroundTask
 
 from . import core
 from .core import (
+    PRICE_UNITS,
+    SPECIALTIES,
     check,
     encode,
     me,
@@ -163,6 +165,29 @@ def asset(b, u, db, job):
     return path
 
 
+def service_rates(raw):
+    check(
+        isinstance(raw, list) and 1 <= len(raw) <= len(SPECIALTIES),
+        "전문 분야를 한 개 이상 선택하세요.",
+    )
+    rates = []
+    seen = set()
+    for item in raw:
+        check(isinstance(item, dict))
+        specialty = item.get("specialty")
+        unit = item.get("unit")
+        check(
+            specialty in SPECIALTIES and specialty not in seen,
+            "전문 분야가 올바르지 않거나 중복되었습니다.",
+        )
+        check(unit in PRICE_UNITS, "가격 단위를 확인하세요.")
+        price = number(item, "price")
+        check(price > 0, "판매 금액은 1원 이상 입력하세요.")
+        rates.append({"specialty": specialty, "unit": unit, "price": price})
+        seen.add(specialty)
+    return rates
+
+
 @router.post("/api/profile")
 def profile(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "studio")
@@ -183,17 +208,32 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
     paths = [cover] + [owned_photo(p) for p in gallery]
     check(len(set(paths)) == len(paths), "중복된 사진입니다.")
     check(cover, "대표 사진을 등록해 주세요.")
-    info = dict(
-        cover=cover,
-        gallery=gallery,
-        city=string(b, "city", 40),
-        category=string(b, "category", 20),
-        price=number(b, "price"),
-        bio=string(b, "bio"),
-    )
+    activity_name = string(b, "activityName", 40)
+    company = db.execute(
+        "SELECT name FROM companies WHERE uid=?", (u["id"],)
+    ).fetchone()
+    if company:
+        check(
+            "".join(activity_name.split()).casefold()
+            != "".join(company["name"].split()).casefold(),
+            "사업자명과 다른 입점 활동명을 입력하세요.",
+        )
+    rates = service_rates(b.get("services"))
+    info = {
+        "cover": cover,
+        "gallery": gallery,
+        "city": string(b, "city", 40) if b.get("city") else "",
+        "category": string(b, "category", 20),
+        "price": min(rate["price"] for rate in rates),
+        "services": rates,
+        "bio": string(b, "bio", 300),
+    }
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(
         "UPDATE photos SET public=1 WHERE id=? AND owner=? AND job=0",
         [(p[11:], u["id"]) for p in paths if p.startswith("/api/photo/")],
     )
-    db.execute("UPDATE users SET profile=? WHERE id=?", (encode(info), u["id"]))
+    db.execute(
+        "UPDATE users SET name=?,profile=? WHERE id=?",
+        (activity_name, encode(info), u["id"]),
+    )

@@ -152,7 +152,7 @@ function App() {
       const a = await api("auth", b);
       await load();
       view("");
-      go(a?.role || "");
+      go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
         pick?.cover &&
@@ -208,7 +208,7 @@ function App() {
     : studio
       ? [
           ["studio", "작업 관리"],
-          ["profile", "포트폴리오"],
+          ["profile", u.cover ? "입점 정보" : "입점 등록"],
           ["guide", "이용 가이드"],
         ]
       : brand
@@ -255,7 +255,15 @@ function App() {
     if (admin) return <Admin {...{ page, data, u, labels, dialog, go }} />;
     if (page == "profile")
       return (
-        <Profile key={u.id} u={u} cats={cats} run={run} save={saveProfile} />
+        <Profile
+          key={u.id}
+          u={u}
+          cats={cats}
+          options={data.profileOptions}
+          run={run}
+          save={saveProfile}
+          busy={busy}
+        />
       );
     if (job)
       return (

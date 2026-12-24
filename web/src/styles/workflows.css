@@ -237,7 +237,7 @@ button:disabled {
 }
 
 .portfolio form {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .portfolio .panel {
   display: flex;
@@ -248,6 +248,147 @@ button:disabled {
 .portfolio h3,
 .portfolio .panel p {
   margin: 0;
+}
+
+.portfolio h3 small {
+  font-size: 14px;
+  color: var(--blue);
+  margin-right: 6px;
+}
+.portfolio h3 span {
+  float: right;
+  font-size: 13px;
+  color: #697385;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.portfolio .panel p:not(.warn) {
+  font-size: 14px;
+  color: #586476;
+  line-height: 1.55;
+}
+.portfolio .studioMeta,
+.specialties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.portfolio .panel > h3:not(:first-child),
+.portfolio .panel > .between {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 6px;
+}
+.specialties label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.specialties input {
+  margin: 0;
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.specialties label:has(:checked) {
+  border-color: var(--blue);
+  background: #f3f7ff;
+  color: #2357d3;
+}
+.portfolio textarea {
+  min-height: 120px;
+  flex: 1;
+}
+.portfolio .primary {
+  margin-top: auto;
+}
+.priceHint,
+.servicePrices {
+  border-radius: 12px;
+  font-size: 14px;
+  background: #f5f8fc;
+  color: #536178;
+  padding: 18px;
+}
+.priceHint {
+  text-align: center;
+  padding: 32px 12px;
+}
+.rateEdit {
+  display: grid;
+  grid-template-columns: 1fr minmax(136px, 1.4fr) 100px;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+}
+.rateEdit div {
+  position: relative;
+}
+.rateEdit span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #586476;
+}
+.rateEdit div input[type="text"] {
+  text-align: right;
+  padding-right: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.servicePrices {
+  display: grid;
+  gap: 12px;
+}
+.servicePrices div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.servicePrices dd {
+  margin: 0;
+  font-weight: 700;
+  color: #1c2944;
+}
+.studioBio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.card .specialtySummary {
+  display: block;
+  color: #325fb9;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card h3 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .rateEdit {
+    grid-template-columns: minmax(0, 1fr) 102px;
+  }
+  .rateEdit b {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 480px) {
+  .specialties label {
+    font-size: 13px;
+    padding: 11px 6px;
+    gap: 5px;
+  }
+  .portfolio h3 {
+    font-size: 17px;
+  }
+  .portfolio h3 span {
+    font-size: 12px;
+  }
 }
 .galleryEdit {
   display: grid;
@@ -316,9 +457,7 @@ button:disabled {
   .portfolio form {
     grid-template-columns: 1fr;
   }
-  .portfolio .panel:last-child {
-    order: -1;
-  }
+
   .galleryEdit {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

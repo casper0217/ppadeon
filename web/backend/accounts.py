@@ -5,7 +5,18 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
 from .auth import limit
-from .core import DEMO, check, me, positive_id, public, require, string, tx
+from .core import (
+    DEMO,
+    PRICE_UNITS,
+    SPECIALTIES,
+    check,
+    me,
+    positive_id,
+    public,
+    require,
+    string,
+    tx,
+)
 
 router = APIRouter()
 
@@ -20,6 +31,17 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
     if u:
         data["passwordEnabled"] = bool(u["pw"])
+    if u and u["role"] == "studio":
+        company = db.execute(
+            "SELECT 1 FROM companies WHERE uid=?", (u["id"],)
+        ).fetchone()
+        data["profileOptions"] = {
+            "specialties": SPECIALTIES,
+            "units": PRICE_UNITS,
+            "activityName": u["name"]
+            if not company or data["user"].get("services")
+            else "",
+        }
     if u and u["role"] == "brand":
         data["saved"] = [
             r[0]

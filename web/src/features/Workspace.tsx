@@ -98,7 +98,11 @@ export default function Workspace({
         </div>
         <button className="primary" onClick={onCreate}>
           {brand ? <Plus size={18} /> : <Store size={18} />}
-          {brand ? "새 촬영 의뢰" : "포트폴리오 관리"}
+          {brand
+            ? "새 촬영 의뢰"
+            : hasProfile
+              ? "입점 정보 관리"
+              : "스튜디오 입점 등록"}
         </button>
       </div>
       <div className="stats">
@@ -165,7 +169,7 @@ export default function Workspace({
                 ? "첫 제품 촬영 의뢰"
                 : hasProfile
                   ? "새 의뢰 대기 중"
-                  : "포트폴리오 등록"}
+                  : "스튜디오 입점 준비"}
           </h3>
           <p>
             {jobs.length
@@ -174,7 +178,7 @@ export default function Workspace({
                 ? "제품별 필수 컷, 촬영 희망일과 예산을 입력하면 스튜디오에 견적을 요청할 수 있습니다."
                 : hasProfile
                   ? "의뢰가 들어오면 여기서 견적과 일정을 제안할 수 있습니다."
-                  : "촬영 분야와 대표 사진을 공개하면 브랜드가 스튜디오를 찾을 수 있습니다."}
+                  : "활동명과 전문 분야, 서비스 금액, 소개글과 포트폴리오를 등록하세요."}
           </p>
           <button onClick={jobs.length ? () => choose(-1) : onCreate}>
             {jobs.length
@@ -183,7 +187,7 @@ export default function Workspace({
                 ? "의뢰서 작성"
                 : hasProfile
                   ? "소개 수정"
-                  : "대표 사진 등록"}
+                  : "입점 등록 시작"}
             <ArrowRight size={16} />
           </button>
         </div>

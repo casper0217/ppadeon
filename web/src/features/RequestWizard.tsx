@@ -8,17 +8,20 @@ import {
   CalendarDays,
   Send,
 } from "lucide-react";
-import { won } from "../components/fields";
+import {
+  ServicePrices,
+  startingPrice,
+  type StudioPrices,
+} from "../components/ServicePrices";
 
 type View = { label: string; count: number };
 type Product = { name: string; views: View[] };
-type Studio = {
+type Studio = StudioPrices & {
   id: number;
   name: string;
   cover: string;
   category: string;
   city: string;
-  price: number;
 };
 type Props = {
   studios: Studio[];
@@ -136,11 +139,12 @@ export default function RequestWizard({
                 <option value="">스튜디오 선택</option>
                 {studios.map((s) => (
                   <option value={s.id} key={s.id}>
-                    {s.name} · {s.category} · {won(s.price)}~
+                    {s.name} · {s.category} · {startingPrice(s)}
                   </option>
                 ))}
               </select>
             </label>
+            <ServicePrices studio={chosen} />
             <label>
               프로젝트명
               <input
