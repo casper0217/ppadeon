@@ -48,6 +48,21 @@ try {
   });
   browser = await chromium.launch({ channel: "msedge", headless: true });
   const p = await browser.newPage();
+  const adminSession = await browser.newContext({
+    baseURL: url,
+    extraHTTPHeaders: { "x-ppadeon": "web" },
+  });
+  assert.equal(
+    (await adminSession.request.post("/api/auth", { data: { mode: "demo", id: 10 } })).status(),
+    200,
+  );
+  const toggleBrand = async (active) => {
+    const result = await adminSession.request.post("/api/toggle", {
+      data: { id: 9, active, reason: "검수 버튼 상태 검증" },
+    });
+    assert.equal(result.status(), 200);
+    await p.reload();
+  };
   p.setDefaultTimeout(4000);
   p.on("pageerror", console.error);
   p.on("response", async (r) => {
@@ -150,6 +165,11 @@ try {
   await upload(0);
   await click("샘플 제출");
   await switchTo("브랜드");
+  await toggleBrand(1);
+  await p.getByText("구독 복구 후 샘플을 검수할 수 있습니다.").waitFor();
+  assert.equal(await p.getByRole("button", { name: "샘플 승인", exact: true }).isDisabled(), true);
+  assert.equal(await p.getByRole("button", { name: "샘플 수정 요청", exact: true }).isDisabled(), true);
+  await toggleBrand(0);
   await click("샘플 승인");
   await switchTo("스튜디오");
   await click("본 촬영 시작");
@@ -163,6 +183,11 @@ try {
     await p.evaluate(() => scrollBy(0, -75));
     await p.screenshot({ path: "data/inspection.png" });
   }
+  await toggleBrand(1);
+  await p.getByText("구독 복구 후 이 컷을 검수할 수 있습니다.").waitFor();
+  assert.equal(await p.getByRole("button", { name: "이 컷 승인", exact: true }).isDisabled(), true);
+  assert.equal(await p.getByRole("button", { name: "반려", exact: true }).isDisabled(), true);
+  await toggleBrand(0);
   await click("이 컷 승인");
   await wait();
   await fill("note", "경계 잘림");

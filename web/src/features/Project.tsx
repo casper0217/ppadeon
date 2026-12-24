@@ -20,27 +20,32 @@ export default function Project({
     sample = j.samples.at(-1),
     last = j.events.at(-1),
     studio = !brand;
+  const reviewEnabled = brand && Boolean(u.active);
   const [total, price] = useState<number | null>(null);
   const sum = (values) =>
     Object.keys(costs).reduce((n, k) => n + Number(values[k] || 0), 0);
   const inState = (...s) => s.includes(st);
-  const button = (action, label, style = "primary") => (
+  const button = (action, label, style = "primary", disabled = false) => (
     <button
       type="button"
       className={style}
+      disabled={disabled}
       onClick={() => run(() => act(action, j))}
     >
       {label}
     </button>
   );
-  const note = (action, label, index = -1) => (
+  const note = (action, label, index = -1, disabled = false) => (
     <form onSubmit={form((b) => act(action, j, { ...b, index }))}>
       <Field
         name="note"
         label={label + " 사유"}
         placeholder="구체적인 내용을 입력하세요."
+        disabled={disabled}
       />
-      <button className="soft">{label}</button>
+      <button className="soft" disabled={disabled}>
+        {label}
+      </button>
     </form>
   );
   const picture = (p, label) => (
@@ -198,8 +203,11 @@ export default function Project({
               <>
                 {picture(sample.photo, "테스트 샘플")}
                 <p>{j.criteria}</p>
-                {button("accept", "샘플 승인")}
-                {note("retry", "샘플 수정 요청")}
+                {!reviewEnabled && (
+                  <p className="warn">구독 복구 후 샘플을 검수할 수 있습니다.</p>
+                )}
+                {button("accept", "샘플 승인", "primary", !reviewEnabled)}
+                {note("retry", "샘플 수정 요청", -1, !reviewEnabled)}
               </>
             ) : studio && st == "샘플 승인" ? (
               button("start", "본 촬영 시작")
@@ -257,6 +265,7 @@ export default function Project({
               key={j.id + "-" + j.events.length}
               job={j}
               brand={brand}
+              reviewEnabled={reviewEnabled}
               view={view}
               decide={(index, approve, note) =>
                 run(() => act(approve ? "pass" : "reject", j, { index, note }))
