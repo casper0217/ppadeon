@@ -4,15 +4,15 @@ import hashlib
 import os
 import secrets
 import time
-from contextlib import closing
 from urllib.parse import urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
+from . import cloud
 from .auth import issue
-from .core import DEMO, check, connect, public, require, string, tx
+from .core import DEMO, check, public, require, string, transaction, tx
 
 router = APIRouter(prefix="/api/social")
 PROVIDERS = {
@@ -32,7 +32,7 @@ PROVIDERS = {
         "https://openapi.naver.com/v1/nid/me",
     ),
 }
-COOKIE = "ppd_flow_demo" if DEMO else "ppd_flow"
+COOKIE = "__session" if cloud.CLOUD else ("ppd_flow_demo" if DEMO else "ppd_flow")
 BASE = os.getenv("PPA_PUBLIC_URL", "http://127.0.0.1:8715").rstrip("/")
 
 
@@ -80,11 +80,16 @@ def start(provider: str, request: Request, role: str = "brand"):
         return RedirectResponse("/login?social=setup", 303)
     parts = urlsplit(BASE)
     require(parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1"))
-    if str(request.base_url).rstrip("/") != BASE:
+    if not cloud.CLOUD and str(request.base_url).rstrip("/") != BASE:
         return RedirectResponse("/login?social=origin", 303)
+    if cloud.CLOUD:
+        require(
+            request.headers.get("sec-fetch-site", "same-origin")
+            in ("same-origin", "none")
+        )
     state = secrets.token_urlsafe(32)
     token = secrets.token_urlsafe(32)
-    with closing(connect()) as db, db:
+    with transaction() as db:
         db.execute("DELETE FROM social_flows WHERE expires<=?", (time.time(),))
         db.execute(
             "INSERT INTO social_flows VALUES (?,?,?,?,?,?)",
@@ -137,7 +142,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
     fail = RedirectResponse("/login?social=failed", 303)
     if provider not in PROVIDERS or not enabled(provider):
         return fail
-    with closing(connect()) as db, db:
+    with transaction() as db:
         flow = db.execute(
             "DELETE FROM social_flows WHERE token=? AND provider=? AND state=? AND subject IS NULL AND expires>? RETURNING role",
             (digest(request.cookies.get(COOKIE, "")), provider, state, time.time()),
@@ -148,14 +153,15 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
         sub = identity(provider, code, state)
     except (httpx.HTTPError, TypeError, KeyError, ValueError):
         return fail
-    with closing(connect()) as db, db:
+    with transaction() as db:
         user = db.execute(
             "SELECT u.id,u.role FROM social_accounts s JOIN users u ON s.uid=u.id WHERE provider=? AND subject=? AND u.role IN ('brand','studio')",
             (provider, sub),
         ).fetchone()
         if user:
             res = RedirectResponse("/" + user["role"], 303)
-            res.delete_cookie(COOKIE)
+            if not cloud.CLOUD:
+                res.delete_cookie(COOKIE)
             issue(db, res, request, user["id"])
             return res
         token = secrets.token_urlsafe(32)
@@ -176,14 +182,20 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
     require(flow, "인증이 만료되었습니다. 다시 로그인하세요.")
     check(
         not db.execute(
-            "SELECT 1 FROM social_accounts WHERE provider=? AND subject=?", tuple(flow)
+            "SELECT 1 FROM social_accounts WHERE provider=? AND subject=?",
+            (flow["provider"], flow["subject"]),
         ).fetchone(),
         "이미 가입한 계정입니다. 다시 로그인하세요.",
     )
     uid = db.execute(
-        "INSERT INTO users(name,role) VALUES(?,?)", (string(b, "name", 40), b["role"])
-    ).lastrowid
-    db.execute("INSERT INTO social_accounts VALUES(?,?,?)", (*tuple(flow), uid))
-    res.delete_cookie(COOKIE)
+        "INSERT INTO users(name,role) VALUES(?,?) RETURNING id",
+        (string(b, "name", 40), b["role"]),
+    ).fetchone()["id"]
+    db.execute(
+        "INSERT INTO social_accounts VALUES(?,?,?)",
+        (flow["provider"], flow["subject"], uid),
+    )
+    if not cloud.CLOUD:
+        res.delete_cookie(COOKIE)
     issue(db, res, request, uid)
     return public(db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())

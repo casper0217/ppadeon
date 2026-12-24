@@ -5,10 +5,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import accounts, auth, media, projects, report, social
+from backend import accounts, auth, cloud, media, projects, report, social, storage
 from backend.core import ROOT, init, require
 from backend.policy import WebPolicy
 
+if cloud.CLOUD:
+    storage.check_bucket()
 init()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(WebPolicy)
@@ -21,34 +23,45 @@ async def invalid_request(request, exc):
     )
 
 
-for module in (auth, accounts, media, projects, social, report):
+for module in (auth, accounts, media, projects, social):
     app.include_router(module.router)
 
 
-@app.get("/{route}")
-def page(route: str):
-    require(
-        route
-        in [
-            "brand",
-            "studio",
-            "admin",
-            "members",
-            "audit",
-            "explore",
-            "projects",
-            "saved",
-            "login",
-            "business",
-            "company",
-            "email",
-            "signup",
-            "guide",
-            "profile",
-        ],
-        code=404,
-    )
-    return FileResponse(ROOT / "build24/index.html")
+@app.get("/api/health")
+def health():
+    return {"ok": True, "cloud": cloud.CLOUD}
 
 
-app.mount("/", StaticFiles(directory=ROOT / "build24", html=True, check_dir=False))
+def local_routes():
+    app.include_router(report.router)
+
+    @app.get("/{route}")
+    def page(route: str):
+        require(
+            route
+            in [
+                "brand",
+                "studio",
+                "admin",
+                "members",
+                "audit",
+                "explore",
+                "projects",
+                "saved",
+                "login",
+                "business",
+                "company",
+                "email",
+                "signup",
+                "guide",
+                "profile",
+            ],
+            code=404,
+        )
+        return FileResponse(ROOT / "build24/index.html")
+
+    app.mount("/", StaticFiles(directory=ROOT / "build24", html=True, check_dir=False))
+
+
+if not cloud.CLOUD:
+    local_routes()

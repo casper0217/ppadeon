@@ -2,11 +2,11 @@
 
 [프로젝트 소개](../README.md) · [현재 실행 환경](../web/README.md)
 
-**제안 단계**　배포용 DB는 PostgreSQL을 권장합니다. 현재 앱은 SQLite로 실행되며, 이 문서의 설정·마이그레이션·운영 환경은 아직 구현되지 않았습니다.
+**구현 범위**　[클라우드 모드](deployment.md)는 Supabase PostgreSQL과 비공개 Storage를 사용합니다. 로컬 모드는 기존 SQLite와 사진 폴더를 유지합니다. 신규 DB 설치용 SQL을 제공하며, 기존 회원과 사진을 자동 이관하지 않습니다.
 
 ## 왜 지금 준비할까
 
-한 브랜드가 컷을 검수하는 동안 다른 스튜디오가 납품하고 새 회원이 가입할 수 있습니다. [현재 서버](../web/backend/core.py)는 쓰기 요청에서 `BEGIN IMMEDIATE`를 실행합니다. SQLite는 DB 파일 하나에 한 번에 한 쓰기 작업만 허용합니다. 단일 PC에서 시연하기에는 간편하지만 서로 다른 프로젝트도 동시에 저장하려면 대기할 수 있습니다. [SQLite의 적용 기준](https://www.sqlite.org/whentouse.html)과 [트랜잭션 동작](https://www.sqlite.org/lang_transaction.html)을 참고하세요.
+한 브랜드가 컷을 검수하는 동안 다른 스튜디오가 납품하고 새 회원이 가입할 수 있습니다. [로컬 서버](../web/backend/core.py)는 쓰기 요청에서 `BEGIN IMMEDIATE`를 실행합니다. SQLite는 DB 파일 하나에 한 번에 한 쓰기 작업만 허용합니다. 단일 PC에서 시연하기에는 간편하지만 서로 다른 프로젝트도 동시에 저장하려면 대기할 수 있습니다. [SQLite의 적용 기준](https://www.sqlite.org/whentouse.html)과 [트랜잭션 동작](https://www.sqlite.org/lang_transaction.html)을 참고하세요.
 
 **가장 먼저 검증할 항목은 같은 프로젝트의 동시 수정입니다.** [프로젝트 처리 코드](../web/backend/projects.py)는 `jobs.doc` 전체를 읽고 이력 개수와 요청 버전을 비교한 뒤 다시 저장합니다. 이 과정을 그대로 옮기면 두 요청이 같은 버전을 읽고 나중 저장이 앞의 결정을 덮어쓸 수 있습니다.
 
@@ -16,7 +16,7 @@
 | 같은 버전에서 승인과 반려를 동시에 요청함 | 한 요청만 반영합니다. 다른 요청은 최신 상태를 다시 불러오도록 안내합니다. |
 | 승인된 컷과 반려된 컷이 섞여 있음 | 반려 컷만 교체합니다. 모든 필수 컷이 승인되어야 ZIP을 제공합니다. |
 
-첫 전환에서는 편집 요청의 권한을 확인하는 조회에 [행 잠금 `FOR UPDATE`](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)를 적용하고 같은 트랜잭션 안에서 버전을 확인하고 저장합니다. 이미지 변환과 외부 인증 호출은 잠금을 잡기 전에 끝냅니다.
+클라우드에서는 편집 요청의 권한을 확인하는 조회에 [행 잠금 `FOR UPDATE`](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-ROWS)를 적용하고 같은 트랜잭션 안에서 버전을 확인하고 저장합니다. 이미지 변환과 외부 인증 호출은 잠금을 잡기 전에 끝냅니다.
 
 ## 1. 배포 환경부터 분리
 
@@ -30,12 +30,12 @@
 
 웹 서버만 업무 DB에 연결합니다. 옷결은 촬영 PC에서 실행하고 [납품 도구](local-photo-delivery.md)는 웹 API를 사용합니다. 현재 명령줄 도구의 로컬 접속 범위는 유지합니다. 원격 납품은 별도의 인증 및 전송 설계가 필요합니다.
 
-## 2. 코드 변경 순서
+## 2. 현재 구현
 
-1. **연결과 스키마**　[core.py](../web/backend/core.py)의 연결·트랜잭션·초기화 코드를 분리합니다. SQLAlchemy Core, psycopg, Alembic 조합을 후보로 두고 기존 동기 요청 구조에서 먼저 검증합니다. 배포 환경에서는 연결 설정이 누락되면 기동을 중단합니다. 빈 SQLite 파일을 새로 만들어 정상처럼 보이는 상황을 막습니다.
-2. **쿼리**　[북마크](../web/backend/accounts.py)와 초기 계정의 `INSERT OR IGNORE`는 중복을 허용할 키를 지정한 `ON CONFLICT … DO NOTHING`으로 바꿉니다. 프로젝트 생성과 [소셜 가입](../web/backend/social.py)의 `lastrowid`는 [`RETURNING id`](https://www.postgresql.org/docs/current/sql-insert.html)로 바꿉니다. 바인딩 문법, 행 반환 형식, 가입 중 이메일 중복 예외도 함께 점검합니다.
-3. **프로젝트**　기존 ID와 이력 순서를 보존합니다. `users.profile`과 `jobs.doc`는 [JSONB](https://www.postgresql.org/docs/current/datatype-json.html)로 옮기고 이중 인코딩을 제거합니다. 서비스 요금 검색이나 컷별 통계에 필요한 테이블 분리는 이관 검증 후 별도 변경으로 진행합니다.
-4. **파일과 보고서**　[사진 처리](../web/backend/media.py)의 업로드·권한 조회·ZIP 읽기를 저장소별로 분리합니다. 사진 ID와 공개 범위를 유지합니다. [설계 보고서](../web/backend/report.py)의 SQLite 버전·경로·`PRAGMA table_info`는 실제 연결 환경에 맞게 변경합니다.
+- [연결 관리](../web/backend/cloud.py)에서 psycopg를 사용합니다. 요청별 트랜잭션 안에서 `ppadeon` 스키마를 선택하고 공유 풀러용으로 자동 준비 문을 비활성화합니다. 운영 설정 누락 시 SQLite로 전환하지 않습니다.
+- [초기 SQL](../supabase/migrations/20261224000100_ppadeon.sql)에서 전용 역할과 11개 테이블을 만듭니다. 기존 쿼리는 `ON CONFLICT`와 `RETURNING`을 사용하고, 회원 프로필과 작업 이력은 [JSONB](https://www.postgresql.org/docs/current/datatype-json.html)로 저장합니다.
+- [사진 API](../web/backend/media.py)가 권한을 검사한 후 [비공개 저장소](../web/backend/storage.py)에서 파일을 가져옵니다. 로컬 설계 보고서와 시연 계정은 클라우드에서 사용할 수 없습니다.
+- [통합 테스트](../web/tests/cloud_flow.py)는 실제 PostgreSQL과 모의 Storage·인증 응답을 사용합니다. 운영 데이터 복원, 실제 외부 서비스와의 통신은 별도로 검증해야 합니다.
 
 ## 3. 이관과 복구 연습
 

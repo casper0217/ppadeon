@@ -4,9 +4,23 @@
 
 브랜드와 스튜디오가 **어떤 제품을 언제, 얼마에, 어떤 기준으로 촬영할지** 합의하고 결과물을 검수하는 웹 플랫폼입니다. 브랜드가 승인한 샘플을 본 촬영의 기준으로 삼고, 반려된 컷만 다시 제출해 최종 승인본을 내려받습니다.
 
-[웹 설치와 시연](web/README.md) · [스튜디오 작업 안내](docs/integration.md) · [배포 및 DB 전환 계획](docs/postgresql.md) · [예시 사진 출처](web/PHOTOS.md)
+[웹 설치와 시연](web/README.md) · [스튜디오 작업 안내](docs/integration.md) · [Firebase·Supabase 배포](docs/deployment.md) · [데이터 이전](docs/postgresql.md) · [예시 사진 출처](web/PHOTOS.md)
 
-> **현재 단계**　웹 v2.4는 Windows 로컬·내부망 테스트용입니다. 업무 데이터는 SQLite에, 사진은 서버 디스크에 저장합니다. PostgreSQL 전환과 외부 배포는 준비 단계입니다.
+> **현재 단계**　내부망에서는 SQLite와 로컬 사진 폴더를 사용합니다. 클라우드 배포용 설정과 코드는 준비했으며 실제 공개 서버와 연결하려면 프로젝트 설정과 검증이 필요합니다.
+
+## 배포 구성
+
+```mermaid
+flowchart LR
+    A["브랜드 · 스튜디오 · 관리자"] --> B["Firebase Hosting<br/>React 웹"]
+    B -->|/api/**| C["Cloud Run<br/>FastAPI · 로그인과 권한 확인"]
+    C --> D["Supabase PostgreSQL<br/>회원 · 견적 · 검수"]
+    C --> E["Supabase Storage<br/>비공개 사진"]
+```
+
+[배포 절차](docs/deployment.md) · [호스팅 설정](firebase.json) · [DB 초기 스키마](supabase/migrations/20261224000100_ppadeon.sql) · [배포 스크립트](deploy/firebase.ps1)
+
+PowerShell에서 `.\deploy\firebase.ps1`을 실행하면 빌드와 로컬 테스트만 수행합니다. 클라우드 배포는 별도의 `-Deploy` 옵션으로 실행합니다.
 
 ## 한 프로젝트가 끝나는 과정
 
@@ -34,7 +48,7 @@ flowchart TD
 | 사용자 | 작업 공간 | 주요 업무 |
 | --- | --- | --- |
 | 브랜드 | `/brand` | 스튜디오 탐색·북마크, 필수 컷과 예산 지정, 견적 확정, 샘플 승인, 컷별 검수 |
-| 스튜디오 | `/studio` | 포트폴리오 공개, 일정과 비용 제안, 샘플 제출, 본 촬영, 반려 컷 재제출 |
+| 스튜디오 | `/studio` | 활동명·전문 분야별 단가·포트폴리오 등록, 일정과 비용 제안, 샘플 제출, 본 촬영, 반려 컷 재제출 |
 | 플랫폼 관리자 | `/admin` | 기업 문의 확인, 회원과 구독 상태 관리, 작업 기록 조회 |
 
 ## 웹과 스튜디오 PC의 연결
@@ -43,7 +57,7 @@ flowchart TD
 
 | 구성 | 역할 | 환경 |
 | --- | --- | --- |
-| [빠던 웹](web/) | 브랜드·스튜디오·관리자 화면과 프로젝트 API | React · TypeScript · Vite · FastAPI · SQLite |
+| [빠던 웹](web/) | 브랜드·스튜디오·관리자 화면과 프로젝트 API | React · TypeScript · Vite · FastAPI · PostgreSQL / SQLite |
 | [옷결 4.0 시험판](otgyeol/) | 촬영 PC에서 배경 제거, 고정핀·집게 보정, 이미지 저장 | Windows x64 · Python 3.12 · 별도 모델 파일 |
 | [사진 검사 도구](docs/photo-validation.md) | 하위 폴더까지 형식·크기·해상도 검사. 파일 변경 및 전송 없음 | 웹 Python 환경 |
 | [납품 도구](docs/local-photo-delivery.md) | 프로젝트의 컷 번호 확인 후 선택한 파일을 웹 API로 제출 | 웹 서버 PC의 명령줄 |

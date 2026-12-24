@@ -1,10 +1,21 @@
-import json
 import secrets
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends
 
-from .core import check, encode, me, number, positive_id, public, require, string, tx
+from .core import (
+    check,
+    decode,
+    encode,
+    locked,
+    me,
+    number,
+    positive_id,
+    public,
+    require,
+    string,
+    tx,
+)
 from .media import asset
 
 router = APIRouter()
@@ -106,18 +117,18 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
             events=[],
         )
         id = db.execute(
-            "INSERT INTO jobs(brand,studio,doc) VALUES(?,?,'{}')",
+            "INSERT INTO jobs(brand,studio,doc) VALUES(?,?,'{}') RETURNING id",
             (u["id"], studio["id"]),
-        ).lastrowid
+        ).fetchone()["id"]
         status = "견적 요청"
     else:
         id = positive_id(b.get("id"))
         row = db.execute(
-            "SELECT * FROM jobs WHERE id=? AND (studio=? OR brand=?)",
+            locked("SELECT * FROM jobs WHERE id=? AND (studio=? OR brand=?)"),
             (id, u["id"], u["id"]),
         ).fetchone()
         require(row)
-        j = json.loads(row["doc"])
+        j = decode(row["doc"])
         status = j["status"]
         check(
             len(j["events"]) == b.get("version"),
@@ -161,7 +172,7 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
                 require(
                     db.execute(
                         "SELECT active FROM users WHERE id=?", (row["studio"],)
-                    ).fetchone()[0]
+                    ).fetchone()["active"]
                 )
             status = dict(
                 change="재견적 요청", approve="제품 전달 대기", cancel="철회"

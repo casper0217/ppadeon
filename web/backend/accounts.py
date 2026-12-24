@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Response
@@ -10,6 +9,8 @@ from .core import (
     PRICE_UNITS,
     SPECIALTIES,
     check,
+    decode,
+    locked,
     me,
     positive_id,
     public,
@@ -44,7 +45,7 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         }
     if u and u["role"] == "brand":
         data["saved"] = [
-            r[0]
+            r["studio"]
             for r in db.execute("SELECT studio FROM bookmarks WHERE uid=?", (u["id"],))
         ]
     if u and u["role"] == "admin":
@@ -63,14 +64,14 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
                 )
             },
             logs=[
-                r[0]
+                r["msg"]
                 for r in db.execute("SELECT msg FROM logs ORDER BY id DESC LIMIT 100")
             ],
         )
         data["summary"] = [
             dict(
                 id=r["id"],
-                status=json.loads(r["doc"])["status"],
+                status=decode(r["doc"])["status"],
                 brand=r["brand"],
                 studio=r["studio"],
             )
@@ -78,7 +79,7 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         ]
     elif u:
         data["jobs"] = [
-            dict(id=r["id"], **json.loads(r["doc"]))
+            dict(id=r["id"], **decode(r["doc"]))
             for r in db.execute(
                 "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
                 (u["id"], u["id"]),
@@ -91,7 +92,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
 def toggle(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "admin")
     target = db.execute(
-        "SELECT * FROM users WHERE id=? AND role!='admin'", (positive_id(b.get("id")),)
+        locked("SELECT * FROM users WHERE id=? AND role!='admin'"),
+        (positive_id(b.get("id")),),
     ).fetchone()
     require(target)
     check(
@@ -117,7 +119,10 @@ def bookmark(b: dict, u=Depends(me), db=Depends(tx)):
             "SELECT * FROM users WHERE id=? AND role='studio' AND active=1", (sid,)
         ).fetchone()
         check(studio and public(studio).get("cover"))
-        db.execute("INSERT OR IGNORE INTO bookmarks VALUES(?,?)", (u["id"], sid))
+        db.execute(
+            "INSERT INTO bookmarks VALUES(?,?) ON CONFLICT(uid,studio) DO NOTHING",
+            (u["id"], sid),
+        )
     else:
         db.execute("DELETE FROM bookmarks WHERE uid=? AND studio=?", (u["id"], sid))
 

@@ -5,6 +5,7 @@ import os
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
+from . import cloud
 from .core import DEMO
 
 
@@ -37,6 +38,8 @@ class WebPolicy:
                 scope, receive, respond
             )
 
+        if cloud.CLOUD and not path.startswith("/api/"):
+            return await deny(404, "경로를 찾을 수 없습니다.")
         hosts = os.getenv("PPA_LAN_HOSTS")
         if hosts:
             source = (scope.get("client") or ("",))[0]
@@ -56,17 +59,48 @@ class WebPolicy:
         if scope["method"] not in {"GET", "HEAD"}:
             origin = headers.get("origin")
             if headers.get("x-ppadeon") != "web" or (
-                origin and origin != scope["scheme"] + "://" + headers.get("host", "")
+                (cloud.CLOUD and origin != cloud.ORIGIN)
+                or (
+                    not cloud.CLOUD
+                    and origin
+                    and origin != scope["scheme"] + "://" + headers.get("host", "")
+                )
             ):
                 return await deny(403, "허용되지 않은 요청입니다.")
-            length = headers.get("content-length", "")
-            if (
-                not length.isdecimal()
-                or len(length) > 10
-                or "transfer-encoding" in headers
-            ):
-                return await deny(411, "요청 크기를 확인할 수 없습니다.")
             limit = 12_100_000 if path.rstrip("/") == "/api/upload" else 64_000
-            if int(length) > limit:
+            length = headers.get("content-length", "")
+            if length and (not length.isdecimal() or len(length) > 10):
+                return await deny(411, "요청 크기를 확인할 수 없습니다.")
+            if length and int(length) > limit:
                 return await deny(413, "전송 용량을 초과했습니다.")
+            if not length or "transfer-encoding" in headers:
+                if not cloud.CLOUD:
+                    return await deny(411, "요청 크기를 확인할 수 없습니다.")
+                # Hosting may forward a chunked request. Bound it before parsing.
+                body = bytearray()
+                while True:
+                    event = await receive()
+                    if event["type"] == "http.disconnect":
+                        return
+                    chunk = event.get("body", b"")
+                    if len(body) + len(chunk) > limit:
+                        return await deny(413, "전송 용량을 초과했습니다.")
+                    body.extend(chunk)
+                    if not event.get("more_body"):
+                        break
+
+                delivered = False
+
+                async def replay():
+                    nonlocal delivered
+                    if delivered:
+                        return await receive()
+                    delivered = True
+                    return {
+                        "type": "http.request",
+                        "body": bytes(body),
+                        "more_body": False,
+                    }
+
+                return await self.app(scope, replay, respond)
         await self.app(scope, receive, respond)

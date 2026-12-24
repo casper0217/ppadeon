@@ -17,3 +17,10 @@ runtime/
 .venv/
 __pycache__/
 *.pyc
+.firebase/
+.firebaserc
+supabase/.temp/
+supabase/.branches/
+*.pem
+*.key
+*service-account*.json
