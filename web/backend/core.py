@@ -90,6 +90,8 @@ def init():
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT,
         role TEXT, salt TEXT, pw TEXT, active INTEGER DEFAULT 1, profile TEXT DEFAULT '{}');
         CREATE TABLE IF NOT EXISTS companies(uid INTEGER PRIMARY KEY REFERENCES users(id), name TEXT NOT NULL, registration TEXT, overseas INTEGER NOT NULL, industry TEXT NOT NULL, size TEXT NOT NULL, referrer TEXT);
+        CREATE TABLE IF NOT EXISTS demo_chat_viewers(uid INTEGER PRIMARY KEY REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS demo_chat_setup(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS inquiries(id INTEGER PRIMARY KEY, company TEXT, email TEXT, message TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
@@ -125,6 +127,14 @@ def init():
             db.execute(
                 "INSERT OR IGNORE INTO users(id,name,role) VALUES(9,'모노 브랜드','brand'),(10,'운영팀','admin')"
             )
+            if not db.execute("SELECT 1 FROM demo_chat_setup WHERE name='viewers-v1'").fetchone():
+                for number in range(1, 7):
+                    uid = 100 + number
+                    # Never overwrite or grant an already existing account.
+                    if not db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
+                        db.execute("INSERT INTO users(id,name,role) VALUES(?,?,'chat_viewer')", (uid, f"시연 열람자 {number}"))
+                        db.execute("INSERT INTO demo_chat_viewers(uid) VALUES(?)", (uid,))
+                db.execute("INSERT INTO demo_chat_setup(name) VALUES('viewers-v1')")
         if not DEMO and os.getenv("PPA_ADMIN_PASSWORD"):
             if len(os.environ["PPA_ADMIN_PASSWORD"].strip()) < 12:
                 raise ValueError(

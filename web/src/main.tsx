@@ -5,7 +5,7 @@ import { Profile, StudioDetail } from "./features/Portfolio";
 import { DemoButtons, AdminLogin } from "./features/Login";
 import { api, MAX_UPLOAD_BYTES } from "./api";
 import RequestWizard from "./features/RequestWizard";
-import Admin from "./features/Admin";
+import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
 import Workspace from "./features/Workspace";
 import Project from "./features/Project";
@@ -16,6 +16,7 @@ import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
 import Discover from "./features/Discover";
+import BrandChatbot from "./features/BrandChatbot";
 
 const cats = [
   "전체",
@@ -28,7 +29,7 @@ const cats = [
   "기타",
 ];
 import { Field } from "./components/fields";
-const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자" };
+const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자", chat_viewer: "대화 열람자" };
 function App() {
   const [data, set] = state<any>({ studios: [], jobs: [] }),
     [path, route] = state(location.pathname.slice(1)),
@@ -199,7 +200,7 @@ function App() {
     if (p == "projects") return u ? go(u.role) : dialog("login");
     go(p);
   }
-  const nav = admin
+  const nav = u?.role === "chat_viewer" ? [["chat_viewer", "대화 열람"]] : admin
     ? [
         ["admin", "운영 현황"],
         ["members", "회원 관리"],
@@ -241,6 +242,7 @@ function App() {
           <AdminLogin {...{ form, auth, labels, demo }} />
         </div>
       );
+    if (u.role === "chat_viewer") return <DemoChatViewer />;
     if (
       page != u.role &&
       !(studio && page == "profile") &&
@@ -656,6 +658,7 @@ function App() {
           {error}　×
         </button>
       )}
+      {brand && <BrandChatbot key={u.id} go={go} studios={studios} request={request} />}
       {busy && <div className="busy" />}
     </>
   );

@@ -57,7 +57,7 @@ class Login(BaseModel):
     role: Literal["brand", "studio"] | None = None
     name: str | None = Field(None, max_length=40)
     agree: bool = False
-    id: int | None = Field(None, ge=1, le=10)
+    id: int | None = Field(None, ge=1, le=106)
 
 
 class PasswordChange(BaseModel):
@@ -135,7 +135,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
     if b.mode == "demo":
         require(DEMO)
         user = db.execute(
-            "SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10 AND email IS NULL AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)",
+            "SELECT * FROM users WHERE id=? AND (id BETWEEN 1 AND 10 OR (id BETWEEN 101 AND 106 AND EXISTS(SELECT 1 FROM demo_chat_viewers WHERE uid=users.id))) AND email IS NULL AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)",
             (b.id,),
         ).fetchone()
         require(user)

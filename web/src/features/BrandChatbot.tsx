@@ -1,0 +1,435 @@
+import { useEffect, useRef, useState } from "react";
+import { Headset, History, MessageCircle, Send, X } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { api } from "../api";
+import "../styles/chatbot.css";
+
+type ChatAction = {
+  label: string;
+  page?: string;
+  jobId?: number;
+  studioId?: number;
+  url?: string;
+  support?: boolean;
+};
+type Reference = { title: string; image: string; link: string };
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  actions?: ChatAction[];
+  references?: Reference[];
+  referenceSearch?: string;
+  turnId?: number;
+};
+
+const QUICK_QUESTIONS = [
+  "미니멀한 화장품 컷 무드 레퍼런스 찾아줘",
+  "패션 의류 촬영 스튜디오 추천해줘",
+  "지금 내가 처리해야 할 일이 뭐야?",
+  "운영사 고객센터에 문의하고 싶어",
+];
+
+const GREETING: Message = {
+  role: "assistant",
+  content:
+    "안녕하세요. 빠던 업무 도우미예요. 컷 무드 레퍼런스 찾기, 스튜디오 추천과 견적 문의 연결, 프로젝트 상태 확인, 운영사 고객센터 문의를 도와드릴게요.",
+};
+
+export default function BrandChatbot({
+  go,
+  studios,
+  request,
+}: {
+  go: (page: string, id?: number) => void;
+  studios: any[];
+  request: (studio?: any) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([GREETING]);
+  const [input, setInput] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [historyView, setHistoryView] = useState(false);
+  const [historyMessages, setHistoryMessages] = useState<Message[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<{ message: string; id: string } | null>(null);
+  const sendingRef = useRef(false);
+
+  async function loadHistory() {
+    setHistoryLoading(true);
+    setHistoryFailed(false);
+    setHistoryUnavailable(false);
+    try {
+      const data = await api("chatbot/history");
+      if (!data.enabled) { setHistoryMessages([]); setHistoryUnavailable(true); return; }
+      const restored: Message[] = [];
+      for (const turn of data.turns || []) {
+        restored.push({ role: "user", content: turn.question, turnId: turn.id });
+        const response = turn.response;
+        restored.push({
+          role: "assistant",
+          content: response.answer,
+          turnId: turn.id,
+          actions: response.actions,
+          references: response.references,
+          referenceSearch: response.actions?.find((action: ChatAction) =>
+            action.url?.startsWith("https://kr.pinterest.com/search/pins/")
+          )?.url,
+        });
+      }
+      setHistoryMessages(restored);
+    } catch {
+      setHistoryFailed(true);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [messages, historyMessages, historyView, busy, open, supportOpen]);
+
+  async function send(text: string) {
+    const message = text.trim();
+    if (!message || busy || sendingRef.current) return;
+    const requestId = retryRef.current?.message === message
+      ? retryRef.current.id
+      : crypto.randomUUID();
+    sendingRef.current = true;
+    retryRef.current = { message, id: requestId };
+    const history = messages
+      .slice(-10)
+      .map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
+    setMessages((prev) => [...prev, { role: "user", content: message }]);
+    setInput("");
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      const result = await api("chatbot", { message, history, requestId });
+      if (result.historyEnabled === false) setNotice("대화 저장 기능이 꺼져 있어 이번 대화는 저장되지 않습니다.");
+      retryRef.current = null;
+      setMessages((prev) => [
+        ...prev.slice(0, -1),
+        { ...prev[prev.length - 1], turnId: result.turnId },
+        {
+          role: "assistant",
+          content: result.answer,
+          turnId: result.turnId,
+          actions: Array.isArray(result.actions) ? result.actions : [],
+          references: Array.isArray(result.references) ? result.references : [],
+          referenceSearch: result.actions?.find((action: ChatAction) =>
+            action.url?.startsWith("https://kr.pinterest.com/search/pins/")
+          )?.url,
+        },
+      ]);
+    } catch (e) {
+      setMessages((prev) => prev.slice(0, -1));
+      setInput(message);
+      setError(e instanceof Error ? e.message : "답변을 가져오지 못했습니다.");
+    } finally {
+      sendingRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function deleteTurn(id: number) {
+    if (busy || deletingId !== null) return;
+    if (!window.confirm("이 질문과 답변을 삭제하시겠어요?")) return;
+    setDeletingId(id);
+    setError("");
+    try {
+      await api("chatbot/history/delete", { id });
+      setMessages((previous) => previous.filter((message) => message.turnId !== id));
+      setHistoryMessages((previous) => previous.filter((message) => message.turnId !== id));
+      setNotice("선택한 질문과 답변을 삭제했습니다.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "대화를 삭제하지 못했습니다.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  function runAction(action: ChatAction) {
+    if (busy || deletingId !== null) return;
+    if (action.support) {
+      setSupportOpen(true);
+      return;
+    }
+    if (action.url) {
+      window.open(action.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (action.studioId) {
+      const studio = studios.find((item) => item.id === action.studioId);
+      setOpen(false);
+      request(studio);
+      return;
+    }
+    if (action.page) {
+      setOpen(false);
+      go(action.page, action.jobId || 0);
+    }
+  }
+
+  async function sendSupport(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !supportMessage.trim()) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("chatbot/support", {
+        message: supportMessage.trim(),
+        ...(supportEmail.trim() ? { email: supportEmail.trim() } : {}),
+      });
+      setSupportMessage("");
+      setSupportOpen(false);
+      setNotice("운영사 고객센터에 문의가 접수되었습니다.");
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "문의가 운영사 고객센터에 접수되었어요. 담당자가 확인 후 입력하신 이메일로 답변드릴게요.",
+        },
+      ]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "문의를 접수하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        className="chatbotFab"
+        aria-label="업무 도우미 챗봇 열기"
+        onClick={() => {
+          setMessages([GREETING]); setHistoryView(false); setSupportOpen(false);
+          setInput(""); setError(""); setNotice(""); retryRef.current = null;
+          setOpen(true);
+        }}
+      >
+        <MessageCircle size={22} />
+        업무 도우미
+      </button>
+    );
+  }
+
+  return (
+    <section
+      className="chatbotPanel"
+      role="dialog"
+      aria-label="브랜드 업무 도우미 챗봇"
+    >
+      <header className="chatbotHeader">
+        <div className="chatbotIdentity"><span className="chatbotAvatar" aria-hidden="true">P</span><div>
+          <strong>업무 도우미</strong>
+          <small>빠던 브랜드 파트너</small>
+        </div></div>
+        <div className="chatbotHeaderActions">
+          <button aria-label={historyView ? "새 대화로 돌아가기" : "대화 내역"}
+            title={historyView ? "새 대화로 돌아가기" : "대화 내역"} disabled={busy || deletingId !== null || (historyView && historyLoading)}
+            onClick={() => {
+              setError(""); setNotice(""); setSupportOpen(false);
+              if (historyView) setHistoryView(false);
+              else { setHistoryView(true); void loadHistory(); }
+            }}>
+            <History size={20} /><span>{historyView ? "새 대화" : "대화 내역"}</span>
+          </button>
+          <button
+            aria-label="운영사 고객센터 문의 열기"
+            title="운영사 고객센터"
+            disabled={historyView || busy}
+            onClick={() => setSupportOpen((value) => !value)}
+          >
+            <Headset size={20} />
+          </button>
+          <button aria-label="챗봇 닫기" disabled={busy || deletingId !== null} onClick={() => setOpen(false)}>
+            <X size={20} />
+          </button>
+        </div>
+      </header>
+
+      <div className="chatbotMessages" ref={listRef} aria-live="polite">
+        {historyView && <div className="chatbotHistoryTitle"><strong>대화 내역</strong><small>계정에 저장된 최근 질문과 답변이에요.</small></div>}
+        {historyView && historyLoading && <p>이전 대화를 불러오고 있어요…</p>}
+        {historyView && historyFailed && <div className="chatbotError">이전 대화를 불러오지 못했습니다. <button onClick={loadHistory}>다시 불러오기</button></div>}
+        {historyView && historyUnavailable && <p className="chatbotError">현재 대화 저장 기능을 사용할 수 없습니다.</p>}
+        {historyView && !historyLoading && !historyFailed && !historyUnavailable && historyMessages.length === 0 && <p>저장된 대화가 없습니다.</p>}
+        {(historyView ? historyMessages : messages).map((message, index) => (
+          <div key={index} className={`chatbotMessage ${message.role}`}>
+            {message.role === "assistant" ? (
+              <div className="chatbotMarkdown">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                  a: ({ href, children }) => {
+                    let safe = false;
+                    try {
+                      safe = new URL(href || "").protocol === "https:";
+                    } catch {}
+                    return safe ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>;
+                  },
+                }}>{message.content}</ReactMarkdown>
+              </div>
+            ) : <p>{message.content}</p>}
+            {!!message.references?.length && (
+              <div className="chatbotReferenceSection"><strong>촬영 레퍼런스</strong><div className="chatbotReferences">
+                {message.references.map((reference) => (
+                  <a
+                    key={reference.link}
+                    href={reference.link}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <img src={reference.image} alt={reference.title} />
+                    <span>{reference.title}</span>
+                    <small>Pinterest에서 보기 ↗</small>
+                  </a>
+                ))}
+              </div></div>
+            )}
+            {!message.references?.length && message.referenceSearch && (
+              <div className="chatbotReferenceSection">
+                <strong>빠던 촬영 예시</strong>
+                <small>분위기를 참고해 보세요</small>
+                <div className="chatbotReferences">
+                  <a href={message.referenceSearch} target="_blank" rel="noreferrer">
+                    <img src="/photos/1.webp" alt="빠던 촬영 예시" />
+                    <span>깔끔한 제품 컷</span>
+                    <small>Pinterest 검색 ↗</small>
+                  </a>
+                  <a href={message.referenceSearch} target="_blank" rel="noreferrer">
+                    <img src="/photos/2.webp" alt="빠던 촬영 예시" />
+                    <span>제품 무드 살펴보기</span>
+                    <small>Pinterest 검색 ↗</small>
+                  </a>
+                </div>
+              </div>
+            )}
+            {!!message.actions?.length && (
+              <div className="chatbotActions">
+                {message.actions.map((action) => (
+                  <button
+                    key={`${action.label}-${action.studioId || action.jobId || action.url || ""}`}
+                    onClick={() => runAction(action)}
+                  >
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {message.role === "assistant" && message.turnId && (
+              <button className="chatbotDelete" type="button" disabled={busy || deletingId !== null}
+                aria-label="이 질문과 답변 삭제" onClick={() => deleteTurn(message.turnId!)}>
+                {deletingId === message.turnId ? "삭제 중…" : "대화 삭제"}
+              </button>
+            )}
+          </div>
+        ))}
+        {busy && (
+          <div className="chatbotMessage assistant pending">
+            답변을 준비하고 있어요…
+          </div>
+        )}
+        {notice && <p className="chatbotNotice">{notice}</p>}
+        {error && <p className="chatbotError">{error}</p>}
+      </div>
+
+      {historyView ? null : supportOpen ? (
+        <form className="chatbotSupport" onSubmit={sendSupport}>
+          <strong>운영사 고객센터 문의</strong>
+          <input
+            type="email"
+            aria-label="답변받을 이메일"
+            placeholder="답변받을 이메일 (계정 이메일과 다르면 입력)"
+            value={supportEmail}
+            maxLength={200}
+            onChange={(event) => setSupportEmail(event.target.value)}
+          />
+          <textarea
+            aria-label="고객센터 문의 내용"
+            placeholder="문의 내용을 입력해 주세요"
+            value={supportMessage}
+            maxLength={1500}
+            rows={4}
+            required
+            onChange={(event) => setSupportMessage(event.target.value)}
+          />
+          <div className="chatbotSupportActions">
+            <button type="button" onClick={() => setSupportOpen(false)}>
+              취소
+            </button>
+            <button
+              className="primary"
+              disabled={busy || !supportMessage.trim()}
+            >
+              문의 접수
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="chatbotQuick">
+            {QUICK_QUESTIONS.map((question) => (
+              <button
+                key={question}
+                disabled={busy}
+                onClick={() =>
+                  question.includes("고객센터")
+                    ? setSupportOpen(true)
+                    : send(question)
+                }
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+          <form
+            className="chatbotForm"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(input);
+            }}
+          >
+            <textarea
+              aria-label="챗봇에게 질문하기"
+              placeholder="예: 따뜻한 무드의 식품 컷 레퍼런스 찾아줘"
+              value={input}
+              maxLength={2000}
+              rows={2}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  send(input);
+                }
+              }}
+            />
+            <button
+              className="primary"
+              disabled={busy || !input.trim()}
+              aria-label="질문 보내기"
+            >
+              <Send size={18} />
+            </button>
+          </form>
+        </>
+      )}
+      <small className="chatbotNote">
+        레퍼런스는 핀터레스트 검색으로 연결돼요. 승인·반려 같은 처리는 화면에서
+        직접 진행해 주세요.
+      </small>
+    </section>
+  );
+}

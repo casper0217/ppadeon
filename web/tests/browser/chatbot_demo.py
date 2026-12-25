@@ -1,0 +1,28 @@
+"""Local chatbot rehearsal with deterministic answers and an isolated demo DB."""
+
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+import uvicorn
+
+
+def demo_answer(_instructions, _history, message):
+    if "레퍼런스" in message:
+        return "매트한 아이보리 배경과 부드러운 측광으로 세럼 패키지의 질감을 살려보세요."
+    if "스튜디오" in message:
+        return "뷰티 촬영을 등록한 스튜디오 후보를 확인하고, 견적 문의 화면에서 상세 조건을 입력하세요."
+    return "촬영 관리에서 프로젝트 상태와 다음 단계를 확인할 수 있어요."
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    with TemporaryDirectory(prefix="ppadeon-chatbot-") as data_dir:
+        os.environ.update(PPA_DEMO="1", PPA_DATA=data_dir)
+        from backend import chatbot
+        import server
+
+        chatbot._ask_llm = demo_answer
+        chatbot._pinterest_references = lambda _query: []
+        uvicorn.run(server.app, host="127.0.0.1", port=int(sys.argv[1]))

@@ -5,7 +5,7 @@ export function DemoButtons({ demo, labels, auth }) {
       <div className="demo">
         <small>로컬 시연 계정으로 체험하기</small>
         <div className="actions">
-          {Object.entries(labels as Record<string, string>).map(([r, v]) => (
+          {Object.entries(labels as Record<string, string>).filter(([r]) => ["brand", "studio", "admin"].includes(r)).map(([r, v]) => (
             <button
               key={r}
               type="button"
@@ -46,6 +46,9 @@ export function AdminLogin({ form, auth, labels, demo }) {
         <button className="primary">로그인</button>
       </form>
       <DemoButtons {...{ demo, labels, auth }} />
+      {demo && <div className="demo"><p>대화 열람 시연 계정 (이 PC에서만 사용)</p>
+        {[1, 2, 3, 4, 5, 6].map(n => <button key={n} type="button" onClick={() => auth({mode:"demo", id:100+n})}>열람자 {n}</button>)}
+      </div>}
     </>
   );
 }
