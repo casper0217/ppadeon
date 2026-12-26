@@ -5,7 +5,7 @@ from hashlib import sha256
 from sqlite3 import Connection, Row
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from .core import (
     check,
@@ -88,12 +88,7 @@ def work_order_products(doc: dict) -> list[dict]:
     return list(products.values())
 
 
-@router.get("/api/jobs/{job_id}/work-order")
-def get_work_order(
-    job_id: int,
-    u: Annotated[Row | None, Depends(me)],
-    db: Annotated[Connection, Depends(tx)],
-):
+def studio_work_order_doc(job_id: int, u, db) -> dict:
     require(u and u["role"] == "studio")
     job_id = positive_id(job_id)
     row = db.execute(
@@ -110,7 +105,18 @@ def get_work_order(
         "샘플을 승인하고 본 촬영을 시작한 뒤 작업지시를 조회할 수 있습니다.",
         409,
     )
+    return doc
+
+
+@router.get("/api/jobs/{job_id}/work-order")
+def get_work_order(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+):
+    doc = studio_work_order_doc(job_id, u, db)
     products = work_order_products(doc)
+    samples = doc["samples"]
     approved_photo = asset(samples[-1], u, db, job_id)
     return {
         "schemaVersion": 1,
@@ -124,6 +130,40 @@ def get_work_order(
         "criteria": {"notes": doc["criteria"], "preserveOriginal": True},
         "products": products,
     }
+
+
+@router.get("/api/jobs/{job_id}/delivery-check")
+def delivery_check(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+    revision: Annotated[int, Query(ge=0)],
+    cut_ids: Annotated[list[str] | None, Query(alias="cutIds", max_length=30)] = None,
+):
+    doc = studio_work_order_doc(job_id, u, db)
+    require(
+        revision == len(doc["events"]),
+        "작업지시가 변경되었습니다. 최신 작업지시를 다시 받아 주세요.",
+        409,
+    )
+    products = work_order_products(doc)
+    prepared = set(cut_ids or [])
+    known = {cut["id"] for product in products for cut in product["cuts"]}
+    check(prepared <= known, "작업지시에 없는 컷 ID입니다.")
+    missing = [
+        {
+            "productId": product["id"],
+            "productName": product["label"],
+            "cutId": cut["id"],
+            "cutName": cut["label"],
+            "sequence": cut["sequence"],
+            "index": cut["index"],
+        }
+        for product in products
+        for cut in product["cuts"]
+        if cut["needsSubmission"] and cut["id"] not in prepared
+    ]
+    return {"revision": revision, "missingCuts": missing}
 
 
 def schedule(b, keys):

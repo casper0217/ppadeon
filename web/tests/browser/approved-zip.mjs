@@ -127,6 +127,30 @@ try {
   const originalOrder = await readOrder();
   const originalCuts = originalOrder.products.flatMap((product) => product.cuts);
   assert.deepEqual(originalCuts.filter((cut) => cut.needsSubmission).map((cut) => cut.index), [0, 1, 2, 3, 4]);
+  const checkDelivery = (revision, cutIds) => studio.request.get(
+    `/api/jobs/${id}/delivery-check`,
+    { params: new URLSearchParams([
+      ["revision", String(revision)],
+      ...cutIds.map((cutId) => ["cutIds", cutId]),
+    ]) },
+  );
+  const incomplete = await checkDelivery(originalOrder.revision, originalCuts.slice(0, 4).map((cut) => cut.id));
+  assert.equal(incomplete.status(), 200);
+  assert.deepEqual(await incomplete.json(), {
+    revision: originalOrder.revision,
+    missingCuts: [{
+      productId: originalOrder.products[1].id,
+      productName: "세럼 B",
+      cutId: originalCuts[4].id,
+      cutName: "후면",
+      sequence: 1,
+      index: 4,
+    }],
+  });
+  const complete = await checkDelivery(originalOrder.revision, originalCuts.map((cut) => cut.id));
+  assert.equal(complete.status(), 200);
+  assert.deepEqual((await complete.json()).missingCuts, []);
+  assert.deepEqual(await readJob(), beforeDelivery);
   const { 4: lastPhoto, ...missing } = photos;
   assert.equal(lastPhoto, originals[4].key);
   const repeatedUpload = await upload("blue");
@@ -189,6 +213,16 @@ try {
     [{ index: 2, rejectionReason: "경계 수정" }],
   );
   assert.deepEqual(revisedCuts.filter((cut) => cut.rejectionReason).map((cut) => cut.index), [2]);
+  const stale = await checkDelivery(originalOrder.revision, originalCuts.map((cut) => cut.id));
+  assert.equal(stale.status(), 409);
+  assert.match((await stale.json()).detail, /최신 작업지시/);
+  const approvedOnly = await checkDelivery(
+    revisedOrder.revision,
+    revisedCuts.filter((cut) => !cut.needsSubmission).map((cut) => cut.id),
+  );
+  assert.equal(approvedOnly.status(), 200);
+  assert.deepEqual((await approvedOnly.json()).missingCuts.map((cut) => cut.cutId), [revisedCuts[2].id]);
+  assert.deepEqual(await readJob(), beforeRevision);
   const missingRevision = await studio.request.post("/api/job", {
     data: { id, action: "deliver", version: revisedOrder.revision, photos: {} },
   });

@@ -13,16 +13,16 @@ from PIL import Image
 def test_workflow(tmp_path, monkeypatch, structured_cuts):
     monkeypatch.setenv("PPA_DATA", str(tmp_path))
     monkeypatch.setenv("PPA_DEMO", "1")
-    import server
-    from backend import core
-
-    monkeypatch.setattr(core, "DATA", tmp_path)
     if not structured_cuts:
         with closing(connect(tmp_path / "web.sqlite")) as db, db:
             db.execute(
                 "CREATE TABLE photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER)"
             )
             db.execute("INSERT INTO photos VALUES ('legacy',1,0,0)")
+    import server
+    from backend import core
+
+    monkeypatch.setattr(core, "DATA", tmp_path)
     server.init()
     if not structured_cuts:
         with closing(core.connect()) as db:
@@ -124,6 +124,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     assert s.get(work_order).status_code == 409
     post(s, "start")
     response = s.get(work_order)
+    delivery_check = "/api/jobs/1/delivery-check"
     if structured_cuts:
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
@@ -146,13 +147,28 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert [cut["processing"] for cut in cuts] == ["manual_review", "preserve"]
         assert all(cut["needsSubmission"] for cut in cuts)
         assert all("rejectionReason" not in cut for cut in cuts)
+        prepared = {"revision": order["revision"], "cutIds": [cut["id"] for cut in cuts]}
+        assert s.get(delivery_check, params=prepared).json() == {
+            "revision": order["revision"],
+            "missingCuts": [],
+        }
+        assert b.get(delivery_check, params=prepared).status_code == 403
+        assert x.get(delivery_check, params=prepared).status_code == 404
+        unknown = {**prepared, "cutIds": ["cut-from-another-order"]}
+        assert s.get(delivery_check, params=unknown).status_code == 400
+        empty = s.get(delivery_check, params={"revision": order["revision"]})
+        assert [cut["cutId"] for cut in empty.json()["missingCuts"]] == prepared["cutIds"]
+        assert s.get("/api/state").json()["jobs"][0] == job
         toggle(1, user_id=1)
         assert s.get(work_order).status_code == 403
+        assert s.get(delivery_check, params=prepared).status_code == 403
         toggle(0, user_id=1)
         assert s.get(work_order).json() == order
     else:
         assert response.status_code == 409
         assert "컷 매핑" in response.json()["detail"]
+        job = s.get("/api/state").json()["jobs"][0]
+        assert s.get(delivery_check, params={"revision": len(job["events"])}).status_code == 409
     archive_url = "/api/jobs/1/approved-photos.zip"
     front, rejected_back = upload("blue"), upload("red")
     with closing(core.connect()) as db, db:
