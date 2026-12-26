@@ -34,6 +34,23 @@ CUT_TYPES = {
     "확대": "closeup",
 }
 
+BACKGROUND_RESIDUE_REASONS = {
+    "배경 잔여",
+    "배경 제거 미흡",
+    "배경이 남았어요",
+    "배경이 남았습니다",
+    "배경이 남아 있어요",
+    "배경이 남아 있습니다",
+}
+FRAMING_MISMATCH_REASONS = {
+    "구도 불일치",
+    "샘플과 구도가 달라요",
+    "승인 샘플과 구도가 다릅니다",
+    "승인 샘플과 구도가 달라요",
+    "구도가 승인 샘플과 다릅니다",
+    "구도가 승인 샘플과 달라요",
+}
+
 
 def cut_label(cut: dict) -> str:
     return f"{cut['product']} · {cut['view']} {cut['sequence']}"
@@ -41,6 +58,24 @@ def cut_label(cut: dict) -> str:
 
 def needs_submission(versions: list[dict]) -> bool:
     return not versions or versions[-1]["result"] == "반려"
+
+
+def rework_guidance(reason: str) -> dict[str, str]:
+    normalized = " ".join(reason.split()).rstrip(".!。！").rstrip()
+    if normalized in BACKGROUND_RESIDUE_REASONS:
+        return {
+            "code": "background_residue",
+            "message": "원본을 보존하고 사본에서 배경이 남은 부분의 마스크를 보정한 뒤 가장자리를 다시 확인해 주세요.",
+        }
+    if normalized in FRAMING_MISMATCH_REASONS:
+        return {
+            "code": "framing_mismatch",
+            "message": "승인 샘플과 제품 위치, 여백, 각도를 대조하고 편집으로 맞추기 어려우면 해당 컷을 다시 촬영해 주세요.",
+        }
+    return {
+        "code": "manual_review",
+        "message": "작업자가 반려 사유와 승인 샘플을 확인한 뒤 재작업 방법을 정해 주세요.",
+    }
 
 
 def work_order_products(doc: dict) -> list[dict]:
@@ -82,8 +117,10 @@ def work_order_products(doc: dict) -> list[dict]:
         }
         if versions and required:
             reason = versions[-1].get("note")
-            if isinstance(reason, str) and reason.strip():
-                work_cut["rejectionReason"] = reason.strip()
+            reason = reason if isinstance(reason, str) else ""
+            if reason.strip():
+                work_cut["rejectionReason"] = reason
+            work_cut["reworkGuidance"] = rework_guidance(reason)
         product["cuts"].append(work_cut)
     return list(products.values())
 

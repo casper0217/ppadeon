@@ -308,7 +308,8 @@ try {
   await toggleBrand(0);
   await click("이 컷 승인");
   await wait();
-  await fill("note", "경계 잘림");
+  const rejectionReason = "구도가 승인 샘플과 다릅니다.";
+  await fill("note", rejectionReason);
   await click("반려");
   await switchTo("스튜디오");
   const { order: revisionOrder, input: revisionFile } = await downloadOrder();
@@ -320,7 +321,11 @@ try {
   );
   assert.deepEqual(
     revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.rejectionReason)),
-    [undefined, "경계 잘림"],
+    [undefined, rejectionReason],
+  );
+  assert.deepEqual(
+    revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.reworkGuidance?.code)),
+    [undefined, "framing_mismatch"],
   );
   await orderInput.setInputFiles(revisionFile);
   await review.getByText("수정 요청", { exact: false }).waitFor();

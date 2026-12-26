@@ -147,6 +147,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert [cut["processing"] for cut in cuts] == ["manual_review", "preserve"]
         assert all(cut["needsSubmission"] for cut in cuts)
         assert all("rejectionReason" not in cut for cut in cuts)
+        assert all("reworkGuidance" not in cut for cut in cuts)
         prepared = {"revision": order["revision"], "cutIds": [cut["id"] for cut in cuts]}
         assert s.get(delivery_check, params=prepared).json() == {
             "revision": order["revision"],
@@ -182,7 +183,8 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     post(b, "pass", 403, index=0)
     toggle(0)
     post(b, "pass", index=0)
-    post(b, "reject", index=1, note="잘림")
+    reason_text = "배경이  남아 있습니다."
+    post(b, "reject", index=1, note=reason_text)
     if structured_cuts:
         revised_order = s.get(work_order).json()
         assert revised_order["stage"] == "revision"
@@ -192,11 +194,14 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert [cut["id"] for cut in revised_cuts] == [cut["id"] for cut in cuts]
         assert [cut["needsSubmission"] for cut in revised_cuts] == [False, True]
         assert "rejectionReason" not in revised_cuts[0]
-        assert revised_cuts[1]["rejectionReason"] == "잘림"
+        assert "reworkGuidance" not in revised_cuts[0]
+        assert revised_cuts[1]["rejectionReason"] == reason_text
+        assert revised_cuts[1]["reworkGuidance"]["code"] == "background_residue"
         with closing(core.connect()) as db, db:
             original_doc = db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()[0]
         doc = s.get("/api/state").json()["jobs"][0]
         doc.pop("id")
+        assert doc["files"][1][-1]["note"] == reason_text
         legacy_rejection = doc["files"][1][-1]
         reason = legacy_rejection.pop("note")
         with closing(core.connect()) as db, db:
@@ -206,6 +211,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         legacy_cut = legacy_order.json()["products"][1]["cuts"][0]
         assert legacy_cut["needsSubmission"] is True
         assert "rejectionReason" not in legacy_cut
+        assert legacy_cut["reworkGuidance"]["code"] == "manual_review"
         legacy_rejection["note"] = reason
         first, second = doc["cutDetails"]
         second_id = second["id"]
@@ -285,3 +291,13 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     }
     assert c.post("/api/auth", json=info).status_code == 200
     assert c.get(archive_url).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["배경 잔여 없음", "구도 불일치?", "배경 잔여와 구도 불일치", "전체적으로 수정 필요"],
+)
+def test_unclear_rework_reason_requires_manual_review(reason):
+    from backend.projects import rework_guidance
+
+    assert rework_guidance(reason)["code"] == "manual_review"

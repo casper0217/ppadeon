@@ -213,6 +213,10 @@ try {
     [{ index: 2, rejectionReason: "경계 수정" }],
   );
   assert.deepEqual(revisedCuts.filter((cut) => cut.rejectionReason).map((cut) => cut.index), [2]);
+  assert.deepEqual(
+    revisedCuts.filter((cut) => cut.reworkGuidance).map((cut) => [cut.index, cut.reworkGuidance.code]),
+    [[2, "manual_review"]],
+  );
   const stale = await checkDelivery(originalOrder.revision, originalCuts.map((cut) => cut.id));
   assert.equal(stale.status(), 409);
   assert.match((await stale.json()).detail, /최신 작업지시/);
