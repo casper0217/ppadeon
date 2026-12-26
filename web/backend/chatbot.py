@@ -6,6 +6,7 @@ as commonly edited in VS Code). The key is never sent to the browser and
 must never be committed; ``.env`` files are git-ignored.
 """
 
+import json
 import os
 import re
 import threading
@@ -13,6 +14,7 @@ import time
 from datetime import datetime, timezone
 from collections import defaultdict, deque
 from contextlib import contextmanager
+from hashlib import sha256
 from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -22,7 +24,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cloud
-from .core import ROOT, check, decode, me, public, require, session_id, transaction, tx
+from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
 
 router = APIRouter()
 
@@ -51,6 +53,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=MAX_HISTORY)
     requestId: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    quickAction: Literal["reference", "studio", "project", "support"] | None = None
 
     @field_validator("requestId")
     @classmethod
@@ -70,6 +73,7 @@ class SupportRequest(BaseModel):
     email: str | None = Field(
         None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
     )
+    requestId: UUID | None = None
 
 
 class DeleteTurnRequest(BaseModel):
@@ -78,13 +82,13 @@ class DeleteTurnRequest(BaseModel):
 
 
 def _history_enabled() -> bool:
-    return cloud.CLOUD or os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
+    return cloud.postgres() or os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
 
 
 @contextmanager
 def _history_transaction():
-    if cloud.CLOUD:
-        with cloud.transaction() as db:
+    if cloud.postgres():
+        with cloud.transaction(history=True) as db:
             yield db
         return
     require(os.getenv("PPA_DEMO") == "1" and os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1",
@@ -469,6 +473,39 @@ def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
     return actions[:8]
 
 
+QUICK_QUESTIONS = {
+    "reference": "미니멀한 화장품 컷 무드 레퍼런스 찾아줘",
+    "studio": "패션 의류 촬영 스튜디오 추천해줘",
+    "project": "지금 내가 처리해야 할 일이 뭐야?",
+    "support": "운영사 고객센터에 문의하고 싶어",
+}
+
+
+def _quick_answer(action, message, jobs, studios):
+    actions = _actions(message, jobs, studios)
+    if action == "reference":
+        answer = "아이보리 배경과 부드러운 측광으로 패키지의 질감을 살려보세요. 아래 촬영 예시에서 구도를 비교하거나 Pinterest에서 더 찾아보세요."
+        actions = [item for item in actions if "url" in item]
+    elif action == "studio":
+        matches = _matched_studios(message, studios)
+        answer = (
+            "패션·의류 촬영 후보를 찾았어요. 아래에서 스튜디오를 선택해 견적을 문의하세요."
+            if matches else "조건에 맞는 촬영 후보가 없어요. 스튜디오 목록에서 직접 찾아보세요."
+        )
+        actions = [item for item in actions if "studioId" in item or item.get("page") == "explore"]
+    elif action == "project":
+        pending = [job for job in jobs if job["status"] in BRAND_ACTIONS and job["status"] != "완료"]
+        answer = "\n".join(
+            f"- 프로젝트 #{job['id']} · {job['status']}. {BRAND_ACTIONS[job['status']]}"
+            for job in pending[:5]
+        ) or "최근 프로젝트에서 바로 처리할 항목을 찾지 못했어요. 촬영 관리에서 진행 상황을 확인할 수 있어요."
+        actions = [item for item in actions if item.get("page") == "brand"]
+    else:
+        answer = "아래 버튼으로 문의를 작성할 수 있어요. 확인이 필요한 내용과 답변받을 이메일을 남겨 주세요."
+        actions = [item for item in actions if item.get("support")]
+    return {"answer": answer, "actions": actions, "references": []}
+
+
 def _instructions(brand_name: str, jobs: list[dict], studios: list[dict]) -> str:
     import json
 
@@ -695,6 +732,8 @@ def chatbot(body: ChatRequest, req: Request):
     # the LLM call so a slow answer never blocks other writes.
     require(req.headers.get("x-ppadeon") == "web")
     check(bool(body.message.strip()), "질문을 입력해 주세요.")
+    check(not body.quickAction or QUICK_QUESTIONS[body.quickAction] == body.message,
+          "추천 질문이 올바르지 않습니다.")
     with transaction() as db:
         u = db.execute(
             "SELECT users.* FROM users JOIN sessions ON users.id=uid"
@@ -734,6 +773,8 @@ def chatbot(body: ChatRequest, req: Request):
         require(current, "브랜드 계정으로 다시 로그인해 주세요.")
 
     def generate_answer():
+        if body.quickAction:
+            return _quick_answer(body.quickAction, body.message, jobs, studios)
         answer = _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
         references = []
         if any(word in body.message.lower() for word in REFERENCE_WORDS):
@@ -827,6 +868,7 @@ def _demo_viewer(u, db):
     require(os.getenv("PPA_DEMO") == "1" and not cloud.CLOUD, "시연 전용 기능입니다.", 404)
     require(u and u["role"] == "chat_viewer" and u["active"], "열람 권한이 없습니다.")
     require(time.time() < datetime(2027, 1, 11, 15, tzinfo=timezone.utc).timestamp(), "시연 열람 기간이 종료되었습니다.")
+    require(demo_viewer_password(u["id"]), "열람 권한이 없습니다.")
     require(db.execute("SELECT 1 FROM demo_chat_viewers WHERE uid=?", (u["id"],)).fetchone(), "열람 권한이 없습니다.")
     require(_history_enabled(), "대화 저장 기능을 사용할 수 없습니다.", 503)
 
@@ -884,34 +926,48 @@ def delete_chat_turn(body: DeleteTurnRequest, req: Request, u=Depends(me)):
 
 
 @router.post("/api/chatbot/support")
-def support(body: SupportRequest, u=Depends(me), db=Depends(tx)):
-    """Operator customer-center channel for logged-in brands.
+def support(body: SupportRequest, req: Request):
+    with write_transaction(req) as db:
+        u = me(req, db)
+        require(u and u["role"] == "brand", "브랜드 계정으로 로그인해 주세요.")
+        if os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1":
+            require(os.getenv("PPA_DEMO") == "1" and not cloud.CLOUD,
+                    "Supabase 문의 테스트는 로컬 데모에서만 사용할 수 있습니다.", 503)
+            import psycopg
 
-    Reuses the existing inquiries inbox that admins already review, so no
-    DB schema change is needed.
-    """
-    require(u and u["role"] == "brand", "브랜드 계정으로 로그인해 주세요.")
-    _check_rate_limit(u["id"], "support")
+            try:
+                with _history_transaction() as history_db:
+                    save_support_inquiry(history_db, u, body, legacy_demo=True)
+            except psycopg.Error:
+                require(False, "고객센터 문의를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+        else:
+            save_support_inquiry(db, u, body)
+    return {"ok": True}
+
+
+def save_support_inquiry(db, u, body: SupportRequest, *, legacy_demo=False):
     email = (body.email or u["email"] or "").strip()
     check(bool(email), "답변받을 이메일을 입력해 주세요.")
-    values = (
-        u["name"],
-        email,
-        f"[브랜드 고객센터 · {u['name']} #{u['id']}] {body.message.strip()}",
+    schema = "ppadeon_chatbot_test." if legacy_demo else ""
+    if body.requestId is not None:
+        ids = (u["id"], str(body.requestId))
+        digest = sha256(json.dumps([email, body.message]).encode()).hexdigest()
+        receipt = db.execute(
+            f"""INSERT INTO {schema}support_request_receipts(brand_id,request_id,payload_digest)
+                VALUES(?,?,?) ON CONFLICT(brand_id,request_id) DO NOTHING RETURNING request_id""",
+            (*ids, digest),
+        ).fetchone()
+        if not receipt:
+            existing = db.execute(
+                f"""SELECT payload_digest FROM {schema}support_request_receipts
+                    WHERE brand_id=? AND request_id=?""",
+                ids,
+            ).fetchone()
+            require(existing and existing["payload_digest"] == digest,
+                    "같은 접수 요청에 다른 내용을 사용할 수 없습니다.", 409)
+            return
+    _check_rate_limit(u["id"], "support")
+    db.execute(
+        f"INSERT INTO {schema}inquiries(company,email,message) VALUES(?,?,?)",
+        (u["name"], email, f"[브랜드 고객센터 · {u['name']} #{u['id']}] {body.message}"),
     )
-    if os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1":
-        require(os.getenv("PPA_DEMO") == "1" and not os.getenv("PPA_CLOUD"),
-                "Supabase 문의 테스트는 로컬 데모에서만 사용할 수 있습니다.", 503)
-        import psycopg
-
-        try:
-            with psycopg.connect(_setting("PPA_DATABASE_URL"), connect_timeout=10, sslmode="require") as conn:
-                conn.execute(
-                    "INSERT INTO ppadeon_chatbot_test.inquiries(company,email,message) VALUES(%s,%s,%s)",
-                    values,
-                )
-        except psycopg.Error:
-            require(False, "고객센터 문의를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
-    else:
-        db.execute("INSERT INTO inquiries(company,email,message) VALUES(?,?,?)", values)
-    return {"ok": True}

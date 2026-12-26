@@ -1,6 +1,7 @@
 from contextlib import closing
 from datetime import date
 from io import BytesIO
+from sqlite3 import connect
 from zipfile import ZipFile
 
 import pytest
@@ -16,7 +17,17 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     from backend import core
 
     monkeypatch.setattr(core, "DATA", tmp_path)
+    if not structured_cuts:
+        with closing(connect(tmp_path / "web.sqlite")) as db, db:
+            db.execute(
+                "CREATE TABLE photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER)"
+            )
+            db.execute("INSERT INTO photos VALUES ('legacy',1,0,0)")
     server.init()
+    if not structured_cuts:
+        with closing(core.connect()) as db:
+            old_row = db.execute("SELECT owner,content_digest FROM photos WHERE id='legacy'").fetchone()
+            assert tuple(old_row) == (1, None)
 
     def client(i=None):
         c = TestClient(server.app, headers={"x-ppadeon": "web"})
@@ -143,6 +154,12 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert "컷 매핑" in response.json()["detail"]
     archive_url = "/api/jobs/1/approved-photos.zip"
     front, rejected_back = upload("blue"), upload("red")
+    with closing(core.connect()) as db, db:
+        db.execute(
+            "UPDATE photos SET content_digest=NULL WHERE id=?", (front.rsplit("/", 1)[-1],)
+        )
+    same_front = upload("blue")
+    post(s, "deliver", 400, photos={"0": front, "1": same_front})
     post(s, "deliver", photos={"0": front, "1": rejected_back})
     toggle(1)
     post(b, "pass", 403, index=0)

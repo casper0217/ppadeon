@@ -1,9 +1,11 @@
+import json
 import secrets
 from datetime import date, datetime
+from hashlib import sha256
 from sqlite3 import Connection, Row
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from .core import (
     check,
@@ -17,8 +19,9 @@ from .core import (
     require,
     string,
     tx,
+    write_transaction,
 )
-from .media import asset
+from .media import asset, delivery_photo_digest
 
 router = APIRouter()
 
@@ -128,9 +131,15 @@ def schedule(b, keys):
 
 
 @router.post("/api/job")
-def job(b: dict, u=Depends(me), db=Depends(tx)):
+def job(b: dict, req: Request):
+    with write_transaction(req) as db:
+        return update_job(b, me(req, db), db)
+
+
+def update_job(b, u, db):
     require(u)
     action = b.get("action")
+    receipt = None
     if action == "new":
         require(u["role"] == "brand")
         studio = db.execute(
@@ -224,8 +233,19 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
         require(row)
         j = decode(row["doc"])
         status = j["status"]
+        version = b.get("version")
+        if action in ("deliver", "pass") and type(version) is int and version >= 0:
+            target = b.get("photos" if action == "deliver" else "index")
+            request = json.dumps([u["id"], action, target], sort_keys=True)
+            receipt = sha256(request.encode()).hexdigest()
+            # The event at the base version records exactly one successful transition.
+            if (
+                version < len(j["events"])
+                and j["events"][version].get("receipt") == receipt
+            ):
+                return id
         check(
-            len(j["events"]) == b.get("version"),
+            len(j["events"]) == version,
             "다른 작업이 저장되었습니다. 화면을 새로고침해 주세요.",
         )
 
@@ -294,15 +314,42 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
             status = "본 촬영"
         elif action == "deliver":
             allow("studio", "본 촬영", "수정 요청")
-            check(isinstance(b.get("photos"), dict))
-            for i, items in enumerate(j["files"]):
-                if not items or items[-1]["result"] == "반려":
-                    items.append(
-                        dict(
-                            photo=asset({"photo": b["photos"].get(str(i))}, u, db, id),
-                            result="대기",
-                        )
-                    )
+            photos = b.get("photos")
+            check(isinstance(photos, dict), "컷별로 제출할 사진을 선택해 주세요.")
+            valid_indices = {str(i) for i in range(len(j["cuts"]))}
+            unknown = next((key for key in photos if key not in valid_indices), None)
+            check(
+                unknown is None,
+                f"목록에 없는 컷 번호입니다 ({str(unknown)[:24]}). 최신 작업지시를 확인해 주세요.",
+            )
+            required = [
+                i for i, items in enumerate(j["files"])
+                if not items or items[-1]["result"] == "반려"
+            ]
+            missing = [
+                j["cuts"][i] for i in required if photos.get(str(i)) in (None, "")
+            ]
+            check(not missing, "필수 컷 사진 누락: " + ", ".join(missing))
+            prepared = {}
+            seen = {}
+            for i in required:
+                label = j["cuts"][i]
+                path = photos[str(i)]
+                check(
+                    isinstance(path, str) and path.strip(),
+                    f"{label}에 제출할 사진을 확인해 주세요.",
+                )
+                path = path.strip()
+                digest = delivery_photo_digest(path, u, db, id, label)
+                previous = seen.get(digest)
+                check(
+                    previous is None,
+                    f"같은 사진 파일이 중복되었습니다. {previous} / {label}에 서로 다른 사진을 선택해 주세요.",
+                )
+                seen[digest] = label
+                prepared[i] = path
+            for i, path in prepared.items():
+                j["files"][i].append(dict(photo=path, result="대기"))
             status = "납품 검수"
         elif action in ["pass", "reject"]:
             allow("brand", "납품 검수")
@@ -328,13 +375,14 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
     if action in ["pass", "reject"]:
         note = j["cuts"][i] + " " + item["result"] + " " + note
     j["status"] = status
-    j["events"].append(
-        dict(
-            time=datetime.now().strftime("%Y.%m.%d %H:%M"),
-            by=u["name"],
-            status=status,
-            note=note,
-        )
+    event = dict(
+        time=datetime.now().strftime("%Y.%m.%d %H:%M"),
+        by=u["name"],
+        status=status,
+        note=note,
     )
+    if receipt:
+        event["receipt"] = receipt
+    j["events"].append(event)
     db.execute("UPDATE jobs SET doc=? WHERE id=?", (encode(j), id))
     return id

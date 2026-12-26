@@ -1,4 +1,4 @@
-import { useState, type FormEventHandler } from "react";
+import { useRef, useState, type FormEventHandler } from "react";
 import { MAX_UPLOAD_BYTES } from "../api";
 import { Field } from "../components/fields";
 
@@ -19,6 +19,7 @@ type Props = {
 
 export default function DeliveryForm({ job, form, upload, deliver }: Props) {
   const [errors, setErrors] = useState<Record<number, string>>({});
+  const uploaded = useRef<Record<number, { file: File; path: string }>>({});
   const pending = job.files
     .map((versions, index) => ({ index, latest: versions.at(-1) }))
     .filter(({ latest }) => latest?.result !== "승인");
@@ -44,7 +45,10 @@ export default function DeliveryForm({ job, form, upload, deliver }: Props) {
     const photos: Record<string, string> = {};
     for (const { index, file } of selected) {
       try {
-        photos[index] = await upload(file, job.id);
+        const cached = uploaded.current[index];
+        const path = cached?.file === file ? cached.path : await upload(file, job.id);
+        uploaded.current[index] = { file, path };
+        photos[index] = path;
       } catch (error) {
         setErrors({
           [index]:
@@ -56,6 +60,7 @@ export default function DeliveryForm({ job, form, upload, deliver }: Props) {
       }
     }
     await deliver(photos);
+    uploaded.current = {};
   }
 
   return (
@@ -78,9 +83,10 @@ export default function DeliveryForm({ job, form, upload, deliver }: Props) {
               required={false}
               aria-invalid={Boolean(message)}
               aria-describedby={message ? errorId : undefined}
-              onChange={() =>
-                setErrors((current) => ({ ...current, [index]: "" }))
-              }
+              onChange={() => {
+                delete uploaded.current[index];
+                setErrors((current) => ({ ...current, [index]: "" }));
+              }}
             />
             {message && (
               <p className="warn" role="alert" id={errorId}>

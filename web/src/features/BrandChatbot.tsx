@@ -24,11 +24,12 @@ type Message = {
 };
 
 const QUICK_QUESTIONS = [
-  "미니멀한 화장품 컷 무드 레퍼런스 찾아줘",
-  "패션 의류 촬영 스튜디오 추천해줘",
-  "지금 내가 처리해야 할 일이 뭐야?",
-  "운영사 고객센터에 문의하고 싶어",
-];
+  { action: "reference", label: "촬영 레퍼런스", question: "미니멀한 화장품 컷 무드 레퍼런스 찾아줘" },
+  { action: "studio", label: "스튜디오 추천", question: "패션 의류 촬영 스튜디오 추천해줘" },
+  { action: "project", label: "내 프로젝트", question: "지금 내가 처리해야 할 일이 뭐야?" },
+  { action: "support", label: "고객센터", question: "운영사 고객센터에 문의하고 싶어" },
+] as const;
+type QuickAction = typeof QUICK_QUESTIONS[number]["action"];
 
 const GREETING: Message = {
   role: "assistant",
@@ -40,12 +41,14 @@ export default function BrandChatbot({
   go,
   studios,
   request,
+  initiallyOpen = false,
 }: {
   go: (page: string, id?: number) => void;
   studios: any[];
   request: (studio?: any) => void;
+  initiallyOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [supportOpen, setSupportOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState("");
@@ -61,7 +64,8 @@ export default function BrandChatbot({
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const retryRef = useRef<{ message: string; id: string } | null>(null);
+  const retryRef = useRef<{ message: string; id: string; quickAction?: QuickAction } | null>(null);
+  const supportRetryRef = useRef<{ message: string; email: string; id: string } | null>(null);
   const sendingRef = useRef(false);
 
   async function loadHistory() {
@@ -98,14 +102,14 @@ export default function BrandChatbot({
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, historyMessages, historyView, busy, open, supportOpen]);
 
-  async function send(text: string) {
+  async function send(text: string, quickAction?: QuickAction) {
     const message = text.trim();
     if (!message || busy || sendingRef.current) return;
-    const requestId = retryRef.current?.message === message
+    const requestId = retryRef.current?.message === message && retryRef.current.quickAction === quickAction
       ? retryRef.current.id
       : crypto.randomUUID();
     sendingRef.current = true;
-    retryRef.current = { message, id: requestId };
+    retryRef.current = { message, id: requestId, quickAction };
     const history = messages
       .slice(-10)
       .map(({ role, content }) => ({ role, content: content.slice(0, 2000) }));
@@ -115,7 +119,7 @@ export default function BrandChatbot({
     setNotice("");
     setBusy(true);
     try {
-      const result = await api("chatbot", { message, history, requestId });
+      const result = await api("chatbot", { message, history, requestId, quickAction });
       if (result.historyEnabled === false) setNotice("대화 저장 기능이 꺼져 있어 이번 대화는 저장되지 않습니다.");
       retryRef.current = null;
       setMessages((prev) => [
@@ -183,15 +187,25 @@ export default function BrandChatbot({
 
   async function sendSupport(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !supportMessage.trim()) return;
+    const message = supportMessage.trim();
+    const email = supportEmail.trim();
+    if (busy || sendingRef.current || !message) return;
+    const previous = supportRetryRef.current;
+    const requestId = previous?.message === message && previous.email === email
+      ? previous.id
+      : crypto.randomUUID();
+    supportRetryRef.current = { message, email, id: requestId };
+    sendingRef.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await api("chatbot/support", {
-        message: supportMessage.trim(),
-        ...(supportEmail.trim() ? { email: supportEmail.trim() } : {}),
+        message,
+        requestId,
+        ...(email ? { email } : {}),
       });
+      supportRetryRef.current = null;
       setSupportMessage("");
       setSupportOpen(false);
       setNotice("운영사 고객센터에 문의가 접수되었습니다.");
@@ -206,6 +220,7 @@ export default function BrandChatbot({
     } catch (e) {
       setError(e instanceof Error ? e.message : "문의를 접수하지 못했습니다.");
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   }
@@ -269,7 +284,8 @@ export default function BrandChatbot({
         {historyView && historyUnavailable && <p className="chatbotError">현재 대화 저장 기능을 사용할 수 없습니다.</p>}
         {historyView && !historyLoading && !historyFailed && !historyUnavailable && historyMessages.length === 0 && <p>저장된 대화가 없습니다.</p>}
         {(historyView ? historyMessages : messages).map((message, index) => (
-          <div key={index} className={`chatbotMessage ${message.role}`}>
+          <div key={index} className={`chatbotMessage ${message.role}${!historyView && index === 0 ? " greeting" : ""}`}>
+            {!historyView && index === 0 && <strong className="chatbotGreetingLabel">빠던 업무 도우미</strong>}
             {message.role === "assistant" ? (
               <div className="chatbotMarkdown">
                 <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
@@ -381,17 +397,14 @@ export default function BrandChatbot({
       ) : (
         <>
           <div className="chatbotQuick">
-            {QUICK_QUESTIONS.map((question) => (
+            {QUICK_QUESTIONS.map(({ action, label, question }) => (
               <button
+                type="button"
                 key={question}
                 disabled={busy}
-                onClick={() =>
-                  question.includes("고객센터")
-                    ? setSupportOpen(true)
-                    : send(question)
-                }
+                onClick={() => send(question, action)}
               >
-                {question}
+                {label}<span aria-hidden="true">↗</span>
               </button>
             ))}
           </div>

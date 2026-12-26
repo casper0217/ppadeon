@@ -204,6 +204,42 @@ def test_brand_support_inquiry_reaches_admin_inbox(tmp_path, monkeypatch):
     assert denied.status_code == 403
 
 
+def test_support_retry_records_one_inquiry_and_rolls_back_failed_reservation(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+    from backend import chatbot, core
+
+    client = _clients(tmp_path, monkeypatch)
+    brand, admin = client(9), client(10)
+    path = "/api/chatbot/support"
+    payload = {
+        "requestId": str(uuid4()),
+        "email": "brand@example.test",
+        "message": "견적 문의가 처리됐는지 확인해 주세요.",
+    }
+
+    def fail_limit(*args):
+        raise HTTPException(429, "테스트 접수 제한")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chatbot, "_check_rate_limit", fail_limit)
+        assert brand.post(path, json=payload).status_code == 429
+    with core.transaction() as db:
+        assert db.execute("SELECT count(*) AS n FROM support_request_receipts").fetchone()["n"] == 0
+    assert admin.get("/api/state").json()["inquiries"] == []
+
+    assert brand.post(path, json=payload).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(chatbot, "_check_rate_limit", fail_limit)
+        assert brand.post(path, json=payload).status_code == 200
+    assert brand.post(path, json={**payload, "message": "수정된 내용"}).status_code == 409
+    assert len(admin.get("/api/state").json()["inquiries"]) == 1
+
+    assert brand.post(path, json={**payload, "requestId": str(uuid4())}).status_code == 200
+    assert len(admin.get("/api/state").json()["inquiries"]) == 2
+
+
 def test_gemini_dotenv_and_payload(tmp_path, monkeypatch):
     from backend import chatbot
 

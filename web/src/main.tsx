@@ -53,10 +53,11 @@ function App() {
     u && ["", "login", "email", "company", "signup", "projects"].includes(path)
       ? u.role
       : path;
-  const job = jobs.find((j) => j.id == current),
-    key = "saved0";
+  const job = jobs.find((j) => j.id == current);
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
+  const loginIntent = useRef<"chat" | "request" | null>(null);
+  const [openChatAfterLogin, setOpenChatAfterLogin] = state(false);
   const load = async () => {
     const id = ++sequence.current;
     const next = await api("state");
@@ -109,11 +110,10 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    save(
-      brand ? data.saved || [] : JSON.parse(localStorage.getItem(key) || "[]"),
-    );
+    save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
   function go(p = "", id = 0) {
+    if (!["login", "email", "company", "signup"].includes(p)) loginIntent.current = null;
     history.pushState({}, "", "/" + p + (id ? "#" + id : ""));
     route(p);
     open(id);
@@ -151,12 +151,14 @@ function App() {
   const auth = (b) =>
     run(async () => {
       const a = await api("auth", b);
+      const intent = loginIntent.current;
+      setOpenChatAfterLogin(a?.role === "brand" && intent === "chat");
       await load();
       view("");
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
-        pick?.cover &&
+        (intent === "request" || pick?.cover) &&
         ["login", "company", "email"].includes(page)
       )
         dialog("new", pick);
@@ -175,20 +177,28 @@ function App() {
     f.append("file", file);
     return api("upload?job=" + id, f);
   }
-  function act(action, j, b = {}) {
-    return api("job", {
-      action,
-      id: j?.id,
-      version: j?.events.length,
-      ...b,
-    }).then(async (id) => {
+  async function act(action, j, b = {}) {
+    let id;
+    try {
+      id = await api("job", {
+        action,
+        id: j?.id,
+        version: j?.events.length,
+        ...b,
+      });
       await load();
-      if (current !== id) go(u.role, id);
-      else window.scrollTo(0, 0);
-    });
+    } catch (error) {
+      if ((action === "deliver" || action === "pass") && error instanceof TypeError) {
+        throw Error("저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.");
+      }
+      throw error;
+    }
+    if (current !== id) go(u.role, id);
+    else window.scrollTo(0, 0);
   }
   function request(st?: any) {
     if (!brand) {
+      if (!u) loginIntent.current = "request";
       as("brand");
       dialog(u ? "switch" : "login", st);
       return;
@@ -240,6 +250,10 @@ function App() {
       return (
         <div className="panel narrow">
           <AdminLogin {...{ form, auth, labels, demo }} />
+          <div className="actions">
+            <button onClick={() => go("")}>홈으로 돌아가기</button>
+            <button onClick={() => { as("brand"); go("login"); }}>일반 회원 로그인</button>
+          </div>
         </div>
       );
     if (u.role === "chat_viewer") return <DemoChatViewer />;
@@ -349,7 +363,7 @@ function App() {
   if (data.user === undefined)
     return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
   if (page === "business") return <Business {...{ u, go }} />;
-  const accessPage = ["brand", "studio", "profile", "projects"].includes(page)
+  const accessPage = ["studio", "profile", "projects"].includes(page)
     ? "login"
     : page;
   if (!u && ["login", "company", "signup", "email"].includes(accessPage))
@@ -440,13 +454,15 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {(!u || brand) && ["", "explore", "saved"].includes(page) ? (
+        {(admin || u?.role === "chat_viewer") && (
+          <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
+        )}
+        {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
           <Discover
+            page={!u && page === "brand" ? "" : page}
             {...{
-              page,
               studios,
               saved,
-              save,
               brand,
               run,
               load,
@@ -658,7 +674,14 @@ function App() {
           {error}　×
         </button>
       )}
-      {brand && <BrandChatbot key={u.id} go={go} studios={studios} request={request} />}
+      {brand && <BrandChatbot key={u.id} go={go} studios={studios} request={request} initiallyOpen={openChatAfterLogin} />}
+      {!u && ["", "brand", "explore", "saved"].includes(page) && (
+        <button className="chatbotFab" onClick={() => {
+          loginIntent.current = "chat";
+          as("brand");
+          dialog("login");
+        }}>업무 도우미 챗봇 열기</button>
+      )}
       {busy && <div className="busy" />}
     </>
   );

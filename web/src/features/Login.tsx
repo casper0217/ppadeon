@@ -46,9 +46,32 @@ export function AdminLogin({ form, auth, labels, demo }) {
         <button className="primary">로그인</button>
       </form>
       <DemoButtons {...{ demo, labels, auth }} />
-      {demo && <div className="demo"><p>대화 열람 시연 계정 (이 PC에서만 사용)</p>
-        {[1, 2, 3, 4, 5, 6].map(n => <button key={n} type="button" onClick={() => auth({mode:"demo", id:100+n})}>열람자 {n}</button>)}
-      </div>}
+      {demo && (
+        <form
+          className="panel"
+          onSubmit={form((b) => auth({ mode: "demo_viewer", id: Number(b.viewer), password: b.password }))}
+        >
+          <h3>시연 대화 열람 로그인</h3>
+          <label>
+            열람 계정
+            <select name="viewer" defaultValue="" required>
+              <option value="" disabled>계정 선택</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={100 + n}>열람자 {n}</option>
+              ))}
+            </select>
+          </label>
+          <Field
+            name="password"
+            type="password"
+            label="열람용 비밀번호"
+            autoComplete="current-password"
+            minLength={12}
+            maxLength={128}
+          />
+          <button className="soft">대화 열람 로그인</button>
+        </form>
+      )}
     </>
   );
 }

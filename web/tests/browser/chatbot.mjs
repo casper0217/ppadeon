@@ -54,17 +54,74 @@ try {
   };
 
   await page.setViewportSize({ width: 1280, height: 850 });
-  await page.goto("/");
-  assert.equal(await open.count(), 0);
+  await page.goto("/brand");
+  await open.waitFor();
+  const bookmark = page.getByRole("button", { name: "스튜디오 온도 북마크" });
+  await bookmark.click();
+  await page.waitForURL(url => url.pathname === "/login");
+  assert.equal(await page.evaluate(() => localStorage.getItem("saved0")), null);
+  await page.goto("/brand");
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "홈으로 돌아가기" }).click();
+  await page.waitForURL(url => url.pathname === "/");
+  await open.click();
+  await page.waitForURL(url => url.pathname === "/login");
+  await page.getByRole("button", { name: "브랜드", exact: true }).click();
+  await chat.waitFor();
+  await signIn(10, "/admin");
+  await page.getByRole("button", { name: "로그아웃하고 홈으로" }).click();
+  await page.waitForURL(url => url.pathname === "/");
+  await page.getByRole("button", { name: "촬영 의뢰", exact: true }).first().click();
+  await page.waitForURL(url => url.pathname === "/login");
+  await page.getByRole("button", { name: "브랜드", exact: true }).click();
+  await page.getByRole("heading", { name: "새 촬영 의뢰" }).waitFor();
+  console.log("PASS public browsing, administrator exit, and login continuation for chat and requests");
   await signIn(1, "/studio");
   await page.getByText("작업 관리", { exact: true }).first().waitFor();
   assert.equal(await open.count(), 0);
   assert.equal((await api("/api/chatbot", { message: "내 프로젝트" })).status(), 403);
-  console.log("PASS guest and studio: launcher hidden, studio API denied");
+  console.log("PASS studio: launcher hidden and chat API denied");
 
   await signIn(9, "/brand");
   await open.click();
-  const reference = await ask("미니멀한 화장품 컷 무드 레퍼런스 찾아줘");
+  const quickCards = chat.locator(".chatbotQuick button");
+  assert.equal(await quickCards.count(), 4);
+  const grid = await chat.locator(".chatbotQuick").evaluate(
+    element => getComputedStyle(element).gridTemplateColumns.split(" ").length,
+  );
+  assert.equal(grid, 2);
+  const quickQuestions = [
+    ["촬영 레퍼런스", "미니멀한 화장품 컷 무드 레퍼런스 찾아줘"],
+    ["스튜디오 추천", "패션 의류 촬영 스튜디오 추천해줘"],
+    ["내 프로젝트", "지금 내가 처리해야 할 일이 뭐야?"],
+    ["고객센터", "운영사 고객센터에 문의하고 싶어"],
+  ];
+  async function chooseQuick([label, question], baseline = false) {
+    const matches = "**/api/chatbot";
+    const stripQuickAction = route => {
+      const { quickAction, ...payload } = route.request().postDataJSON();
+      assert.ok(quickAction);
+      return route.continue({ postData: JSON.stringify(payload) });
+    };
+    if (baseline) await page.route(matches, stripQuickAction);
+    const answers = chat.locator(".chatbotMessage.assistant:not(.pending) .chatbotMarkdown");
+    const count = await answers.count();
+    const response = page.waitForResponse(r =>
+      new URL(r.url()).pathname === "/api/chatbot" && r.request().method() === "POST"
+    );
+    const started = performance.now();
+    await button(label).click();
+    const received = await response;
+    assert.equal(received.request().postDataJSON().message, question);
+    assert.equal(received.status(), 200);
+    const result = await received.json();
+    await answers.nth(count).waitFor();
+    await chat.locator(".chatbotMessage.pending").waitFor({state: "hidden"});
+    const elapsed = Math.round(performance.now() - started);
+    if (baseline) await page.unroute(matches, stripQuickAction);
+    return { ...result, elapsed };
+  }
+  const reference = await chooseQuick(quickQuestions[0]);
   assert.equal(await chat.locator(".chatbotMessage.user p").last().evaluate((element) => getComputedStyle(element).color), "rgb(255, 255, 255)");
   await chat.getByText("빠던 촬영 예시", { exact: true }).waitFor();
   assert.equal(await chat.locator(".chatbotReferences a").count(), 2);
@@ -83,6 +140,16 @@ try {
   await mkdir("../evidence", { recursive: true });
   await page.screenshot({ path: "../evidence/reference-cards.png" });
   console.log("PASS reference: search link opened with matching query");
+  const fast = [reference.elapsed];
+  for (const quickQuestion of quickQuestions.slice(1)) fast.push((await chooseQuick(quickQuestion)).elapsed);
+  if (process.env.CHATBOT_TEST_MODEL_DELAY) {
+    for (const [index, quickQuestion] of quickQuestions.entries()) {
+      const baseline = await chooseQuick(quickQuestion, true);
+      assert.ok(baseline.elapsed > fast[index] + 500);
+      console.log(`BENCH ${quickQuestion[0]} ${baseline.elapsed}ms -> ${fast[index]}ms`);
+    }
+  }
+  console.log("PASS two-column recommendation cards send the original four questions");
 
   const studios = await ask("뷰티 촬영 스튜디오 추천해줘");
   assert.deepEqual(studios.actions.filter((action) => action.studioId).map((action) => action.studioId), [1, 8]);

@@ -77,6 +77,12 @@ firebase emulators:exec --only hosting --project demo-ppadeon "node web/tests/br
 
 **장애 시** Cloud Run 배포 후 Hosting 단계가 실패하면 두 서비스의 버전이 다를 수 있습니다. Hosting의 이전 릴리스를 복원하고 Cloud Run 트래픽도 직전 정상 리비전으로 돌립니다. DB와 Storage 데이터는 자동으로 되돌아가지 않습니다. [데이터 복구 절차](postgresql.md)에 따라 신규 쓰기를 보존합니다.
 
+## 로컬 시연 대화 열람
+
+시연 서버를 시작할 때 사용할 열람 계정마다 12자 이상의 별도 비밀번호를 서버 프로세스 환경에 설정합니다. 화면의 열람자 1~6은 `PPA_DEMO_CHAT_VIEWER_PASSWORD_101`~`PPA_DEMO_CHAT_VIEWER_PASSWORD_106`에 대응합니다. 설정된 계정은 관리자 로그인 페이지의 **시연 대화 열람 로그인**에서 접속합니다. 기존 방식으로 발급된 열람 세션은 변경 적용 후 첫 시연 서버 시작 시 종료됩니다.
+
+일반 관리자는 회원·구독, 프로젝트 요약, 고객센터 문의와 변경 이력을 확인할 수 있습니다. 시연 열람자는 저장된 미삭제 대화를 계정별로 조회할 수 있고 조회 기록은 변경 이력에 남습니다. 열람 기한은 2027년 1월 12일 0시(한국 시간)입니다.
+
 ## 개발자용 PostgreSQL 통합 테스트
 
 운영과 분리된 로컬 PostgreSQL의 빈 `ppadeon_test`에 동일한 초기 SQL을 적용하고 전용 계정 암호를 설정합니다. 로컬 인증은 PostgreSQL 암호 파일 또는 테스트 전용 환경으로 제공합니다. 이 테스트는 실제 PostgreSQL에 테스트 회원과 프로젝트를 생성합니다. Storage와 소셜 계정 서버는 모의 응답을 사용합니다. 기존 SQLite 테스트와 별도 프로세스에서 실행합니다.
@@ -90,3 +96,16 @@ $env:PGDATABASE = "ppadeon_test"
 $env:PGUSER = "ppadeon_api"
 .\.venv\Scripts\python.exe -m pytest -q tests/cloud_flow.py
 ```
+## 로컬 Supabase 시연
+
+기존 시연 스키마 `ppadeon_demo_app`과 비공개 버킷 `ppadeon-demo-private`에 연결합니다. 먼저 시연 스키마의 `photos.content_digest` 적용 여부를 확인하세요.
+
+웹 빌드를 마친 뒤 `PPA_DEMO=1`, `PPA_DEMO_POSTGRES=1`, `PPA_CLOUD=0`을 설정합니다. `PPA_DATA`는 기존 시연 DB 설정 파일 `.env.demo-db.json`과 `supabase-ca.crt`가 있는 폴더를 사용합니다. `PPA_ENV_FILE`은 시연 Supabase 연결 설정 파일을 가리킵니다. `PPA_PUBLIC_URL`은 `http://127.0.0.1:8719`로 설정합니다.
+
+```powershell
+python -m uvicorn server:app --host 127.0.0.1 --port 8719 --no-access-log
+```
+
+`GET /api/health`에서 `demoPostgres: true`로 연결 모드를 확인할 수 있습니다.
+
+챗봇 문의 재시도를 사용하기 전에 [문의 접수 마이그레이션](../supabase/migrations/20261226000200_support_request_receipts.sql)을 적용합니다. 운영은 `ppadeon`과 `ppadeon_api`, 8719 시연은 `ppadeon_demo_app`과 `ppadeon_demo_api`를 사용합니다. `PPA_SUPPORT_SUPABASE_TEST=1`인 구형 시연에서는 문의가 저장되는 `ppadeon_chatbot_test`에도 같은 테이블을 적용합니다.

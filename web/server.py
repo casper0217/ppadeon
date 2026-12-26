@@ -19,7 +19,7 @@ from backend import (
 from backend.core import ROOT, init, require
 from backend.policy import WebPolicy
 
-if cloud.CLOUD:
+if cloud.postgres():
     storage.check_bucket()
 init()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -39,7 +39,7 @@ for module in (auth, accounts, chatbot, media, projects, social):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "cloud": cloud.CLOUD}
+    return {"ok": True, "cloud": cloud.CLOUD, "demoPostgres": cloud.DEMO_POSTGRES}
 
 
 def local_routes():

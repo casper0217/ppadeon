@@ -35,6 +35,7 @@
 - [연결 관리](../web/backend/cloud.py)에서 psycopg를 사용합니다. 요청별 트랜잭션 안에서 `ppadeon` 스키마를 선택하고 공유 풀러용으로 자동 준비 문을 비활성화합니다. 운영 설정 누락 시 SQLite로 전환하지 않습니다.
 - [초기 SQL](../supabase/migrations/20261224000100_ppadeon.sql)에서 전용 역할과 11개 테이블을 만듭니다. 기존 쿼리는 `ON CONFLICT`와 `RETURNING`을 사용하고, 회원 프로필과 작업 이력은 [JSONB](https://www.postgresql.org/docs/current/datatype-json.html)로 저장합니다.
 - [사진 API](../web/backend/media.py)가 권한을 검사한 후 [비공개 저장소](../web/backend/storage.py)에서 파일을 가져옵니다. 로컬 설계 보고서와 시연 계정은 클라우드에서 사용할 수 없습니다.
+- 웹 납품 API 배포 전에 [사진 파일 해시 마이그레이션](../supabase/migrations/20261226000100_photo_content_digest.sql)을 적용합니다. 새 업로드는 저장한 파일 해시로 한 번의 제출에 같은 파일이 들어갔는지 확인합니다. 이전 사진은 제출할 때 기존 파일의 해시를 계산합니다.
 - [통합 테스트](../web/tests/cloud_flow.py)는 실제 PostgreSQL과 모의 Storage·인증 응답을 사용합니다. 운영 데이터 복원, 실제 외부 서비스와의 통신은 별도로 검증해야 합니다.
 
 ## 3. 이관과 복구 연습
