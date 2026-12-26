@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>작업지시 · 옷결</title>
+  <script src="work-order.js" defer></script>
+  <style>
+    body { margin: 2rem auto; padding: 0 1rem; max-width: 52rem; font: 1rem/1.6 system-ui, sans-serif; color: #202436; background: #f8f8fa; }
+    section { background: white; border: 1px solid #dddfe6; padding: 1rem; border-radius: .75rem; margin-block: 1rem; }
+    label { display: block; margin-block: .5rem; }
+    input { display: block; max-width: 100%; font: inherit; }
+    img { display: block; max-width: 100%; max-height: 28rem; object-fit: contain; }
+    img[hidden] { display: none; }
+    #criteria { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>작업지시 확인</h1>
+  <section aria-label="작업지시 불러오기">
+    <label>작업지시 JSON <input id="order" type="file" accept=".json,application/json"></label>
+    <p id="order-status" role="status"></p>
+  </section>
+  <div id="details" hidden>
+    <section aria-labelledby="sample-heading">
+      <h2 id="sample-heading">승인 샘플</h2>
+      <label>웹에서 받은 승인 샘플 파일 <input id="sample" type="file" accept=".jpg,.jpeg,.png"></label>
+      <p id="sample-status" role="status"></p>
+      <img id="sample-image" alt="브랜드가 승인한 촬영 샘플" hidden>
+      <p id="criteria"></p>
+    </section>
+    <section aria-labelledby="cuts-heading">
+      <h2 id="cuts-heading">제품별 필수 컷</h2>
+      <div id="products"></div>
+    </section>
+  </div>
+</body>
+</html>
