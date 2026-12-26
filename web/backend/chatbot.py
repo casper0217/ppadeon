@@ -798,47 +798,51 @@ def chatbot(body: ChatRequest, req: Request):
     import psycopg
     from psycopg.types.json import Jsonb
 
-    try:
-        # A transaction-scoped advisory lock works with transaction pooling and
-        # serializes the same account/request across workers and servers. It is
-        # released automatically on commit, error, or connection loss.
-        with _history_transaction() as db:
-            if body.requestId:
-                db.execute("SET LOCAL lock_timeout = '75s'")
-                db.execute("SET LOCAL statement_timeout = '80s'")
-                db.execute("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))",
-                           (str(u["id"]), body.requestId))
-                check_history_session(db)
-                existing = db.execute(
-                    "SELECT id, question, response, deleted_at FROM chat_turns WHERE brand_id=? AND request_id=? FOR UPDATE",
-                    (u["id"], body.requestId),
-                ).fetchone()
-                if existing:
-                    require(not existing["deleted_at"], "삭제된 대화입니다. 새로운 질문을 입력해 주세요.", 410)
-                    require(existing["question"] == body.message, "같은 요청 ID에 다른 질문을 사용할 수 없습니다.", 409)
-                    result = existing["response"]
-                    result.update(turnId=existing["id"], historyEnabled=True)
-                    return result
+    generated = None
+    for attempt in range(2):
+        try:
+            # A transaction-scoped advisory lock works with transaction pooling and
+            # serializes the same account/request across workers and servers. It is
+            # released automatically on commit, error, or connection loss.
+            with _history_transaction() as db:
+                if body.requestId:
+                    db.execute("SET LOCAL lock_timeout = '75s'")
+                    db.execute("SET LOCAL statement_timeout = '80s'")
+                    db.execute("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))",
+                               (str(u["id"]), body.requestId))
+                    check_history_session(db)
+                    existing = db.execute(
+                        "SELECT id, question, response, deleted_at FROM chat_turns WHERE brand_id=? AND request_id=? FOR UPDATE",
+                        (u["id"], body.requestId),
+                    ).fetchone()
+                    if existing:
+                        require(not existing["deleted_at"], "삭제된 대화입니다. 새로운 질문을 입력해 주세요.", 410)
+                        require(existing["question"] == body.message, "같은 요청 ID에 다른 질문을 사용할 수 없습니다.", 409)
+                        result = existing["response"]
+                        result.update(turnId=existing["id"], historyEnabled=True)
+                        return result
 
-            result = generate_answer()
-            check_history_session(db)
-            if cloud.CLOUD:
-                current = db.execute(
-                    """SELECT users.id FROM users JOIN sessions ON users.id=uid
-                       WHERE token=? AND expires>? AND users.id=? AND role='brand' AND active=1
-                       FOR UPDATE OF users""",
-                    (session_id(req), time.time(), u["id"]),
+                if generated is None:
+                    generated = generate_answer()
+                check_history_session(db)
+                if cloud.CLOUD:
+                    current = db.execute(
+                        """SELECT users.id FROM users JOIN sessions ON users.id=uid
+                           WHERE token=? AND expires>? AND users.id=? AND role='brand' AND active=1
+                           FOR UPDATE OF users""",
+                        (session_id(req), time.time(), u["id"]),
+                    ).fetchone()
+                    require(current, "브랜드 계정으로 다시 로그인해 주세요.")
+                inserted = db.execute(
+                    """INSERT INTO chat_turns (brand_id, request_id, question, response)
+                       VALUES (?, ?, ?, ?) RETURNING id""",
+                    (u["id"], body.requestId, body.message, Jsonb(generated)),
                 ).fetchone()
-                require(current, "브랜드 계정으로 다시 로그인해 주세요.")
-            inserted = db.execute(
-                """INSERT INTO chat_turns (brand_id, request_id, question, response)
-                   VALUES (?, ?, ?, ?) RETURNING id""",
-                (u["id"], body.requestId, body.message, Jsonb(result)),
-            ).fetchone()
-            result.update(turnId=inserted["id"], historyEnabled=True)
-            return result
-    except psycopg.Error:
-        require(False, "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+                return {**generated, "turnId": inserted["id"], "historyEnabled": True}
+        except psycopg.Error:
+            # Reopen the transaction and check the request ID before reusing the answer.
+            if attempt or generated is None or not body.requestId:
+                require(False, "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
 
 
 
