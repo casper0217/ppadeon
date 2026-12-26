@@ -50,8 +50,8 @@ catalog = [
 
 
 def connect():
-    if cloud.CLOUD:
-        raise RuntimeError("Local SQLite is disabled in cloud mode")
+    if cloud.postgres():
+        raise RuntimeError("Local SQLite is disabled in Postgres mode")
     db = sqlite3.connect(DATA / "web.sqlite", check_same_thread=False)
     db.row_factory = sqlite3.Row
     return db
@@ -59,7 +59,7 @@ def connect():
 
 @contextmanager
 def transaction():
-    if cloud.CLOUD:
+    if cloud.postgres():
         with cloud.transaction() as db:
             yield db
     else:
@@ -68,7 +68,7 @@ def transaction():
 
 
 def locked(sql):
-    return sql + " FOR UPDATE" if cloud.CLOUD else sql
+    return sql + " FOR UPDATE" if cloud.postgres() else sql
 
 
 def decode(value):
@@ -79,9 +79,16 @@ def encode(x):
     return json.dumps(x, ensure_ascii=False)
 
 
+def demo_viewer_password(uid):
+    if uid not in range(101, 107):
+        return ""
+    password = os.getenv(f"PPA_DEMO_CHAT_VIEWER_PASSWORD_{uid}", "")
+    return password if 12 <= len(password.strip()) and len(password) <= 128 else ""
+
+
 def init():
     with transaction() as db:
-        if cloud.CLOUD:
+        if cloud.postgres():
             db.execute("SELECT id FROM users LIMIT 0")
         else:
             db.executescript("""
@@ -90,12 +97,19 @@ def init():
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT,
         role TEXT, salt TEXT, pw TEXT, active INTEGER DEFAULT 1, profile TEXT DEFAULT '{}');
         CREATE TABLE IF NOT EXISTS companies(uid INTEGER PRIMARY KEY REFERENCES users(id), name TEXT NOT NULL, registration TEXT, overseas INTEGER NOT NULL, industry TEXT NOT NULL, size TEXT NOT NULL, referrer TEXT);
+        CREATE TABLE IF NOT EXISTS demo_chat_viewers(uid INTEGER PRIMARY KEY REFERENCES users(id));
+        CREATE TABLE IF NOT EXISTS demo_chat_setup(name TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS inquiries(id INTEGER PRIMARY KEY, company TEXT, email TEXT, message TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS support_request_receipts(brand_id INTEGER NOT NULL, request_id TEXT NOT NULL, payload_digest TEXT NOT NULL, PRIMARY KEY(brand_id,request_id));
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, msg TEXT);
-        CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER);
+        CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER, content_digest TEXT);
         """)
+            db.execute("BEGIN IMMEDIATE")
+            photo_columns = db.execute("PRAGMA table_info(photos)")
+            if not any(row["name"] == "content_digest" for row in photo_columns):
+                db.execute("ALTER TABLE photos ADD COLUMN content_digest TEXT")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS auth_attempts (client TEXT, at REAL)"
             )
@@ -105,7 +119,7 @@ def init():
             db.execute(
                 "CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER, studio INTEGER, PRIMARY KEY(uid,studio))"
             )
-        if DEMO:
+        if DEMO and not cloud.postgres():
             for i, (name, cat, city, pic, price) in enumerate(catalog, 1):
                 db.execute(
                     "INSERT OR IGNORE INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
@@ -125,6 +139,20 @@ def init():
             db.execute(
                 "INSERT OR IGNORE INTO users(id,name,role) VALUES(9,'모노 브랜드','brand'),(10,'운영팀','admin')"
             )
+            if not db.execute("SELECT 1 FROM demo_chat_setup WHERE name='viewers-v1'").fetchone():
+                for number in range(1, 7):
+                    uid = 100 + number
+                    # Never overwrite or grant an already existing account.
+                    if not db.execute("SELECT 1 FROM users WHERE id=?", (uid,)).fetchone():
+                        db.execute("INSERT INTO users(id,name,role) VALUES(?,?,'chat_viewer')", (uid, f"시연 열람자 {number}"))
+                        db.execute("INSERT INTO demo_chat_viewers(uid) VALUES(?)", (uid,))
+                db.execute("INSERT INTO demo_chat_setup(name) VALUES('viewers-v1')")
+            if db.execute(
+                "INSERT OR IGNORE INTO demo_chat_setup(name) VALUES('viewer-passwords-v1')"
+            ).rowcount:
+                db.execute(
+                    "DELETE FROM sessions WHERE uid IN (SELECT id FROM users WHERE role='chat_viewer')"
+                )
         if not DEMO and os.getenv("PPA_ADMIN_PASSWORD"):
             if len(os.environ["PPA_ADMIN_PASSWORD"].strip()) < 12:
                 raise ValueError(
@@ -150,9 +178,23 @@ def tx(req: Request):
     with transaction() as db:
         if req.method != "GET":
             require(req.headers.get("x-ppadeon") == "web")
-            if not cloud.CLOUD:
+            if not cloud.postgres():
                 db.execute("BEGIN IMMEDIATE")
         yield db
+
+
+@contextmanager
+def write_transaction(req: Request):
+    errors = (sqlite3.OperationalError,)
+    if cloud.postgres():
+        import psycopg
+
+        errors = (psycopg.OperationalError, psycopg.InterfaceError)
+    try:
+        with contextmanager(tx)(req) as db:
+            yield db
+    except errors:
+        raise HTTPException(503, "저장에 실패했습니다. 잠시 후 다시 시도해 주세요.") from None
 
 
 def me(req: Request, db=Depends(tx)):

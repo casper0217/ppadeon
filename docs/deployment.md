@@ -8,7 +8,7 @@
 | --- | --- |
 | [Firebase Hosting](../firebase.json) | React 빌드인 `web/build24`를 제공합니다. `/api/**`를 먼저 Cloud Run으로 전달하고 나머지 화면 경로는 React에서 처리합니다. |
 | [Cloud Run](../web/Dockerfile) | 서울 리전 `asia-northeast3`에서 `ppadeon-api`를 실행합니다. 로그인, 회원 권한, 견적, 검수, 사진 접근과 ZIP 생성을 담당합니다. |
-| [Supabase PostgreSQL](../supabase/migrations/20261224000100_ppadeon.sql) | 전용 `ppadeon` 스키마의 11개 테이블에 업무 데이터를 저장합니다. |
+| [Supabase PostgreSQL](../supabase/migrations/20261224000100_ppadeon.sql) | 전용 `ppadeon` 스키마에 업무 데이터와 챗봇 기록을 저장합니다. |
 | [Supabase Storage](../web/backend/storage.py) | 포트폴리오와 납품용 이미지를 비공개 버킷에 저장합니다. 웹 API가 공개 범위와 프로젝트 권한을 확인합니다. |
 
 이메일·Google·카카오·네이버 로그인과 역할별 권한은 기존 FastAPI에서 관리합니다. Firebase Auth와 Supabase Auth는 설정하지 않습니다. 옷결과 로컬 납품 도구는 현재 촬영 PC에서만 사용합니다.
@@ -23,6 +23,7 @@
 ## 2. Supabase 초기 설정
 
 1. 가급적 API와 가까운 리전에 빈 프로젝트를 만듭니다. SQL Editor에서 [초기 마이그레이션](../supabase/migrations/20261224000100_ppadeon.sql)을 한 번 적용합니다. 같은 이름의 역할이나 스키마가 있으면 소유자와 사용처부터 확인합니다. 기존 SQLite의 사용자와 사진은 복사되지 않습니다.
+   초기 스키마 다음에 [챗봇 대화 내역](../supabase/migrations/20261225000100_chat_history.sql), [사진 파일 해시](../supabase/migrations/20261226000100_photo_content_digest.sql), [고객센터 문의 중복 방지](../supabase/migrations/20261226000200_support_request_receipts.sql)를 순서대로 적용합니다.
 2. 프로젝트의 관리자 계정으로 `psql`에 접속해 `\password ppadeon_api`로 별도 암호를 설정합니다. SQL 파일과 Git에는 암호를 기록하지 않습니다. `ppadeon`을 [Data API의 공개 스키마](https://supabase.com/docs/guides/api/using-custom-schemas)에 추가하지 않습니다.
 3. 프로젝트의 Connect 화면에서 [Shared Pooler의 Transaction 모드](https://supabase.com/docs/guides/database/connecting-to-postgres)를 선택합니다. 사용자 이름을 `ppadeon_api.<프로젝트 참조 ID>`로 바꾸고 전용 암호는 URL 인코딩합니다. DNS 이름이 포함된 실제 풀러 주소를 사용합니다. 드라이버가 TLS 인증서를 검증합니다.
 4. Storage에서 **비공개** 버킷 `ppadeon-photos`를 만듭니다. JPG·PNG, 파일당 12,000,000바이트를 허용합니다. 공개 읽기 정책은 만들지 않습니다. 시작할 때 버킷이 공개 상태이면 서버가 기동을 거부합니다.
@@ -77,6 +78,12 @@ firebase emulators:exec --only hosting --project demo-ppadeon "node web/tests/br
 
 **장애 시** Cloud Run 배포 후 Hosting 단계가 실패하면 두 서비스의 버전이 다를 수 있습니다. Hosting의 이전 릴리스를 복원하고 Cloud Run 트래픽도 직전 정상 리비전으로 돌립니다. DB와 Storage 데이터는 자동으로 되돌아가지 않습니다. [데이터 복구 절차](postgresql.md)에 따라 신규 쓰기를 보존합니다.
 
+## 로컬 시연 대화 열람
+
+시연 서버를 시작할 때 사용할 열람 계정마다 12자 이상의 별도 비밀번호를 서버 프로세스 환경에 설정합니다. 화면의 열람자 1~6은 `PPA_DEMO_CHAT_VIEWER_PASSWORD_101`~`PPA_DEMO_CHAT_VIEWER_PASSWORD_106`에 대응합니다. 설정된 계정은 관리자 로그인 페이지의 **시연 대화 열람 로그인**에서 접속합니다. 기존 방식으로 발급된 열람 세션은 변경 적용 후 첫 시연 서버 시작 시 종료됩니다.
+
+일반 관리자는 회원·구독, 프로젝트 요약, 고객센터 문의와 변경 이력을 확인할 수 있습니다. 시연 열람자는 저장된 미삭제 대화를 계정별로 조회할 수 있고 조회 기록은 변경 이력에 남습니다. 열람 기한은 2027년 1월 12일 0시(한국 시간)입니다.
+
 ## 개발자용 PostgreSQL 통합 테스트
 
 운영과 분리된 로컬 PostgreSQL의 빈 `ppadeon_test`에 동일한 초기 SQL을 적용하고 전용 계정 암호를 설정합니다. 로컬 인증은 PostgreSQL 암호 파일 또는 테스트 전용 환경으로 제공합니다. 이 테스트는 실제 PostgreSQL에 테스트 회원과 프로젝트를 생성합니다. Storage와 소셜 계정 서버는 모의 응답을 사용합니다. 기존 SQLite 테스트와 별도 프로세스에서 실행합니다.
@@ -90,3 +97,16 @@ $env:PGDATABASE = "ppadeon_test"
 $env:PGUSER = "ppadeon_api"
 .\.venv\Scripts\python.exe -m pytest -q tests/cloud_flow.py
 ```
+## 로컬 Supabase 시연
+
+기존 시연 스키마 `ppadeon_demo_app`과 비공개 버킷 `ppadeon-demo-private`에 연결합니다. 먼저 시연 스키마의 `photos.content_digest` 적용 여부를 확인하세요.
+
+웹 빌드를 마친 뒤 `PPA_DEMO=1`, `PPA_DEMO_POSTGRES=1`, `PPA_CLOUD=0`을 설정합니다. `PPA_DATA`는 기존 시연 DB 설정 파일 `.env.demo-db.json`과 `supabase-ca.crt`가 있는 폴더를 사용합니다. `PPA_ENV_FILE`은 시연 Supabase 연결 설정 파일을 가리킵니다. `PPA_PUBLIC_URL`은 `http://127.0.0.1:8719`로 설정합니다.
+
+```powershell
+python -m uvicorn server:app --host 127.0.0.1 --port 8719 --no-access-log
+```
+
+`GET /api/health`에서 `demoPostgres: true`로 연결 모드를 확인할 수 있습니다.
+
+챗봇 문의 재시도를 사용하기 전에 [문의 접수 마이그레이션](../supabase/migrations/20261226000200_support_request_receipts.sql)을 적용합니다. 운영은 `ppadeon`과 `ppadeon_api`, 8719 시연은 `ppadeon_demo_app`과 `ppadeon_demo_api`를 사용합니다. `PPA_SUPPORT_SUPABASE_TEST=1`인 구형 시연에서는 문의가 저장되는 `ppadeon_chatbot_test`에도 같은 테이블을 적용합니다.

@@ -1,9 +1,11 @@
+import json
 import secrets
 from datetime import date, datetime
+from hashlib import sha256
 from sqlite3 import Connection, Row
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request
 
 from .core import (
     check,
@@ -17,8 +19,10 @@ from .core import (
     require,
     string,
     tx,
+    write_transaction,
 )
-from .media import asset
+from .media import asset, delivery_photo_digest
+from .media_trace import request_trace
 
 router = APIRouter()
 
@@ -31,9 +35,48 @@ CUT_TYPES = {
     "확대": "closeup",
 }
 
+BACKGROUND_RESIDUE_REASONS = {
+    "배경 잔여",
+    "배경 제거 미흡",
+    "배경이 남았어요",
+    "배경이 남았습니다",
+    "배경이 남아 있어요",
+    "배경이 남아 있습니다",
+}
+FRAMING_MISMATCH_REASONS = {
+    "구도 불일치",
+    "샘플과 구도가 달라요",
+    "승인 샘플과 구도가 다릅니다",
+    "승인 샘플과 구도가 달라요",
+    "구도가 승인 샘플과 다릅니다",
+    "구도가 승인 샘플과 달라요",
+}
+
 
 def cut_label(cut: dict) -> str:
     return f"{cut['product']} · {cut['view']} {cut['sequence']}"
+
+
+def needs_submission(versions: list[dict]) -> bool:
+    return not versions or versions[-1]["result"] == "반려"
+
+
+def rework_guidance(reason: str) -> dict[str, str]:
+    normalized = " ".join(reason.split()).rstrip(".!。！").rstrip()
+    if normalized in BACKGROUND_RESIDUE_REASONS:
+        return {
+            "code": "background_residue",
+            "message": "원본을 보존하고 사본에서 배경이 남은 부분의 마스크를 보정한 뒤 가장자리를 다시 확인해 주세요.",
+        }
+    if normalized in FRAMING_MISMATCH_REASONS:
+        return {
+            "code": "framing_mismatch",
+            "message": "승인 샘플과 제품 위치, 여백, 각도를 대조하고 편집으로 맞추기 어려우면 해당 컷을 다시 촬영해 주세요.",
+        }
+    return {
+        "code": "manual_review",
+        "message": "작업자가 반려 사유와 승인 샘플을 확인한 뒤 재작업 방법을 정해 주세요.",
+    }
 
 
 def work_order_products(doc: dict) -> list[dict]:
@@ -61,28 +104,29 @@ def work_order_products(doc: dict) -> list[dict]:
             {"id": cut["productId"], "label": cut["product"], "cuts": []},
         )
         cut_type = CUT_TYPES.get(cut["view"], "other")
-        product["cuts"].append(
-            {
-                "id": cut_id,
-                "label": cut["view"],
-                "type": cut_type,
-                "sequence": cut["sequence"],
-                "index": index,
-                "processing": "preserve"
-                if cut_type in {"detail", "closeup"}
-                else "manual_review",
-                "needsSubmission": not versions or versions[-1]["result"] == "반려",
-            }
-        )
+        required = needs_submission(versions)
+        work_cut = {
+            "id": cut_id,
+            "label": cut["view"],
+            "type": cut_type,
+            "sequence": cut["sequence"],
+            "index": index,
+            "processing": "preserve"
+            if cut_type in {"detail", "closeup"}
+            else "manual_review",
+            "needsSubmission": required,
+        }
+        if versions and required:
+            reason = versions[-1].get("note")
+            reason = reason if isinstance(reason, str) else ""
+            if reason.strip():
+                work_cut["rejectionReason"] = reason
+            work_cut["reworkGuidance"] = rework_guidance(reason)
+        product["cuts"].append(work_cut)
     return list(products.values())
 
 
-@router.get("/api/jobs/{job_id}/work-order")
-def get_work_order(
-    job_id: int,
-    u: Annotated[Row | None, Depends(me)],
-    db: Annotated[Connection, Depends(tx)],
-):
+def studio_work_order_doc(job_id: int, u, db) -> dict:
     require(u and u["role"] == "studio")
     job_id = positive_id(job_id)
     row = db.execute(
@@ -99,7 +143,18 @@ def get_work_order(
         "샘플을 승인하고 본 촬영을 시작한 뒤 작업지시를 조회할 수 있습니다.",
         409,
     )
+    return doc
+
+
+@router.get("/api/jobs/{job_id}/work-order")
+def get_work_order(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+):
+    doc = studio_work_order_doc(job_id, u, db)
     products = work_order_products(doc)
+    samples = doc["samples"]
     approved_photo = asset(samples[-1], u, db, job_id)
     return {
         "schemaVersion": 1,
@@ -115,6 +170,40 @@ def get_work_order(
     }
 
 
+@router.get("/api/jobs/{job_id}/delivery-check")
+def delivery_check(
+    job_id: int,
+    u: Annotated[Row | None, Depends(me)],
+    db: Annotated[Connection, Depends(tx)],
+    revision: Annotated[int, Query(ge=0)],
+    cut_ids: Annotated[list[str] | None, Query(alias="cutIds", max_length=30)] = None,
+):
+    doc = studio_work_order_doc(job_id, u, db)
+    require(
+        revision == len(doc["events"]),
+        "작업지시가 변경되었습니다. 최신 작업지시를 다시 받아 주세요.",
+        409,
+    )
+    products = work_order_products(doc)
+    prepared = set(cut_ids or [])
+    known = {cut["id"] for product in products for cut in product["cuts"]}
+    check(prepared <= known, "작업지시에 없는 컷 ID입니다.")
+    missing = [
+        {
+            "productId": product["id"],
+            "productName": product["label"],
+            "cutId": cut["id"],
+            "cutName": cut["label"],
+            "sequence": cut["sequence"],
+            "index": cut["index"],
+        }
+        for product in products
+        for cut in product["cuts"]
+        if cut["needsSubmission"] and cut["id"] not in prepared
+    ]
+    return {"revision": revision, "missingCuts": missing}
+
+
 def schedule(b, keys):
     try:
         ds = [date.fromisoformat(b[k]) for k in keys]
@@ -128,9 +217,21 @@ def schedule(b, keys):
 
 
 @router.post("/api/job")
-def job(b: dict, u=Depends(me), db=Depends(tx)):
+def job(b: dict, req: Request):
+    trace = request_trace(req, "delivery" if b.get("action") == "deliver" else "project_request")
+    trace.stage = "db_connect"
+    with write_transaction(req) as db:
+        trace.stage = "authorization"
+        result = update_job(b, me(req, db), db, trace)
+        trace.stage = "db_commit"
+    trace.stage = "complete"
+    return result
+
+
+def update_job(b, u, db, trace):
     require(u)
     action = b.get("action")
+    receipt = None
     if action == "new":
         require(u["role"] == "brand")
         studio = db.execute(
@@ -217,6 +318,8 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
         status = "견적 요청"
     else:
         id = positive_id(b.get("id"))
+        trace.project_id = id
+        trace.stage = "project_lookup"
         row = db.execute(
             locked("SELECT * FROM jobs WHERE id=? AND (studio=? OR brand=?)"),
             (id, u["id"], u["id"]),
@@ -224,8 +327,22 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
         require(row)
         j = decode(row["doc"])
         status = j["status"]
+        version = b.get("version")
+        trace.stage = "revision_check"
+        trace.revision = version if type(version) is int and version >= 0 else None
+        if action in ("deliver", "pass") and type(version) is int and version >= 0:
+            target = b.get("photos" if action == "deliver" else "index")
+            request = json.dumps([u["id"], action, target], sort_keys=True)
+            receipt = sha256(request.encode()).hexdigest()
+            # The event at the base version records exactly one successful transition.
+            if (
+                version < len(j["events"])
+                and j["events"][version].get("receipt") == receipt
+            ):
+                trace.recovery = "idempotent_replay"
+                return id
         check(
-            len(j["events"]) == b.get("version"),
+            len(j["events"]) == version,
             "다른 작업이 저장되었습니다. 화면을 새로고침해 주세요.",
         )
 
@@ -293,16 +410,47 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
             allow("studio", "샘플 승인")
             status = "본 촬영"
         elif action == "deliver":
+            trace.stage = "delivery_validation"
             allow("studio", "본 촬영", "수정 요청")
-            check(isinstance(b.get("photos"), dict))
-            for i, items in enumerate(j["files"]):
-                if not items or items[-1]["result"] == "반려":
-                    items.append(
-                        dict(
-                            photo=asset({"photo": b["photos"].get(str(i))}, u, db, id),
-                            result="대기",
-                        )
-                    )
+            photos = b.get("photos")
+            check(isinstance(photos, dict), "컷별로 제출할 사진을 선택해 주세요.")
+            valid_indices = {str(i) for i in range(len(j["cuts"]))}
+            unknown = next((key for key in photos if key not in valid_indices), None)
+            check(
+                unknown is None,
+                f"목록에 없는 컷 번호입니다 ({str(unknown)[:24]}). 최신 작업지시를 확인해 주세요.",
+            )
+            required = [i for i, items in enumerate(j["files"]) if needs_submission(items)]
+            missing = [
+                j["cuts"][i] for i in required if photos.get(str(i)) in (None, "")
+            ]
+            check(not missing, "필수 컷 사진 누락: " + ", ".join(missing))
+            prepared = {}
+            seen = {}
+            for i in required:
+                trace.select_cut(j, i)
+                label = j["cuts"][i]
+                path = photos[str(i)]
+                check(
+                    isinstance(path, str) and path.strip(),
+                    f"{label}에 제출할 사진을 확인해 주세요.",
+                )
+                path = path.strip()
+                digest = delivery_photo_digest(path, u, db, id, label, trace)
+                trace.stage = "delivery_validation"
+                previous = seen.get(digest)
+                check(
+                    previous is None,
+                    f"같은 사진 파일이 중복되었습니다. {previous} / {label}에 서로 다른 사진을 선택해 주세요.",
+                )
+                seen[digest] = label
+                prepared[i] = path
+                trace.photo_links.append(
+                    {"cut_index": i, "cut_id": trace.cut_id, "photo_id": trace.photo_id}
+                )
+            trace.clear_cut()
+            for i, path in prepared.items():
+                j["files"][i].append(dict(photo=path, result="대기"))
             status = "납품 검수"
         elif action in ["pass", "reject"]:
             allow("brand", "납품 검수")
@@ -328,13 +476,15 @@ def job(b: dict, u=Depends(me), db=Depends(tx)):
     if action in ["pass", "reject"]:
         note = j["cuts"][i] + " " + item["result"] + " " + note
     j["status"] = status
-    j["events"].append(
-        dict(
-            time=datetime.now().strftime("%Y.%m.%d %H:%M"),
-            by=u["name"],
-            status=status,
-            note=note,
-        )
+    event = dict(
+        time=datetime.now().strftime("%Y.%m.%d %H:%M"),
+        by=u["name"],
+        status=status,
+        note=note,
     )
+    if receipt:
+        event["receipt"] = receipt
+    j["events"].append(event)
+    trace.stage = "db_update"
     db.execute("UPDATE jobs SET doc=? WHERE id=?", (encode(j), id))
     return id

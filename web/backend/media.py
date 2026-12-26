@@ -1,17 +1,16 @@
 import re
 import secrets
 from contextlib import ExitStack
+from hashlib import sha256
 from io import BytesIO
 from sqlite3 import Connection, Row
 from tempfile import SpooledTemporaryFile
 from typing import Annotated
 from zipfile import ZipFile
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image, ImageOps
-from starlette.background import BackgroundTask
-
 from . import cloud, core, storage
 from .core import (
     PRICE_UNITS,
@@ -25,12 +24,103 @@ from .core import (
     string,
     tx,
 )
+from .media_trace import request_trace
 
 router = APIRouter()
 
 
+class ApprovedZipResponse(StreamingResponse):
+    def __init__(self, output, job_id):
+        self.output = output
+        super().__init__(
+            iter(lambda: output.read(1024 * 1024), b""),
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="project-{job_id}.zip"',
+                "Cache-Control": "private, no-store",
+            },
+        )
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.output.close()
+
+
 @router.post("/api/upload")
-def upload(file: UploadFile, job: int = 0, u=Depends(me), db=Depends(tx)):
+def upload(file: UploadFile, req: Request, job: int = 0):
+    trace = request_trace(req, "photo_upload")
+    trace.project_id = job or None
+    trace.stage = "db_connect"
+    key = None
+    stored = False
+    inserted = False
+    try:
+        with core.write_transaction(req) as db:
+            trace.stage = "upload_authorization"
+            u = me(req, db)
+            key, raw = prepare_upload(file, job, u, db, trace)
+            trace.photo_id = key
+            trace.stage = "db_lock"
+            lock_upload(db, key)
+            trace.stage = "storage_put"
+            if cloud.postgres():
+                storage.put(key, raw)
+                stored = True
+            else:
+                stored = True
+                (core.DATA / key).write_bytes(raw)
+            trace.stage = "db_insert"
+            db.execute(
+                "INSERT INTO photos (id,owner,job,public,content_digest) VALUES(?,?,?,0,?)",
+                (key, u["id"], job, sha256(raw).hexdigest() if job else None),
+            )
+            inserted = True
+            trace.stage = "db_commit"
+    except Exception as exc:
+        if stored:
+            trace.recovery = recover_upload(req, key, inserted)
+            if trace.recovery == "commit_confirmed":
+                return "/api/photo/" + key
+        elif (
+            trace.stage == "storage_put"
+            and isinstance(exc, HTTPException)
+            and exc.status_code == 503
+        ):
+            trace.recovery = "storage_write_unconfirmed"
+        if isinstance(exc, OSError):
+            raise HTTPException(503, "사진 저장소에 연결할 수 없습니다.") from None
+        raise
+    return "/api/photo/" + key
+
+
+def lock_upload(db, key):
+    if core.cloud.postgres():
+        lock_id = int.from_bytes(bytes.fromhex(key[:16]), "big", signed=True)
+        db.execute("SELECT pg_advisory_xact_lock(CAST(? AS bigint))", (lock_id,))
+
+
+def recover_upload(req, key, inserted):
+    failure = "commit_check_failed" if inserted else "cleanup_failed"
+    try:
+        if inserted:
+            # Wait for the previous transaction to finish before interpreting a missing row.
+            with core.write_transaction(req) as db:
+                lock_upload(db, key)
+                if db.execute("SELECT 1 FROM photos WHERE id=?", (key,)).fetchone():
+                    return "commit_confirmed"
+        failure = "cleanup_failed"
+        if cloud.postgres():
+            storage.delete(key)
+        else:
+            (core.DATA / key).unlink(missing_ok=True)
+    except (HTTPException, OSError):
+        return failure
+    return "object_removed"
+
+
+def prepare_upload(file, job, u, db, trace):
     require(u and u["role"] == "studio")
     if job:
         owned = db.execute(
@@ -41,6 +131,7 @@ def upload(file: UploadFile, job: int = 0, u=Depends(me), db=Depends(tx)):
             and core.decode(owned["doc"])["status"]
             in ["샘플 촬영", "샘플 수정", "본 촬영", "수정 요청"]
         )
+    trace.stage = "photo_validation"
     raw = file.file.read(12_000_001)
     check(len(raw) <= 12_000_000, "사진은 12MB 이하로 올려 주세요.")
     try:
@@ -61,12 +152,7 @@ def upload(file: UploadFile, job: int = 0, u=Depends(me), db=Depends(tx)):
     except (OSError, Image.DecompressionBombError, ValueError):
         check(False, "정상적인 JPG 또는 PNG 파일을 선택해 주세요.")
     key = secrets.token_hex(18) + (".jpg" if not job or im.format == "JPEG" else ".png")
-    if cloud.CLOUD:
-        storage.put(key, raw)
-    else:
-        (core.DATA / key).write_bytes(raw)
-    db.execute("INSERT INTO photos VALUES(?,?,?,0)", (key, u["id"], job))
-    return "/api/photo/" + key
+    return key, raw
 
 
 @router.get("/api/photo/{key}")
@@ -85,7 +171,7 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
                 for it in group
             )
     require(f and (f["public"] or u and (u["id"] == f["owner"] or submitted)))
-    if cloud.CLOUD:
+    if cloud.postgres():
         return Response(storage.get(key), media_type=storage.content_type(key))
     return FileResponse(
         core.DATA / key,
@@ -99,9 +185,13 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
 @router.get("/api/jobs/{job_id}/approved-photos.zip")
 def approved_photos(
     job_id: int,
+    req: Request,
     u: Annotated[Row | None, Depends(me)],
     db: Annotated[Connection, Depends(tx)],
 ):
+    trace = request_trace(req, "approved_zip")
+    trace.project_id = job_id
+    trace.stage = "approval_lookup"
     require(u and u["role"] == "brand")
     job = db.execute(
         "SELECT studio, doc FROM jobs WHERE id=? AND brand=?", (job_id, u["id"])
@@ -120,11 +210,15 @@ def approved_photos(
 
     photos = []
     for index, items in enumerate(versions, start=1):
-        match = re.fullmatch(
-            r"/api/photo/([0-9a-f]{36}\.(?:jpg|png))", items[-1]["photo"]
-        )
-        require(match, "승인본을 찾을 수 없습니다.", 404)
-        key = match[1]
+        trace.select_cut(doc, index - 1, version=len(items))
+        trace.stage = "approval_reference"
+        path = items[-1].get("photo")
+        key = ""
+        if isinstance(path, str) and path.startswith("/api/photo/"):
+            key = path.removeprefix("/api/photo/")
+        require(storage.PHOTO_KEY.fullmatch(key), "승인본을 찾을 수 없습니다.", 404)
+        trace.photo_id = key
+        trace.stage = "approval_record"
         require(
             db.execute(
                 "SELECT 1 FROM photos WHERE id=? AND owner=? AND job=?",
@@ -137,27 +231,30 @@ def approved_photos(
         photos.append((key, f"cut-{index:02d}-v{len(items)}.{extension}"))
 
     # JPEG and PNG are already compressed. Larger archives spill to a temporary file.
+    trace.clear_cut()
+    trace.stage = "zip_build"
     with ExitStack() as resources:
         output = resources.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
         try:
             with ZipFile(output, "w") as archive:
-                for key, filename in photos:
-                    if cloud.CLOUD:
-                        archive.writestr(filename, storage.get(key))
+                for index, (key, filename) in enumerate(photos):
+                    trace.select_cut(doc, index, key, version=len(versions[index]))
+                    if cloud.postgres():
+                        trace.stage = "storage_get"
+                        raw = storage.get(key)
+                        trace.stage = "zip_build"
+                        archive.writestr(filename, raw)
                     else:
                         archive.write(core.DATA / key, filename)
         except FileNotFoundError as exc:
+            trace.stage = "storage_get"
             raise HTTPException(404, "승인본을 찾을 수 없습니다.") from exc
         output.seek(0)
-        return StreamingResponse(
-            iter(lambda: output.read(1024 * 1024), b""),
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": f'attachment; filename="project-{job_id}.zip"',
-                "Cache-Control": "private, no-store",
-            },
-            background=BackgroundTask(resources.pop_all().close),
-        )
+        response = ApprovedZipResponse(output, job_id)
+        resources.pop_all()
+        trace.clear_cut()
+        trace.stage = "zip_ready"
+        return response
 
 
 def asset(b, u, db, job):
@@ -170,6 +267,28 @@ def asset(b, u, db, job):
         ).fetchone()
     )
     return path
+
+
+def delivery_photo_digest(path, u, db, job, label, trace):
+    match = re.fullmatch(r"/api/photo/([0-9a-f]{36}\.(?:jpg|png))", path)
+    trace.photo_id = match[1] if match else None
+    trace.stage = "photo_record"
+    row = match and db.execute(
+        "SELECT content_digest FROM photos WHERE id=? AND owner=? AND job=?",
+        (match[1], u["id"], job),
+    ).fetchone()
+    check(row, f"{label}에 올린 사진을 확인할 수 없습니다. 다시 선택해 주세요.")
+    if row["content_digest"]:
+        return row["content_digest"]
+
+    # Photos uploaded before digests were stored can still be submitted.
+    trace.stage = "storage_get"
+    try:
+        key = match[1]
+        raw = storage.get(key) if cloud.postgres() else (core.DATA / key).read_bytes()
+    except FileNotFoundError:
+        raise HTTPException(400, f"{label}의 사진이 없습니다. 다시 올려 주세요.") from None
+    return sha256(raw).hexdigest()
 
 
 def service_rates(raw):
