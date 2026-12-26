@@ -8,7 +8,7 @@
 | --- | --- |
 | [Firebase Hosting](../firebase.json) | React 빌드인 `web/build24`를 제공합니다. `/api/**`를 먼저 Cloud Run으로 전달하고 나머지 화면 경로는 React에서 처리합니다. |
 | [Cloud Run](../web/Dockerfile) | 서울 리전 `asia-northeast3`에서 `ppadeon-api`를 실행합니다. 로그인, 회원 권한, 견적, 검수, 사진 접근과 ZIP 생성을 담당합니다. |
-| [Supabase PostgreSQL](../supabase/migrations/20261224000100_ppadeon.sql) | 전용 `ppadeon` 스키마의 11개 테이블에 업무 데이터를 저장합니다. |
+| [Supabase PostgreSQL](../supabase/migrations/20261224000100_ppadeon.sql) | 전용 `ppadeon` 스키마에 업무 데이터와 챗봇 기록을 저장합니다. |
 | [Supabase Storage](../web/backend/storage.py) | 포트폴리오와 납품용 이미지를 비공개 버킷에 저장합니다. 웹 API가 공개 범위와 프로젝트 권한을 확인합니다. |
 
 이메일·Google·카카오·네이버 로그인과 역할별 권한은 기존 FastAPI에서 관리합니다. Firebase Auth와 Supabase Auth는 설정하지 않습니다. 옷결과 로컬 납품 도구는 현재 촬영 PC에서만 사용합니다.
@@ -23,6 +23,7 @@
 ## 2. Supabase 초기 설정
 
 1. 가급적 API와 가까운 리전에 빈 프로젝트를 만듭니다. SQL Editor에서 [초기 마이그레이션](../supabase/migrations/20261224000100_ppadeon.sql)을 한 번 적용합니다. 같은 이름의 역할이나 스키마가 있으면 소유자와 사용처부터 확인합니다. 기존 SQLite의 사용자와 사진은 복사되지 않습니다.
+   초기 스키마 다음에 [챗봇 대화 내역](../supabase/migrations/20261225000100_chat_history.sql), [사진 파일 해시](../supabase/migrations/20261226000100_photo_content_digest.sql), [고객센터 문의 중복 방지](../supabase/migrations/20261226000200_support_request_receipts.sql)를 순서대로 적용합니다.
 2. 프로젝트의 관리자 계정으로 `psql`에 접속해 `\password ppadeon_api`로 별도 암호를 설정합니다. SQL 파일과 Git에는 암호를 기록하지 않습니다. `ppadeon`을 [Data API의 공개 스키마](https://supabase.com/docs/guides/api/using-custom-schemas)에 추가하지 않습니다.
 3. 프로젝트의 Connect 화면에서 [Shared Pooler의 Transaction 모드](https://supabase.com/docs/guides/database/connecting-to-postgres)를 선택합니다. 사용자 이름을 `ppadeon_api.<프로젝트 참조 ID>`로 바꾸고 전용 암호는 URL 인코딩합니다. DNS 이름이 포함된 실제 풀러 주소를 사용합니다. 드라이버가 TLS 인증서를 검증합니다.
 4. Storage에서 **비공개** 버킷 `ppadeon-photos`를 만듭니다. JPG·PNG, 파일당 12,000,000바이트를 허용합니다. 공개 읽기 정책은 만들지 않습니다. 시작할 때 버킷이 공개 상태이면 서버가 기동을 거부합니다.
