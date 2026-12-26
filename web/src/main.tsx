@@ -3,7 +3,7 @@ import Access from "./features/Access";
 
 import { Profile, StudioDetail } from "./features/Portfolio";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
+import { api, ApiError, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
@@ -56,6 +56,7 @@ function App() {
   const job = jobs.find((j) => j.id == current);
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
+  const uploadRequestKeys = useRef(new WeakMap<File, string>());
   const loginIntent = useRef<"chat" | "request" | null>(null);
   const [openChatAfterLogin, setOpenChatAfterLogin] = state(false);
   const load = async () => {
@@ -173,9 +174,21 @@ function App() {
   async function upload(file, id = 0) {
     if (!file?.size || file.size > MAX_UPLOAD_BYTES)
       throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
+    let requestKey = uploadRequestKeys.current.get(file);
+    if (!requestKey) {
+      requestKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      uploadRequestKeys.current.set(file, requestKey);
+    }
     const f = new FormData();
     f.append("file", file);
-    return api("upload?job=" + id, f);
+    try {
+      return await api("upload?job=" + id, f, { "Idempotency-Key": requestKey });
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new UnconfirmedSaveError();
+    }
   }
   async function act(action, j, b = {}) {
     let id;
@@ -188,7 +201,7 @@ function App() {
       });
       await load();
     } catch (error) {
-      if ((action === "deliver" || action === "pass") && error instanceof TypeError) {
+      if (["new", "deliver", "pass"].includes(action) && error instanceof TypeError) {
         throw new UnconfirmedSaveError();
       }
       throw error;

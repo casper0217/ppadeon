@@ -96,13 +96,14 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             for r in db.execute("SELECT * FROM jobs")
         ]
     elif u:
-        data["jobs"] = [
-            dict(id=r["id"], **decode(r["doc"]))
-            for r in db.execute(
-                "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
-                (u["id"], u["id"]),
-            )
-        ]
+        for row in db.execute(
+            "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
+            (u["id"], u["id"]),
+        ):
+            doc = decode(row["doc"])
+            doc.pop("creationRequestId", None)
+            doc.pop("creationDigest", None)
+            data["jobs"].append(dict(id=row["id"], **doc))
     return data
 
 

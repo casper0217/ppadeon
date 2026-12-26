@@ -101,6 +101,23 @@ def put(key, raw):
     )
 
 
+def put_or_reuse(key, raw):
+    try:
+        put(key, raw)
+    except HTTPException as write_error:
+        if write_error.status_code not in (502, 503):
+            raise
+        # The original request may have written the object before losing its response.
+        try:
+            existing = get(key)
+        except HTTPException:
+            raise write_error from None
+        if existing != raw:
+            raise HTTPException(409, "기존 저장 파일과 업로드한 사진이 일치하지 않습니다.") from None
+        return True
+    return False
+
+
 def get(key):
     expected = content_type(key)
     result = _request("GET", f"object/authenticated/{bucket_name()}/{key}")

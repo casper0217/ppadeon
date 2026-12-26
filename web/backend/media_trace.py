@@ -27,6 +27,16 @@ class MediaTrace:
     photo_links: list[dict] = field(default_factory=list)
     recovery: str | None = None
 
+    def log_checkpoint(self):
+        logger.info("%s", json.dumps({
+            "event": "media_checkpoint",
+            "request_id": self.request_id,
+            "operation": self.operation,
+            "stage": self.stage,
+            "project_id": self.project_id,
+            "photo_id": self.photo_id,
+        }))
+
     def select_cut(self, doc, index, photo_id=None, version=None):
         self.cut_index = index
         self.photo_id = photo_id

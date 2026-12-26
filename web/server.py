@@ -1,9 +1,13 @@
 """Web entry point for uvicorn server:app."""
 
+from html import escape
+
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
 from backend import (
     accounts,
@@ -32,6 +36,33 @@ app.add_middleware(MediaTraceMiddleware)
 async def invalid_request(request, exc):
     return JSONResponse(
         {"detail": "입력 형식과 필수 항목을 확인해 주세요."}, status_code=422
+    )
+
+
+@app.exception_handler(HTTPException)
+async def handle_http_error(request, exc):
+    trace = getattr(request.state, "media_trace", None)
+    if (
+        trace is None or trace.operation != "approved_zip" or trace.project_id is None
+        or request.headers.get("sec-fetch-mode") != "navigate"
+        or "text/html" not in request.headers.get("accept", "")
+    ):
+        return await http_exception_handler(request, exc)
+    project = trace.project_id
+    detail = escape(str(exc.detail))
+    return HTMLResponse(
+        f"""<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>승인본 다운로드 오류</title>
+<main>
+  <h1>승인본을 다운로드하지 못했습니다.</h1>
+  <p>{detail}</p>
+  <p>요청 ID <code>{trace.request_id}</code></p>
+  <p><a href="/api/jobs/{project}/approved-photos.zip">다시 다운로드</a></p>
+  <p><a href="/brand#{project}">촬영 관리로 돌아가기</a></p>
+</main></html>""",
+        status_code=exc.status_code,
+        headers=exc.headers,
     )
 
 

@@ -172,13 +172,30 @@ try {
   assert.ok(await submit.isDisabled());
   await chat.getByRole("textbox", { name: "답변받을 이메일" }).fill("demo@example.test");
   await chat.getByRole("textbox", { name: "고객센터 문의 내용" }).fill("시연용 견적 화면 문의");
+  let inquiryRequestId;
+  await page.route("**/api/chatbot/support", async (route) => {
+    inquiryRequestId = route.request().postDataJSON().requestId;
+    assert.ok(inquiryRequestId);
+    const saved = await route.fetch({ maxRetries: 0 });
+    assert.equal(saved.status(), 200);
+    await route.abort("connectionreset");
+  }, { times: 1 });
   await submit.click();
+  await chat.locator(".chatbotError").waitFor();
+  assert.equal(await chat.getByRole("textbox", { name: "고객센터 문의 내용" }).inputValue(), "시연용 견적 화면 문의");
+  const inquiryRetry = page.waitForResponse((response) => response.url().endsWith("/api/chatbot/support"));
+  await submit.click();
+  const retried = await inquiryRetry;
+  assert.equal(retried.status(), 200);
+  assert.equal(retried.request().postDataJSON().requestId, inquiryRequestId);
   await chat.getByText("운영사 고객센터에 문의가 접수되었습니다.", { exact: true }).waitFor();
   await signIn(10, "/admin");
+  const adminState = await (await context.request.get("/api/state")).json();
+  assert.equal(adminState.inquiries.filter((item) => item.message.endsWith("시연용 견적 화면 문의")).length, 1);
   await page.locator("summary").filter({ hasText: "모노 브랜드" }).click();
   await page.getByText(/시연용 견적 화면 문의/).waitFor();
   assert.equal(await open.count(), 0);
-  console.log("PASS support: mobile form submits and inquiry appears in admin inbox");
+  console.log("PASS support: retry after lost response keeps one inquiry in the admin inbox");
 
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);

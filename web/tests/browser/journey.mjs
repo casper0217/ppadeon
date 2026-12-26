@@ -147,7 +147,31 @@ try {
   }))
     await fill(k, v);
   await click("다음");
+  let created;
+  let requestId;
+  await p.route("**/api/job", async (route) => {
+    const action = route.request().postDataJSON();
+    assert.equal(action.action, "new");
+    assert.match(action.requestId, /^[0-9a-f]{32}$/);
+    requestId = action.requestId;
+    const saved = await route.fetch({ maxRetries: 0 });
+    assert.equal(saved.status(), 200);
+    created = await saved.json();
+    await route.abort("connectionreset");
+  }, { times: 1 });
   await click("견적 요청 보내기");
+  await p.locator(".toast").filter({
+    hasText: "저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.",
+  }).waitFor();
+  const secondRequest = p.waitForResponse((response) => response.url().endsWith("/api/job"));
+  await click("견적 요청 보내기");
+  const replay = await secondRequest;
+  assert.equal(replay.status(), 200);
+  assert.equal(replay.request().postDataJSON().requestId, requestId);
+  assert.equal(await replay.json(), created);
+  const projects = (await (await p.request.get(url + "/api/state")).json()).jobs;
+  assert.deepEqual(projects.filter((job) => job.title === "세럼 촬영").map((job) => job.id), [created]);
+  console.log("PASS: retry after lost creation response kept one project");
   await switchTo("스튜디오");
   for (const [k, v] of Object.entries({
     valid: "2030-03-01",
@@ -333,6 +357,9 @@ try {
   assert.equal(await review.getByText("제출 완료", { exact: false }).count(), 1);
   await editor.close();
   await upload(0);
+  await click("결과물 제출");
+  await p.locator(".toast").filter({ hasText: "같은 사진 파일이 중복되었습니다." }).waitFor();
+  await p.locator("input[type=file]").setInputFiles(portfolioPhoto(11));
   await click("결과물 제출");
   await switchTo("브랜드");
   await click("이 컷 승인");

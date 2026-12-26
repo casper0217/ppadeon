@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -11,12 +11,13 @@ const python =
   (process.platform === "win32"
     ? ".venv/Scripts/python.exe"
     : ".venv/bin/python");
+const dataDir = mkdtempSync(join(tmpdir(), "ppadeon-approved-zip-"));
 const server = spawn(python, ["-m", "uvicorn", "server:app", "--port", "0"], {
   windowsHide: true,
   env: {
     ...process.env,
     PPA_DEMO: "1",
-    PPA_DATA: mkdtempSync(join(tmpdir(), "ppadeon-approved-zip-")),
+    PPA_DATA: dataDir,
   },
 });
 let browser;
@@ -293,8 +294,41 @@ try {
   assert.equal(await correctedInput.evaluate((input) => input.files[0]?.name), "corrected.png");
   assert.equal(revisionUploads, 0);
   assert.deepEqual(await readJob(), beforeRevision);
+  await correctedInput.setInputFiles({
+    name: "duplicate.png", mimeType: "image/png", buffer: originals[0].buffer,
+  });
+  const rejectedRework = studioPage.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/job",
+  );
+  await submit.click();
+  assert.equal((await rejectedRework).status(), 400);
+  await studioPage.getByText(/중복.*세럼 A · 정면 1.*세럼 B · 정면 1/).waitFor();
+  assert.deepEqual(await readJob(), beforeRevision);
+  await correctedInput.setInputFiles({
+    name: "corrected.png", mimeType: "image/png", buffer: corrected.buffer,
+  });
+  let interruptedUpload;
+  let uploadRequestKey;
+  await studioPage.route("**/api/upload?*", async (route) => {
+    uploadRequestKey = route.request().headers()["idempotency-key"];
+    assert.match(uploadRequestKey, /^[0-9a-f]{32}$/);
+    const saved = await route.fetch();
+    assert.equal(saved.status(), 200);
+    interruptedUpload = await saved.json();
+    await route.abort("connectionreset");
+  }, { times: 1 });
+  await submit.click();
+  await studioPage.getByText(retryNotice, { exact: true }).waitFor();
+  assert.ok(interruptedUpload);
+  assert.deepEqual(await readJob(), beforeRevision);
+  const uploadRetry = studioPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/upload",
+  );
   await dropCommittedResponse(studioPage, "deliver");
   await submit.click();
+  const reusedUpload = await uploadRetry;
+  assert.equal(reusedUpload.request().headers()["idempotency-key"], uploadRequestKey);
+  assert.equal(await reusedUpload.json(), interruptedUpload);
   await studioPage.locator(".toast").filter({ hasText: retryNotice }).waitFor();
   const afterRevision = await readJob();
   assert.equal(afterRevision.status, "납품 검수");
@@ -305,8 +339,8 @@ try {
   checkApprovedCuts(afterRevision);
   await submit.click();
   await studioPage.getByText("브랜드의 처리를 기다리고 있습니다.").waitFor({ timeout: 5000 });
-  assert.equal(revisionUploads, 1);
-  assert.equal(revisionChecks, 2);
+  assert.equal(revisionUploads, 3);
+  assert.equal(revisionChecks, 4);
   assert.deepEqual(await readJob(), afterRevision);
   const conflictingDelivery = await studio.request.post("/api/job", {
     data: {
@@ -342,6 +376,34 @@ try {
   });
   assert.equal(conflictingApproval.status(), 400);
   assert.deepEqual(await readJob(), afterApproval);
+  const missingPage = await brand.newPage();
+  await missingPage.goto(`/brand#${id}`);
+  const missingKey = afterApproval.files[2].at(-1).photo.split("/").at(-1);
+  assert.match(missingKey, /^[0-9a-f]{36}\.png$/);
+  const originalFile = join(dataDir, missingKey);
+  const backupFile = join(dataDir, "synthetic-backup.png");
+  renameSync(originalFile, backupFile);
+  try {
+    const missingZIP = missingPage.waitForResponse((response) => response.url().endsWith("/approved-photos.zip"));
+    await missingPage.getByRole("link", { name: "승인본 ZIP 다운로드" }).click();
+    const failed = await missingZIP;
+    assert.equal(failed.status(), 404);
+    assert.equal(failed.headers()["content-disposition"], undefined);
+    assert.match(failed.headers()["x-request-id"], /^[0-9a-f]{32}$/);
+    assert.match(failed.headers()["content-type"], /^text\/html/);
+    await missingPage.getByRole("heading", { name: "승인본을 다운로드하지 못했습니다." }).waitFor();
+    await missingPage.getByText(failed.headers()["x-request-id"], { exact: true }).waitFor();
+    assert.equal(await missingPage.getByRole("link", { name: "촬영 관리로 돌아가기" }).getAttribute("href"), `/brand#${id}`);
+    assert.deepEqual(await readJob(), afterApproval);
+  } finally {
+    renameSync(backupFile, originalFile);
+  }
+  const [recoveredDownload] = await Promise.all([
+    missingPage.waitForEvent("download"),
+    missingPage.getByRole("link", { name: "다시 다운로드" }).click(),
+  ]);
+  assert.equal(recoveredDownload.suggestedFilename(), `project-${id}.zip`);
+  await missingPage.close();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     zip.click(),

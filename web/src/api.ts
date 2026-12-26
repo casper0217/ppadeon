@@ -12,7 +12,7 @@ export class UnconfirmedSaveError extends Error {
   }
 }
 
-export async function api(path, b?: any) {
+export async function api(path, b?: any, requestHeaders?: Record<string, string>) {
   const r = await fetch(
     "/api/" + path,
     b
@@ -23,6 +23,7 @@ export async function api(path, b?: any) {
             ...(b instanceof FormData
               ? {}
               : { "Content-Type": "application/json" }),
+            ...requestHeaders,
           },
           body: b instanceof FormData ? b : JSON.stringify(b),
         }

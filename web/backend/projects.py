@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 from datetime import date, datetime
 from hashlib import sha256
@@ -218,7 +219,10 @@ def schedule(b, keys):
 
 @router.post("/api/job")
 def job(b: dict, req: Request):
-    trace = request_trace(req, "delivery" if b.get("action") == "deliver" else "project_request")
+    operation = {"deliver": "delivery", "new": "project_create"}.get(
+        b.get("action") if isinstance(b.get("action"), str) else None, "project_request",
+    )
+    trace = request_trace(req, operation)
     trace.stage = "db_connect"
     with write_transaction(req) as db:
         trace.stage = "authorization"
@@ -228,12 +232,44 @@ def job(b: dict, req: Request):
     return result
 
 
+def creation_receipt(b, u, db):
+    request_id = b.get("requestId")
+    if request_id is None:
+        return None, None
+    check(
+        isinstance(request_id, str) and re.fullmatch(r"[0-9a-f]{32}", request_id),
+        "의뢰 요청 ID가 올바르지 않습니다.",
+    )
+    digest = sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()
+    # The brand row serializes matching submissions on PostgreSQL; SQLite already
+    # holds a write transaction. The receipt is committed with the new project.
+    db.execute(locked("SELECT id FROM users WHERE id=?"), (u["id"],)).fetchone()
+    previous = db.execute(
+        "SELECT id,doc FROM jobs WHERE brand=? AND doc->>'creationRequestId'=?",
+        (u["id"], request_id),
+    ).fetchone()
+    if previous:
+        require(
+            decode(previous["doc"]).get("creationDigest") == digest,
+            "이미 저장된 의뢰입니다. 목록을 확인하고 다른 의뢰는 새로 작성해 주세요.",
+            409,
+        )
+        return previous["id"], None
+    return None, {"creationRequestId": request_id, "creationDigest": digest}
+
+
 def update_job(b, u, db, trace):
     require(u)
     action = b.get("action")
     receipt = None
     if action == "new":
         require(u["role"] == "brand")
+        trace.stage = "creation_receipt"
+        previous, creation = creation_receipt(b, u, db)
+        if previous is not None:
+            trace.project_id = previous
+            trace.recovery = "idempotent_replay"
+            return previous
         studio = db.execute(
             "SELECT * FROM users WHERE id=? AND role='studio' AND active=1",
             (positive_id(b.get("studio")),),
@@ -311,10 +347,13 @@ def update_job(b, u, db, trace):
             **schedule(b, ["sample", "shoot", "due"]),
             events=[],
         )
+        if creation:
+            j.update(creation)
         id = db.execute(
             "INSERT INTO jobs(brand,studio,doc) VALUES(?,?,'{}') RETURNING id",
             (u["id"], studio["id"]),
         ).fetchone()["id"]
+        trace.project_id = id
         status = "견적 요청"
     else:
         id = positive_id(b.get("id"))
@@ -342,7 +381,7 @@ def update_job(b, u, db, trace):
                 trace.recovery = "idempotent_replay"
                 return id
         check(
-            len(j["events"]) == version,
+            type(version) is int and len(j["events"]) == version,
             "다른 작업이 저장되었습니다. 화면을 새로고침해 주세요.",
         )
 
@@ -427,6 +466,16 @@ def update_job(b, u, db, trace):
             check(not missing, "필수 컷 사진 누락: " + ", ".join(missing))
             prepared = {}
             seen = {}
+            for i, versions in enumerate(j["files"]):
+                if not versions or versions[-1]["result"] != "승인":
+                    continue
+                trace.select_cut(j, i)
+                label = j["cuts"][i]
+                digest = delivery_photo_digest(
+                    versions[-1].get("photo"), u, db, id, label, trace, preserved=True,
+                )
+                if digest:
+                    seen.setdefault(digest, label)
             for i in required:
                 trace.select_cut(j, i)
                 label = j["cuts"][i]

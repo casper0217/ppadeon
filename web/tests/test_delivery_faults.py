@@ -28,7 +28,10 @@ def media_logs(caplog):
         if response is None:
             return records
         request_id = response.headers["x-request-id"]
-        matching = [entry for entry in records if entry["request_id"] == request_id]
+        matching = [
+            entry for entry in records
+            if entry["request_id"] == request_id and entry["event"] == "media_request"
+        ]
         assert len(matching) == 1
         return matching[0]
 
@@ -55,7 +58,8 @@ def delivery(tmp_path, monkeypatch):
         if method in faults or (method, key) in faults:
             raise httpx.ConnectError("simulated storage outage")
         if method == "POST":
-            assert key not in objects
+            if key in objects:
+                return httpx.Response(409)
             objects[key] = kwargs["content"]
             return httpx.Response(200)
         if method == "DELETE":
@@ -89,11 +93,13 @@ def delivery(tmp_path, monkeypatch):
             assert response.status_code == 200, response.text
             return response.json()["jobs"][0]
 
-        def upload(color):
+        def upload(color, request_key=None):
             image = BytesIO()
             Image.new("RGB", (10, 10), color).save(image, "PNG")
             return studio.post(
-                "/api/upload?job=1", files={"file": ("cut.png", image.getvalue())}
+                "/api/upload?job=1",
+                files={"file": ("cut.png", image.getvalue())},
+                headers={"Idempotency-Key": request_key} if request_key else None,
             )
 
         def act(client, action, **fields):
@@ -218,6 +224,42 @@ def test_failed_photo_insert_removes_stored_object(delivery, monkeypatch):
     assert photo_ids(delivery.core) == delivery.objects.keys() == before
 
 
+def test_upload_retry_reuses_object_left_before_photo_insert(delivery, monkeypatch, media_logs):
+    from fastapi import HTTPException
+
+    from backend import storage
+
+    def leave_object(key, raw):
+        storage.put(key, raw)
+        raise HTTPException(503, "simulated interrupted upload")
+
+    before = photo_ids(delivery.core)
+    request_key = "a" * 32
+    with monkeypatch.context() as scoped:
+        scoped.setattr(storage, "put_or_reuse", leave_object)
+        interrupted = delivery.upload("blue", request_key)
+
+    assert interrupted.status_code == 503
+    orphan, = delivery.objects.keys() - before
+    assert photo_ids(delivery.core) == before
+    checkpoint, = [
+        event for event in media_logs()
+        if event["event"] == "media_checkpoint"
+        and event["request_id"] == interrupted.headers["x-request-id"]
+    ]
+    assert checkpoint["photo_id"] == orphan
+    assert checkpoint["stage"] == "storage_put" and checkpoint["project_id"] == 1
+
+    retry = delivery.upload("blue", request_key)
+    replay = delivery.upload("blue", request_key)
+    assert retry.status_code == replay.status_code == 200
+    assert retry.json() == replay.json() == "/api/photo/" + orphan
+    assert photo_ids(delivery.core) == delivery.objects.keys() == before | {orphan}
+    assert media_logs(retry)["recovery"] == "stored_object_reused"
+    assert media_logs(replay)["recovery"] == "idempotent_replay"
+    assert media_logs(retry)["request_id"] != checkpoint["request_id"]
+
+
 @pytest.mark.parametrize("committed", [False, True])
 def test_upload_commit_failure_reconciles_object(delivery, monkeypatch, committed, media_logs):
     before = photo_ids(delivery.core)
@@ -283,6 +325,14 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
     delivery.act(delivery.brand, "reject", index=4, note="다시 촬영")
     before = delivery.state()
     revised = uploaded("green")
+    duplicate = uploaded("blue")
+    invalid_rework = delivery.studio.post(
+        "/api/job",
+        json={**payload, "version": len(before["events"]), "photos": {"4": duplicate}},
+    )
+    assert invalid_rework.status_code == 400
+    assert before["cuts"][0] in invalid_rework.json()["detail"]
+    assert delivery.state() == before
     payload.update(version=len(before["events"]), photos={"4": revised})
     fail_next_commit(monkeypatch, delivery.core, committed=True)
     assert delivery.studio.post("/api/job", json=payload).status_code == 503
@@ -324,6 +374,19 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
     with delivery.core.transaction() as db:
         db.execute("UPDATE jobs SET doc=? WHERE id=1", (saved_doc,))
 
+    from backend import media
+
+    def full_temp_disk(*args, **kwargs):
+        raise OSError("simulated temporary disk failure")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(media, "SpooledTemporaryFile", full_temp_disk)
+        unavailable_zip = delivery.brand.get(url)
+    assert unavailable_zip.status_code == 503
+    assert "content-disposition" not in unavailable_zip.headers
+    assert media_logs(unavailable_zip)["stage"] == "zip_build"
+    assert delivery.state() == completed
+
     # Recover the exact approved object from a synthetic backup.
     backup = delivery.objects.pop(revised_key)
     missing_object = delivery.brand.get(url)
@@ -360,6 +423,85 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
             delivery.objects[photo.split("/")[-1]] for photo in [*original[:4], revised]
         ]
     assert delivery.state() == completed
+
+
+
+def test_local_photo_returns_recoverable_error_when_file_is_missing(delivery, monkeypatch):
+    from backend import cloud, media
+
+    monkeypatch.setattr(media, "cloud", cloud)
+    response = delivery.upload("cyan")
+    assert response.status_code == 200
+    path = response.json()
+    file = delivery.core.DATA / path.rsplit("/", 1)[-1]
+    raw = file.read_bytes()
+    file.unlink()
+    previous = delivery.state()
+    missing = delivery.studio.get(path)
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "사진을 찾을 수 없습니다."
+    assert delivery.state() == previous
+    file.write_bytes(raw)
+    assert delivery.studio.get(path).content == raw
+
+
+def test_new_job_retry_after_commit_creates_one_job(delivery, monkeypatch):
+    today = str(date.today())
+    payload = {
+        "action": "new", "title": "응답 유실 가상 의뢰", "studio": 1,
+        "criteria": "흰색", "budget": "협의", "cuts": "정면",
+        "sample": today, "shoot": today, "due": today, "requestId": "b" * 32,
+    }
+    fail_next_commit(monkeypatch, delivery.core, committed=True)
+    assert delivery.brand.post("/api/job", json=payload).status_code == 503
+    retry = delivery.brand.post("/api/job", json=payload)
+    assert retry.status_code == 200
+    assert delivery.brand.post("/api/job", json=payload).json() == retry.json()
+    changed = delivery.brand.post("/api/job", json={**payload, "title": "다른 의뢰"})
+    assert changed.status_code == 409
+    jobs = delivery.brand.get("/api/state").json()["jobs"]
+    matches = [job for job in jobs if job["title"] == payload["title"]]
+    assert [job["id"] for job in matches] == [retry.json()]
+    assert len(matches[0]["events"]) == 1
+    assert "creationRequestId" not in matches[0] and "creationDigest" not in matches[0]
+    bad_version = delivery.studio.post(
+        "/api/job",
+        json={"id": retry.json(), "action": "decline", "version": True, "note": "테스트"},
+    )
+    assert bad_version.status_code == 400
+    assert delivery.brand.get("/api/state").json()["jobs"] == jobs
+
+
+def test_review_and_concurrent_wrong_stage_delivery_keep_approved_archive(delivery):
+    paths = {str(i): delivery.upload(color).json() for i, color in enumerate(
+        ["blue", "red", "black", "purple", "orange"],
+    )}
+    delivery.act(delivery.studio, "deliver", photos=paths)
+    for index in range(4):
+        delivery.act(delivery.brand, "pass", index=index)
+    waiting = delivery.state()
+    version = len(waiting["events"])
+    replacement = delivery.upload("green").json()
+    gate = Barrier(2, timeout=5)
+
+    def send(session, action, **fields):
+        gate.wait()
+        return session.post("/api/job", json={"id": 1, "action": action, "version": version, **fields})
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        approve = workers.submit(send, delivery.brand, "pass", index=4)
+        deliver = workers.submit(send, delivery.studio, "deliver", photos={"4": replacement})
+        assert approve.result(timeout=10).status_code == 200
+        assert deliver.result(timeout=10).status_code in (400, 403)
+
+    completed = delivery.state()
+    assert completed["status"] == "완료"
+    assert len(completed["events"]) == version + 1
+    assert completed["files"][4] == [{"photo": paths["4"], "result": "승인", "note": ""}]
+    archive = delivery.brand.get("/api/jobs/1/approved-photos.zip")
+    assert archive.status_code == 200
+    with ZipFile(BytesIO(archive.content)) as bundle:
+        assert bundle.read("cut-05-v1.png") == delivery.objects[paths["4"].rsplit("/", 1)[-1]]
 
 
 def test_zip_storage_limits_overlap_across_requests(monkeypatch):
