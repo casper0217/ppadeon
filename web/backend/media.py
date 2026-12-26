@@ -1,5 +1,7 @@
 import re
 import secrets
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from hashlib import sha256
 from io import BytesIO
@@ -27,6 +29,11 @@ from .core import (
 from .media_trace import request_trace
 
 router = APIRouter()
+ZIP_READS_PER_REQUEST = 2
+ZIP_READS_PER_PROCESS = 8
+zip_storage_reads = ThreadPoolExecutor(
+    max_workers=ZIP_READS_PER_PROCESS, thread_name_prefix="approved-zip-read"
+)
 
 
 class ApprovedZipResponse(StreamingResponse):
@@ -237,14 +244,11 @@ def approved_photos(
         output = resources.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
         try:
             with ZipFile(output, "w") as archive:
-                for index, (key, filename) in enumerate(photos):
-                    trace.select_cut(doc, index, key, version=len(versions[index]))
-                    if cloud.postgres():
-                        trace.stage = "storage_get"
-                        raw = storage.get(key)
-                        trace.stage = "zip_build"
-                        archive.writestr(filename, raw)
-                    else:
+                if cloud.postgres():
+                    write_remote_zip(archive, photos, doc, trace)
+                else:
+                    for index, (key, filename) in enumerate(photos):
+                        trace.select_cut(doc, index, key, version=len(versions[index]))
                         archive.write(core.DATA / key, filename)
         except FileNotFoundError as exc:
             trace.stage = "storage_get"
@@ -255,6 +259,28 @@ def approved_photos(
         trace.clear_cut()
         trace.stage = "zip_ready"
         return response
+
+
+def write_remote_zip(archive, photos, doc, trace):
+    remaining = iter(photos)
+    pending = deque()
+    try:
+        for _ in range(min(len(photos), ZIP_READS_PER_REQUEST)):
+            photo_id, _ = next(remaining)
+            pending.append(zip_storage_reads.submit(storage.get, photo_id))
+        for index, (key, filename) in enumerate(photos):
+            trace.select_cut(doc, index, key, version=len(doc["files"][index]))
+            trace.stage = "storage_get"
+            raw = pending.popleft().result()
+            trace.stage = "zip_build"
+            archive.writestr(filename, raw)
+            del raw
+            next_photo = next(remaining, None)
+            if next_photo is not None:
+                pending.append(zip_storage_reads.submit(storage.get, next_photo[0]))
+    finally:
+        for future in pending:
+            future.cancel()
 
 
 def asset(b, u, db, job):

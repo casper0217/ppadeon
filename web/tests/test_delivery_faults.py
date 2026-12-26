@@ -1,11 +1,13 @@
 import asyncio
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
 from io import BytesIO
 from sqlite3 import OperationalError
 from tempfile import SpooledTemporaryFile
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -322,10 +324,24 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
     with delivery.core.transaction() as db:
         db.execute("UPDATE jobs SET doc=? WHERE id=1", (saved_doc,))
 
+    # Recover the exact approved object from a synthetic backup.
+    backup = delivery.objects.pop(revised_key)
+    missing_object = delivery.brand.get(url)
+    assert missing_object.status_code == 404
+    assert "content-disposition" not in missing_object.headers
+    missing_event = media_logs(missing_object)
+    assert missing_event["stage"] == "storage_get"
+    assert missing_event["photo_id"] == revised_key
+    assert missing_event["cut_version"] == 2
+    assert delivery.state() == completed
+    delivery.objects[revised_key] = backup
+
     delivery.faults.add(("GET", revised_key))
     failed = delivery.brand.get(url)
     assert failed.status_code == 503
     assert "content-disposition" not in failed.headers
+    assert failed.headers["content-type"].startswith("application/json")
+    assert not failed.content.startswith(b"PK")
     failure = media_logs(failed)
     assert failure["operation"] == "approved_zip"
     assert failure["stage"] == "storage_get"
@@ -344,6 +360,83 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
             delivery.objects[photo.split("/")[-1]] for photo in [*original[:4], revised]
         ]
     assert delivery.state() == completed
+
+
+def test_zip_storage_limits_overlap_across_requests(monkeypatch):
+    from backend import media
+    from backend.media_trace import MediaTrace
+
+    lock = Lock()
+    full_pool = Barrier(8, timeout=5)
+    active = peak = started = 0
+    per_request = [0] * 5
+    per_request_peak = [0] * 5
+
+    def read(key):
+        nonlocal active, peak, started
+        request = int(key.split("-")[0])
+        with lock:
+            active += 1
+            started += 1
+            peak = max(peak, active)
+            per_request[request] += 1
+            per_request_peak[request] = max(per_request_peak[request], per_request[request])
+            first_batch = started <= 8
+        try:
+            if first_batch:
+                full_pool.wait()
+            return key.encode()
+        finally:
+            with lock:
+                active -= 1
+                per_request[request] -= 1
+
+    def build(request):
+        photos = [(f"{request}-{i}", f"cut-{i}.png") for i in range(4)]
+        output = BytesIO()
+        with ZipFile(output, "w") as archive:
+            media.write_remote_zip(
+                archive, photos, {"files": [[{}]] * 4}, MediaTrace("approved_zip")
+            )
+        with ZipFile(output) as archive:
+            assert archive.namelist() == [name for _, name in photos]
+            assert [archive.read(name) for _, name in photos] == [
+                key.encode() for key, _ in photos
+            ]
+
+    monkeypatch.setattr(media.storage, "get", read)
+    with ThreadPoolExecutor(5) as requests:
+        list(requests.map(build, range(5)))
+    assert peak == 8
+    assert max(per_request_peak) == 2
+
+
+def test_zip_starts_next_read_while_previous_read_is_pending(monkeypatch):
+    from backend import media
+    from backend.media_trace import MediaTrace
+
+    third_started = Event()
+    written = []
+
+    def read(key):
+        if key == "second":
+            assert third_started.wait(timeout=5)
+        if key == "third":
+            assert written == ["first"]
+            third_started.set()
+        return key.encode()
+
+    class Archive:
+        def writestr(self, filename, raw):
+            assert raw == filename.encode()
+            written.append(filename)
+
+    monkeypatch.setattr(media.storage, "get", read)
+    photos = [(name, name) for name in ("first", "second", "third")]
+    media.write_remote_zip(
+        Archive(), photos, {"files": [[{}]] * 3}, MediaTrace("approved_zip")
+    )
+    assert written == ["first", "second", "third"]
 
 
 def test_interrupted_zip_closes_temporary_buffer_and_logs_failure(media_logs):
