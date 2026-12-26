@@ -37,6 +37,7 @@ const proc = spawn(
   },
 );
 let browser;
+let editorServer;
 try {
   const url = await new Promise((res, rej) => {
     proc.stderr.on("data", (bytes) => {
@@ -146,7 +147,31 @@ try {
   }))
     await fill(k, v);
   await click("다음");
+  let created;
+  let requestId;
+  await p.route("**/api/job", async (route) => {
+    const action = route.request().postDataJSON();
+    assert.equal(action.action, "new");
+    assert.match(action.requestId, /^[0-9a-f]{32}$/);
+    requestId = action.requestId;
+    const saved = await route.fetch({ maxRetries: 0 });
+    assert.equal(saved.status(), 200);
+    created = await saved.json();
+    await route.abort("connectionreset");
+  }, { times: 1 });
   await click("견적 요청 보내기");
+  await p.locator(".toast").filter({
+    hasText: "저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.",
+  }).waitFor();
+  const secondRequest = p.waitForResponse((response) => response.url().endsWith("/api/job"));
+  await click("견적 요청 보내기");
+  const replay = await secondRequest;
+  assert.equal(replay.status(), 200);
+  assert.equal(replay.request().postDataJSON().requestId, requestId);
+  assert.equal(await replay.json(), created);
+  const projects = (await (await p.request.get(url + "/api/state")).json()).jobs;
+  assert.deepEqual(projects.filter((job) => job.title === "세럼 촬영").map((job) => job.id), [created]);
+  console.log("PASS: retry after lost creation response kept one project");
   await switchTo("스튜디오");
   for (const [k, v] of Object.entries({
     valid: "2030-03-01",
@@ -174,6 +199,7 @@ try {
   await click("샘플 승인");
   await switchTo("스튜디오");
   const orderButton = p.getByRole("button", { name: "작업지시 JSON 받기" });
+  const sampleButton = p.getByRole("button", { name: "승인 샘플 받기" });
   const downloadOrder = async () => {
     const [file] = await Promise.all([
       p.waitForEvent("download"),
@@ -181,16 +207,80 @@ try {
     ]);
     assert.match(file.suggestedFilename(), /^work-order-\d+-r\d+\.json$/);
     await wait();
-    return JSON.parse(readFileSync(await file.path(), "utf8"));
+    const buffer = readFileSync(await file.path());
+    return {
+      order: JSON.parse(buffer.toString("utf8")),
+      input: { name: file.suggestedFilename(), mimeType: "application/json", buffer },
+    };
   };
   assert.equal(await orderButton.count(), 0);
+  assert.equal(await sampleButton.count(), 0);
   await click("본 촬영 시작");
-  const originalOrder = await downloadOrder();
+  const { order: originalOrder, input: originalFile } = await downloadOrder();
   assert.equal(originalOrder.stage, "main");
   assert.deepEqual(
     originalOrder.products.flatMap((p) => p.cuts.map((c) => c.needsSubmission)),
     [true, true],
   );
+  const [sample] = await Promise.all([
+    p.waitForEvent("download"),
+    sampleButton.click(),
+  ]);
+  assert.equal(sample.suggestedFilename(), originalOrder.approvedSample.id);
+  const sampleBytes = readFileSync(await sample.path());
+  assert.deepEqual(sampleBytes, first.buffer);
+
+  // Use the real loopback HTTP handler without starting the image models.
+  editorServer = spawn(python, ["-u", "-c", [
+    "import start",
+    "server = start.ThreadingHTTPServer(('127.0.0.1', 0), start.Handler)",
+    "start.host = '127.0.0.1:' + str(server.server_port)",
+    "start.origin = 'http://' + start.host",
+    "print(start.origin + start.key)",
+    "server.serve_forever()",
+  ].join("\n")], { cwd: new URL("../../../otgyeol/app/", import.meta.url), windowsHide: true });
+  const editorUrl = await new Promise((resolve, reject) => {
+    editorServer.stdout.once("data", (bytes) => resolve(String(bytes).trim()));
+    editorServer.on("error", reject);
+    editorServer.on("exit", (code) => reject(Error(`옷결 서버 시작 실패 (${code})`)));
+  });
+  const editor = await browser.newPage();
+  await editor.goto(editorUrl);
+  const [review] = await Promise.all([
+    editor.waitForEvent("popup"),
+    editor.getByRole("link", { name: "작업지시 보기" }).click(),
+  ]);
+  const orderInput = review.getByLabel("작업지시 JSON");
+  const sampleInput = review.getByLabel("웹에서 받은 승인 샘플 파일");
+  await orderInput.setInputFiles({
+    name: "work-order.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"schemaVersion":1}'),
+  });
+  await review.getByText("작업지시를 읽을 수 없습니다.", { exact: false }).waitFor();
+  await orderInput.setInputFiles(originalFile);
+  await review.getByRole("heading", { name: "세럼 A" }).waitFor();
+  await review.getByText("흰색", { exact: true }).waitFor();
+  assert.equal(await review.getByText("제출 필요", { exact: false }).count(), 2);
+  await sampleInput.setInputFiles(second);
+  await review.getByText("작업지시의 승인 샘플과 파일명이 다릅니다.", { exact: false }).waitFor();
+  const sampleImage = review.getByRole("img", { name: "브랜드가 승인한 촬영 샘플" });
+  assert.equal(await sampleImage.isVisible(), false);
+  await sampleInput.setInputFiles({
+    ...first,
+    name: sample.suggestedFilename(),
+    buffer: Buffer.from("invalid image"),
+  });
+  await review.getByText("샘플 이미지를 열 수 없습니다.", { exact: false }).waitFor();
+  assert.equal(await sampleImage.isVisible(), false);
+  await sampleInput.setInputFiles({
+    ...first,
+    name: sample.suggestedFilename(),
+    buffer: sampleBytes,
+  });
+  await sampleImage.waitFor();
+  assert.ok(await sampleImage.evaluate((image) => image.naturalWidth > 0));
+  console.log("PASS: approved image and required cuts reached the 옷결 review screen");
   await upload(0);
   await upload(1);
   const firstCut = p.locator('input[type="file"][name="0"]');
@@ -242,17 +332,34 @@ try {
   await toggleBrand(0);
   await click("이 컷 승인");
   await wait();
-  await fill("note", "경계 잘림");
+  const rejectionReason = "구도가 승인 샘플과 다릅니다.";
+  await fill("note", rejectionReason);
   await click("반려");
   await switchTo("스튜디오");
-  const revisionOrder = await downloadOrder();
+  const { order: revisionOrder, input: revisionFile } = await downloadOrder();
   assert.equal(revisionOrder.stage, "revision");
   assert.ok(revisionOrder.revision > originalOrder.revision);
   assert.deepEqual(
     revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.needsSubmission)),
     [false, true],
   );
+  assert.deepEqual(
+    revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.rejectionReason)),
+    [undefined, rejectionReason],
+  );
+  assert.deepEqual(
+    revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.reworkGuidance?.code)),
+    [undefined, "framing_mismatch"],
+  );
+  await orderInput.setInputFiles(revisionFile);
+  await review.getByText("수정 요청", { exact: false }).waitFor();
+  assert.equal(await review.getByText("제출 필요", { exact: false }).count(), 1);
+  assert.equal(await review.getByText("제출 완료", { exact: false }).count(), 1);
+  await editor.close();
   await upload(0);
+  await click("결과물 제출");
+  await p.locator(".toast").filter({ hasText: "같은 사진 파일이 중복되었습니다." }).waitFor();
+  await p.locator("input[type=file]").setInputFiles(portfolioPhoto(11));
   await click("결과물 제출");
   await switchTo("브랜드");
   await click("이 컷 승인");
@@ -413,5 +520,6 @@ try {
   );
 } finally {
   await browser?.close();
+  editorServer?.kill();
   proc.kill();
 }

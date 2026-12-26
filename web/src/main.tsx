@@ -3,9 +3,9 @@ import Access from "./features/Access";
 
 import { Profile, StudioDetail } from "./features/Portfolio";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api, MAX_UPLOAD_BYTES } from "./api";
+import { api, ApiError, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
-import Admin from "./features/Admin";
+import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
 import Workspace from "./features/Workspace";
 import Project from "./features/Project";
@@ -16,6 +16,7 @@ import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
 import Discover from "./features/Discover";
+import BrandChatbot from "./features/BrandChatbot";
 
 const cats = [
   "전체",
@@ -28,7 +29,7 @@ const cats = [
   "기타",
 ];
 import { Field } from "./components/fields";
-const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자" };
+const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자", chat_viewer: "대화 열람자" };
 function App() {
   const [data, set] = state<any>({ studios: [], jobs: [] }),
     [path, route] = state(location.pathname.slice(1)),
@@ -52,10 +53,12 @@ function App() {
     u && ["", "login", "email", "company", "signup", "projects"].includes(path)
       ? u.role
       : path;
-  const job = jobs.find((j) => j.id == current),
-    key = "saved0";
+  const job = jobs.find((j) => j.id == current);
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
+  const uploadRequestKeys = useRef(new WeakMap<File, string>());
+  const loginIntent = useRef<"chat" | "request" | null>(null);
+  const [openChatAfterLogin, setOpenChatAfterLogin] = state(false);
   const load = async () => {
     const id = ++sequence.current;
     const next = await api("state");
@@ -108,11 +111,10 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    save(
-      brand ? data.saved || [] : JSON.parse(localStorage.getItem(key) || "[]"),
-    );
+    save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
   function go(p = "", id = 0) {
+    if (!["login", "email", "company", "signup"].includes(p)) loginIntent.current = null;
     history.pushState({}, "", "/" + p + (id ? "#" + id : ""));
     route(p);
     open(id);
@@ -150,12 +152,14 @@ function App() {
   const auth = (b) =>
     run(async () => {
       const a = await api("auth", b);
+      const intent = loginIntent.current;
+      setOpenChatAfterLogin(a?.role === "brand" && intent === "chat");
       await load();
       view("");
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
-        pick?.cover &&
+        (intent === "request" || pick?.cover) &&
         ["login", "company", "email"].includes(page)
       )
         dialog("new", pick);
@@ -170,24 +174,44 @@ function App() {
   async function upload(file, id = 0) {
     if (!file?.size || file.size > MAX_UPLOAD_BYTES)
       throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
+    let requestKey = uploadRequestKeys.current.get(file);
+    if (!requestKey) {
+      requestKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      uploadRequestKeys.current.set(file, requestKey);
+    }
     const f = new FormData();
     f.append("file", file);
-    return api("upload?job=" + id, f);
+    try {
+      return await api("upload?job=" + id, f, { "Idempotency-Key": requestKey });
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new UnconfirmedSaveError();
+    }
   }
-  function act(action, j, b = {}) {
-    return api("job", {
-      action,
-      id: j?.id,
-      version: j?.events.length,
-      ...b,
-    }).then(async (id) => {
+  async function act(action, j, b = {}) {
+    let id;
+    try {
+      id = await api("job", {
+        action,
+        id: j?.id,
+        version: j?.events.length,
+        ...b,
+      });
       await load();
-      if (current !== id) go(u.role, id);
-      else window.scrollTo(0, 0);
-    });
+    } catch (error) {
+      if (["new", "deliver", "pass"].includes(action) && error instanceof TypeError) {
+        throw new UnconfirmedSaveError();
+      }
+      throw error;
+    }
+    if (current !== id) go(u.role, id);
+    else window.scrollTo(0, 0);
   }
   function request(st?: any) {
     if (!brand) {
+      if (!u) loginIntent.current = "request";
       as("brand");
       dialog(u ? "switch" : "login", st);
       return;
@@ -199,7 +223,7 @@ function App() {
     if (p == "projects") return u ? go(u.role) : dialog("login");
     go(p);
   }
-  const nav = admin
+  const nav = u?.role === "chat_viewer" ? [["chat_viewer", "대화 열람"]] : admin
     ? [
         ["admin", "운영 현황"],
         ["members", "회원 관리"],
@@ -239,8 +263,13 @@ function App() {
       return (
         <div className="panel narrow">
           <AdminLogin {...{ form, auth, labels, demo }} />
+          <div className="actions">
+            <button onClick={() => go("")}>홈으로 돌아가기</button>
+            <button onClick={() => { as("brand"); go("login"); }}>일반 회원 로그인</button>
+          </div>
         </div>
       );
+    if (u.role === "chat_viewer") return <DemoChatViewer />;
     if (
       page != u.role &&
       !(studio && page == "profile") &&
@@ -269,6 +298,7 @@ function App() {
       return (
         <Project
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
+          refresh={load}
         />
       );
     return (
@@ -347,7 +377,7 @@ function App() {
   if (data.user === undefined)
     return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
   if (page === "business") return <Business {...{ u, go }} />;
-  const accessPage = ["brand", "studio", "profile", "projects"].includes(page)
+  const accessPage = ["studio", "profile", "projects"].includes(page)
     ? "login"
     : page;
   if (!u && ["login", "company", "signup", "email"].includes(accessPage))
@@ -438,13 +468,15 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {(!u || brand) && ["", "explore", "saved"].includes(page) ? (
+        {(admin || u?.role === "chat_viewer") && (
+          <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
+        )}
+        {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
           <Discover
+            page={!u && page === "brand" ? "" : page}
             {...{
-              page,
               studios,
               saved,
-              save,
               brand,
               run,
               load,
@@ -655,6 +687,14 @@ function App() {
         <button className="toast" onClick={() => err("")}>
           {error}　×
         </button>
+      )}
+      {brand && <BrandChatbot key={u.id} go={go} studios={studios} request={request} initiallyOpen={openChatAfterLogin} />}
+      {!u && ["", "brand", "explore", "saved"].includes(page) && (
+        <button className="chatbotFab" onClick={() => {
+          loginIntent.current = "chat";
+          as("brand");
+          dialog("login");
+        }}>업무 도우미 챗봇 열기</button>
       )}
       {busy && <div className="busy" />}
     </>
