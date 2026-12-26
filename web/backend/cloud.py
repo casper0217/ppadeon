@@ -72,6 +72,48 @@ class Database:
             cur.executemany(statement.replace("?", "%s"), params)
 
 
+def require_migration(db, migration, query):
+    from psycopg.errors import InsufficientPrivilege, UndefinedColumn, UndefinedTable
+
+    try:
+        db.execute(query)
+    except (InsufficientPrivilege, UndefinedColumn, UndefinedTable):
+        raise RuntimeError(f"PostgreSQL schema or API grants missing: {migration}") from None
+
+
+def check_history_schema(db):
+    require_migration(
+        db, "20261225000100_chat_history.sql",
+        "SELECT brand_id,request_id,question,response,deleted_at FROM chat_turns LIMIT 0",
+    )
+
+
+def check_support_schema(db, *, legacy=False):
+    table = "ppadeon_chatbot_test.support_request_receipts" if legacy else "support_request_receipts"
+    require_migration(
+        db, "20261226000200_support_request_receipts.sql",
+        f"SELECT brand_id,request_id,payload_digest FROM {table} LIMIT 0",
+    )
+
+
+def check_schema(db):
+    require_migration(db, "20261224000100_ppadeon.sql", "SELECT id FROM users LIMIT 0")
+    require_migration(
+        db, "20261226000100_photo_content_digest.sql",
+        "SELECT content_digest FROM photos LIMIT 0",
+    )
+    legacy_support = DEMO_POSTGRES and os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
+    if not legacy_support:
+        check_support_schema(db)
+    if DEMO_POSTGRES:
+        with transaction(history=True, read_only=True) as history_db:
+            check_history_schema(history_db)
+            if legacy_support:
+                check_support_schema(history_db, legacy=True)
+    else:
+        check_history_schema(db)
+
+
 @contextmanager
 def transaction(*, history=False, read_only=False):
     import psycopg

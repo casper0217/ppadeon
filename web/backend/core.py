@@ -89,7 +89,7 @@ def demo_viewer_password(uid):
 def init():
     with transaction() as db:
         if cloud.postgres():
-            db.execute("SELECT id FROM users LIMIT 0")
+            cloud.check_schema(db)
         else:
             db.executescript("""
         CREATE TABLE IF NOT EXISTS social_accounts(provider TEXT,subject TEXT,uid INTEGER REFERENCES users(id),PRIMARY KEY(provider,subject));
