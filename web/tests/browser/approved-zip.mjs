@@ -178,8 +178,18 @@ try {
   const studioPage = await studio.newPage();
   await studioPage.goto(`/studio#${id}`);
   const submit = studioPage.getByRole("button", { name: "결과물 제출" });
+  const waitForPreflight = () => studioPage.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/jobs/${id}/delivery-check`,
+  );
+  let initialUploads = 0;
+  studioPage.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/upload") initialUploads++;
+  });
+  const missingCheck = waitForPreflight();
   await submit.click();
   await studioPage.getByText("이 컷에 제출할 사진을 선택하세요.").nth(4).waitFor();
+  assert.equal((await missingCheck).status(), 200);
+  assert.equal(initialUploads, 0);
   for (const [index, original] of originals.entries()) {
     await studioPage.locator(`input[type=file][name="${index}"]`).setInputFiles({
       name: `cut-${index}.png`,
@@ -250,16 +260,39 @@ try {
   };
   const retryNotice = "저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.";
   const corrected = await upload("green");
+  const staleState = async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    const job = state.jobs.find((item) => item.id === id);
+    job.events.pop();
+    for (const entries of [job.cutDetails, job.cuts, job.files]) {
+      [entries[1], entries[2]] = [entries[2], entries[1]];
+    }
+    await route.fulfill({ response, json: state });
+  };
+  await studioPage.route("**/api/state", staleState);
   await studioPage.reload();
-  await studioPage.locator('input[type=file][name="2"]').waitFor();
+  const staleInput = studioPage.locator('input[type=file][name="1"]');
+  await staleInput.waitFor();
   assert.equal(await studioPage.locator("input[type=file]").count(), 1);
-  await studioPage.locator('input[type=file][name="2"]').setInputFiles({
+  const correctedInput = studioPage.locator('input[type=file][name="2"]');
+  await staleInput.setInputFiles({
     name: "corrected.png", mimeType: "image/png", buffer: corrected.buffer,
   });
   let revisionUploads = 0;
+  let revisionChecks = 0;
   studioPage.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/upload") revisionUploads++;
+    if (new URL(request.url()).pathname === `/api/jobs/${id}/delivery-check`) revisionChecks++;
   });
+  await studioPage.unroute("**/api/state", staleState);
+  const staleCheck = waitForPreflight();
+  await submit.click();
+  assert.equal((await staleCheck).status(), 409);
+  await studioPage.getByRole("status").getByText(/최신 작업지시를 불러왔습니다/).waitFor();
+  assert.equal(await correctedInput.evaluate((input) => input.files[0]?.name), "corrected.png");
+  assert.equal(revisionUploads, 0);
+  assert.deepEqual(await readJob(), beforeRevision);
   await dropCommittedResponse(studioPage, "deliver");
   await submit.click();
   await studioPage.locator(".toast").filter({ hasText: retryNotice }).waitFor();
@@ -273,6 +306,7 @@ try {
   await submit.click();
   await studioPage.getByText("브랜드의 처리를 기다리고 있습니다.").waitFor({ timeout: 5000 });
   assert.equal(revisionUploads, 1);
+  assert.equal(revisionChecks, 2);
   assert.deepEqual(await readJob(), afterRevision);
   const conflictingDelivery = await studio.request.post("/api/job", {
     data: {

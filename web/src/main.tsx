@@ -3,7 +3,7 @@ import Access from "./features/Access";
 
 import { Profile, StudioDetail } from "./features/Portfolio";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api, MAX_UPLOAD_BYTES } from "./api";
+import { api, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
@@ -189,7 +189,7 @@ function App() {
       await load();
     } catch (error) {
       if ((action === "deliver" || action === "pass") && error instanceof TypeError) {
-        throw Error("저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.");
+        throw new UnconfirmedSaveError();
       }
       throw error;
     }
@@ -285,6 +285,7 @@ function App() {
       return (
         <Project
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
+          refresh={load}
         />
       );
     return (
