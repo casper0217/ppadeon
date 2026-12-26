@@ -56,6 +56,20 @@ python -m backend.storage_audit supabase
 
 SQLite는 읽기 전용으로 열고 PostgreSQL은 읽기 전용 트랜잭션으로 조회합니다. 사진 바이트를 내려받거나 파일을 삭제하지 않습니다. DB와 저장소 목록의 조회 시점은 서로 다를 수 있으므로 업로드가 끝난 뒤 미확인 항목을 다시 점검합니다. 종료 코드는 확정 항목 없음 `0`, 불일치 발견 `1`, 점검 실패 `2`입니다. 저장소 목록 조회 중 실패하면 부분 보고서를 출력하지 않습니다.
 
+### 사진 업로드·납품·승인본 ZIP 로그
+
+사진 업로드, 프로젝트 요청, 승인본 ZIP 응답의 `X-Request-ID`는 서버에서 생성합니다. 업로드·납품·ZIP의 `media_request` 로그에서 같은 `request_id`를 검색합니다. 서로 다른 요청은 업로드 로그의 `photo_id`, 납품 로그 `photo_links`의 사진·컷 ID, ZIP 실패 로그의 사진·컷 ID로 연결합니다. `cut_index`는 작업지시와 같은 0부터 시작하는 순서입니다.
+
+| 확인할 로그 | 의미 |
+| --- | --- |
+| `photo_upload` / `storage_put` | 사진 저장소 업로드 단계 실패. 원격 응답이 유실되면 `storage_write_unconfirmed`로 기록한다. |
+| `photo_upload` 또는 `delivery` / `db_commit` | DB 저장 결과를 확인하는 단계의 실패. 업로드 복구 결과는 `recovery`에서 확인한다. |
+| `approved_zip` / `approval_reference` 또는 `approval_record` | 승인된 사진의 주소가 잘못됐거나 프로젝트와 연결된 사진 행이 없다. |
+| `approved_zip` / `storage_get` | 승인 기록을 확인한 뒤 사진 파일을 읽는 단계에서 실패했다. |
+| `approved_zip` / `zip_stream` | ZIP 전송 단계. `sent`는 서버가 응답을 끝까지 넘긴 상태이며, 전송 중단은 `interrupted`로 구분한다. |
+
+구조화 로그에는 사진 원본 이름, 본문, 쿠키, API 키와 서명된 다운로드 URL을 넣지 않습니다.
+
 ## 3. 이관과 복구 연습
 
 신규 공개 서비스에 내부 테스트 계정과 사진을 옮길 필요가 없다면 **빈 운영 DB로 시작**합니다. 기존 업무 데이터를 승계해야 할 때만 아래 절차를 적용합니다.

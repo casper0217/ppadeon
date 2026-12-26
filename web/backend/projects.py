@@ -22,6 +22,7 @@ from .core import (
     write_transaction,
 )
 from .media import asset, delivery_photo_digest
+from .media_trace import request_trace
 
 router = APIRouter()
 
@@ -217,11 +218,17 @@ def schedule(b, keys):
 
 @router.post("/api/job")
 def job(b: dict, req: Request):
+    trace = request_trace(req, "delivery" if b.get("action") == "deliver" else "project_request")
+    trace.stage = "db_connect"
     with write_transaction(req) as db:
-        return update_job(b, me(req, db), db)
+        trace.stage = "authorization"
+        result = update_job(b, me(req, db), db, trace)
+        trace.stage = "db_commit"
+    trace.stage = "complete"
+    return result
 
 
-def update_job(b, u, db):
+def update_job(b, u, db, trace):
     require(u)
     action = b.get("action")
     receipt = None
@@ -311,6 +318,8 @@ def update_job(b, u, db):
         status = "견적 요청"
     else:
         id = positive_id(b.get("id"))
+        trace.project_id = id
+        trace.stage = "project_lookup"
         row = db.execute(
             locked("SELECT * FROM jobs WHERE id=? AND (studio=? OR brand=?)"),
             (id, u["id"], u["id"]),
@@ -319,6 +328,8 @@ def update_job(b, u, db):
         j = decode(row["doc"])
         status = j["status"]
         version = b.get("version")
+        trace.stage = "revision_check"
+        trace.revision = version if type(version) is int and version >= 0 else None
         if action in ("deliver", "pass") and type(version) is int and version >= 0:
             target = b.get("photos" if action == "deliver" else "index")
             request = json.dumps([u["id"], action, target], sort_keys=True)
@@ -328,6 +339,7 @@ def update_job(b, u, db):
                 version < len(j["events"])
                 and j["events"][version].get("receipt") == receipt
             ):
+                trace.recovery = "idempotent_replay"
                 return id
         check(
             len(j["events"]) == version,
@@ -398,6 +410,7 @@ def update_job(b, u, db):
             allow("studio", "샘플 승인")
             status = "본 촬영"
         elif action == "deliver":
+            trace.stage = "delivery_validation"
             allow("studio", "본 촬영", "수정 요청")
             photos = b.get("photos")
             check(isinstance(photos, dict), "컷별로 제출할 사진을 선택해 주세요.")
@@ -415,6 +428,7 @@ def update_job(b, u, db):
             prepared = {}
             seen = {}
             for i in required:
+                trace.select_cut(j, i)
                 label = j["cuts"][i]
                 path = photos[str(i)]
                 check(
@@ -422,7 +436,8 @@ def update_job(b, u, db):
                     f"{label}에 제출할 사진을 확인해 주세요.",
                 )
                 path = path.strip()
-                digest = delivery_photo_digest(path, u, db, id, label)
+                digest = delivery_photo_digest(path, u, db, id, label, trace)
+                trace.stage = "delivery_validation"
                 previous = seen.get(digest)
                 check(
                     previous is None,
@@ -430,6 +445,10 @@ def update_job(b, u, db):
                 )
                 seen[digest] = label
                 prepared[i] = path
+                trace.photo_links.append(
+                    {"cut_index": i, "cut_id": trace.cut_id, "photo_id": trace.photo_id}
+                )
+            trace.clear_cut()
             for i, path in prepared.items():
                 j["files"][i].append(dict(photo=path, result="대기"))
             status = "납품 검수"
@@ -466,5 +485,6 @@ def update_job(b, u, db):
     if receipt:
         event["receipt"] = receipt
     j["events"].append(event)
+    trace.stage = "db_update"
     db.execute("UPDATE jobs SET doc=? WHERE id=?", (encode(j), id))
     return id

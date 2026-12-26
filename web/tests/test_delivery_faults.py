@@ -1,7 +1,11 @@
+import asyncio
+import json
+import logging
 from contextlib import contextmanager
 from datetime import date
 from io import BytesIO
 from sqlite3 import OperationalError
+from tempfile import SpooledTemporaryFile
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -9,6 +13,24 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from starlette.requests import ClientDisconnect
+
+
+@pytest.fixture
+def media_logs(caplog):
+    logger_name = "uvicorn.error.ppadeon.media"
+    caplog.set_level(logging.INFO, logger=logger_name)
+
+    def for_request(response=None):
+        records = [json.loads(record.getMessage()) for record in caplog.records if record.name == logger_name]
+        if response is None:
+            return records
+        request_id = response.headers["x-request-id"]
+        matching = [entry for entry in records if entry["request_id"] == request_id]
+        assert len(matching) == 1
+        return matching[0]
+
+    return for_request
 
 
 @pytest.fixture
@@ -89,7 +111,10 @@ def delivery(tmp_path, monkeypatch):
             studio=1,
             budget="협의",
             criteria="흰 배경",
-            cuts="A,B,C,D,E",
+            products=[
+                {"name": "제품 A", "views": [{"label": "정면", "count": 2}]},
+                {"name": "제품 B", "views": [{"label": "후면", "count": 3}]},
+            ],
             **dates,
         )
         act(
@@ -145,11 +170,30 @@ def photo_ids(core):
         return {row["id"] for row in db.execute("SELECT id FROM photos")}
 
 
-def test_upload_storage_outage_leaves_no_photo(delivery):
+def test_upload_storage_outage_leaves_no_photo(delivery, media_logs):
     before = photo_ids(delivery.core)
     delivery.faults.add("POST")
-    assert delivery.upload("blue").status_code == 503
+    response = delivery.upload("blue")
+    assert response.status_code == 503
     assert photo_ids(delivery.core) == delivery.objects.keys() == before
+    event = media_logs(response)
+    assert event["stage"] == "storage_put" and event["outcome"] == "failed"
+    assert event["recovery"] == "storage_write_unconfirmed"
+    assert event["project_id"] == 1 and "photo_id" in event
+
+
+def test_upload_validation_uses_server_request_id_without_original_filename(delivery, media_logs):
+    response = delivery.studio.post(
+        "/api/upload?job=1",
+        headers={"X-Request-ID": "untrusted-id"},
+        files={"file": ("private-original.png", b"invalid photo")},
+    )
+    assert response.status_code == 400
+    event = media_logs(response)
+    assert event["request_id"] != "untrusted-id"
+    assert event["stage"] == "photo_validation"
+    assert "private-original.png" not in json.dumps(event)
+    assert "photo_id" not in event
 
 
 def test_failed_photo_insert_removes_stored_object(delivery, monkeypatch):
@@ -173,21 +217,26 @@ def test_failed_photo_insert_removes_stored_object(delivery, monkeypatch):
 
 
 @pytest.mark.parametrize("committed", [False, True])
-def test_upload_commit_failure_reconciles_object(delivery, monkeypatch, committed):
+def test_upload_commit_failure_reconciles_object(delivery, monkeypatch, committed, media_logs):
     before = photo_ids(delivery.core)
     fail_next_commit(monkeypatch, delivery.core, committed=committed)
     response = delivery.upload("blue")
     assert response.status_code == (200 if committed else 503)
     expected = before | {response.json().rsplit("/", 1)[-1]} if committed else before
     assert photo_ids(delivery.core) == delivery.objects.keys() == expected
+    event = media_logs(response)
+    assert event["stage"] == "db_commit"
+    assert event["recovery"] == ("commit_confirmed" if committed else "object_removed")
+    assert event["outcome"] == ("recovered" if committed else "failed")
     if committed:
         assert delivery.studio.get(response.json()).status_code == 200
 
 
-def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkeypatch):
+def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkeypatch, media_logs):
     def uploaded(color):
         response = delivery.upload(color)
         assert response.status_code == 200, response.text
+        assert media_logs(response)["photo_id"] == response.json().rsplit("/", 1)[-1]
         return response.json()
 
     original = [
@@ -206,13 +255,26 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
         "photos": {str(i): photo for i, photo in enumerate(original)},
     }
     delivery.faults.add("GET")
-    assert delivery.studio.post("/api/job", json=payload).status_code == 503
+    digest_failed = delivery.studio.post("/api/job", json=payload)
+    assert digest_failed.status_code == 503
+    assert media_logs(digest_failed)["stage"] == "storage_get"
     assert delivery.state() == before
     delivery.faults.clear()
     fail_next_commit(monkeypatch, delivery.core, committed=False)
-    assert delivery.studio.post("/api/job", json=payload).status_code == 503
+    commit_failed = delivery.studio.post("/api/job", json=payload)
+    assert commit_failed.status_code == 503
+    assert media_logs(commit_failed)["stage"] == "db_commit"
     assert delivery.state() == before
-    assert delivery.studio.post("/api/job", json=payload).status_code == 200
+    accepted = delivery.studio.post("/api/job", json=payload)
+    assert accepted.status_code == 200
+    assert media_logs(accepted)["photo_links"] == [
+        {
+            "cut_index": index,
+            "cut_id": before["cutDetails"][index]["id"],
+            "photo_id": path.rsplit("/", 1)[-1],
+        }
+        for index, path in enumerate(original)
+    ]
 
     for index in range(4):
         delivery.act(delivery.brand, "pass", index=index)
@@ -237,13 +299,44 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
     assert len(completed["events"]) == len(after["events"]) + 1
 
     url = "/api/jobs/1/approved-photos.zip"
-    delivery.faults.add(("GET", revised.split("/")[-1]))
+    revised_key = revised.split("/")[-1]
+    with delivery.core.transaction() as db:
+        row = db.execute("SELECT * FROM photos WHERE id=?", (revised_key,)).fetchone()
+        db.execute("DELETE FROM photos WHERE id=?", (revised_key,))
+    missing_record = delivery.brand.get(url)
+    assert missing_record.status_code == 404
+    assert media_logs(missing_record)["stage"] == "approval_record"
+    assert media_logs(missing_record)["photo_id"] == revised_key
+    with delivery.core.transaction() as db:
+        db.execute("INSERT INTO photos (id,owner,job,public,content_digest) VALUES(?,?,?,?,?)", tuple(row))
+
+    with delivery.core.transaction() as db:
+        saved_doc = db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()["doc"]
+        invalid = json.loads(saved_doc)
+        invalid["files"][4][-1].pop("photo")
+        db.execute("UPDATE jobs SET doc=? WHERE id=1", (json.dumps(invalid),))
+    invalid_reference = delivery.brand.get(url)
+    assert invalid_reference.status_code == 404
+    assert media_logs(invalid_reference)["stage"] == "approval_reference"
+    assert media_logs(invalid_reference)["cut_index"] == 4
+    with delivery.core.transaction() as db:
+        db.execute("UPDATE jobs SET doc=? WHERE id=1", (saved_doc,))
+
+    delivery.faults.add(("GET", revised_key))
     failed = delivery.brand.get(url)
     assert failed.status_code == 503
     assert "content-disposition" not in failed.headers
+    failure = media_logs(failed)
+    assert failure["operation"] == "approved_zip"
+    assert failure["stage"] == "storage_get"
+    assert failure["photo_id"] == revised_key
+    assert failure["cut_id"] == completed["cutDetails"][4]["id"]
+    assert failure["cut_index"] == 4 and failure["cut_version"] == 2
     delivery.faults.clear()
     archive = delivery.brand.get(url)
     assert archive.status_code == 200
+    assert media_logs(archive)["outcome"] == "sent"
+    assert media_logs(archive)["body_bytes_sent"] == len(archive.content)
     names = [f"cut-{i:02d}-v1.png" for i in range(1, 5)] + ["cut-05-v2.png"]
     with ZipFile(BytesIO(archive.content)) as bundle:
         assert bundle.namelist() == names
@@ -251,3 +344,35 @@ def test_five_cut_delivery_recovers_and_downloads_final_archive(delivery, monkey
             delivery.objects[photo.split("/")[-1]] for photo in [*original[:4], revised]
         ]
     assert delivery.state() == completed
+
+
+def test_interrupted_zip_closes_temporary_buffer_and_logs_failure(media_logs):
+    from backend.media import ApprovedZipResponse
+    from backend.media_trace import MediaTraceMiddleware
+
+    output = SpooledTemporaryFile(max_size=1)
+    output.write(b"fake archive bytes")
+    output.seek(0)
+    response = ApprovedZipResponse(output, 1)
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            raise OSError("simulated client disconnect")
+        assert any(key == b"x-request-id" for key, _ in message["headers"])
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    app = MediaTraceMiddleware(response)
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/jobs/1/approved-photos.zip",
+        "asgi": {"spec_version": "2.4"},
+    }
+    with pytest.raises(ClientDisconnect):
+        asyncio.run(app(scope, receive, send))
+    assert output.closed
+    event, = media_logs()
+    assert event["stage"] == "zip_stream" and event["outcome"] == "interrupted"
+    assert event["status"] == 200 and event["body_bytes_sent"] == 0
