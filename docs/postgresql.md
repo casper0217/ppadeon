@@ -38,6 +38,24 @@
 - 웹 납품 API 배포 전에 [사진 파일 해시 마이그레이션](../supabase/migrations/20261226000100_photo_content_digest.sql)을 적용합니다. 새 업로드는 저장한 파일 해시로 한 번의 제출에 같은 파일이 들어갔는지 확인합니다. 이전 사진은 제출할 때 기존 파일의 해시를 계산합니다.
 - [통합 테스트](../web/tests/cloud_flow.py)는 실제 PostgreSQL과 모의 Storage·인증 응답을 사용합니다. 운영 데이터 복원, 실제 외부 서비스와의 통신은 별도로 검증해야 합니다.
 
+### 사진 저장 불일치 점검
+
+`web` 폴더에서 [읽기 전용 점검 도구](../web/backend/storage_audit.py)를 실행합니다. 로컬 점검에는 서로 대응하는 기존 SQLite 파일과 사진 폴더를 명시합니다. Supabase 점검은 같은 프로젝트의 PostgreSQL·비공개 Storage 연결 설정을 준비한 뒤 명시적으로 실행합니다.
+
+```powershell
+python -m backend.storage_audit local --db data/demo-v24/web.sqlite --storage-dir data/demo-v24
+python -m backend.storage_audit supabase
+```
+
+| JSON 항목 | 의미 |
+| --- | --- |
+| `approvedWithoutFile` | 승인된 샘플 또는 납품 사진이 저장 목록에 없음. `hasPhotoRecord`는 사진 DB 행의 존재 여부를 나타낸다. |
+| `fileWithoutPhotoRecord` | 빠던 사진 파일명 형식의 파일이 있으나 사진 DB 행이 없음. `hasProjectReference`가 참이면 프로젝트 문서가 이 파일을 여전히 참조한다. |
+| `deferredObjects` | 사진 DB 행이 없고, 최근 15분 이내 파일이거나 시각을 알 수 없어 재확인이 필요한 항목. |
+| `invalidApprovalReferences` | 승인 기록에 빠던 사진 주소가 없거나 주소 형식이 잘못되어 파일 대조가 불가능한 항목. |
+
+SQLite는 읽기 전용으로 열고 PostgreSQL은 읽기 전용 트랜잭션으로 조회합니다. 사진 바이트를 내려받거나 파일을 삭제하지 않습니다. DB와 저장소 목록의 조회 시점은 서로 다를 수 있으므로 업로드가 끝난 뒤 미확인 항목을 다시 점검합니다. 종료 코드는 확정 항목 없음 `0`, 불일치 발견 `1`, 점검 실패 `2`입니다. 저장소 목록 조회 중 실패하면 부분 보고서를 출력하지 않습니다.
+
 ## 3. 이관과 복구 연습
 
 신규 공개 서비스에 내부 테스트 계정과 사진을 옮길 필요가 없다면 **빈 운영 DB로 시작**합니다. 기존 업무 데이터를 승계해야 할 때만 아래 절차를 적용합니다.

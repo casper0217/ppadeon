@@ -9,6 +9,9 @@ from fastapi import HTTPException
 from . import cloud
 from .cloud import BUCKET
 
+PHOTO_KEY = re.compile(r"[0-9a-f]{36}\.(?:jpg|png)")
+LIST_PAGE_SIZE = 100
+
 
 def bucket_name():
     return "ppadeon-demo-private" if cloud.DEMO_POSTGRES else BUCKET
@@ -51,9 +54,42 @@ def check_bucket():
 
 
 def content_type(key):
-    if not re.fullmatch(r"[0-9a-f]{36}\.(jpg|png)", key):
+    if not PHOTO_KEY.fullmatch(key):
         raise HTTPException(404, "사진을 찾을 수 없습니다.")
     return "image/png" if key.endswith(".png") else "image/jpeg"
+
+
+def list_root_objects():
+    offset = 0
+    seen = set()
+    while True:
+        page = _request(
+            "POST",
+            f"object/list/{bucket_name()}",
+            json={
+                "prefix": "",
+                "limit": LIST_PAGE_SIZE,
+                "offset": offset,
+                "sortBy": {"column": "name", "order": "asc"},
+            },
+        ).json()
+        if not isinstance(page, list) or len(page) > LIST_PAGE_SIZE:
+            raise ValueError("Storage object listing returned an invalid page")
+        for item in page:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("name"), str)
+                or "id" not in item
+            ):
+                raise ValueError("Storage object listing returned an invalid entry")
+            if item["name"] in seen:
+                raise ValueError("Storage object listing changed during pagination")
+            seen.add(item["name"])
+            if item["id"] is not None:
+                yield item
+        if len(page) < LIST_PAGE_SIZE:
+            return
+        offset += len(page)
 
 
 def put(key, raw):

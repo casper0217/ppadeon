@@ -73,7 +73,7 @@ class Database:
 
 
 @contextmanager
-def transaction(*, history=False):
+def transaction(*, history=False, read_only=False):
     import psycopg
     from psycopg.rows import dict_row
 
@@ -94,6 +94,8 @@ def transaction(*, history=False):
             connect_timeout=8,
             prepare_threshold=None,
         ) as conn:
+            if read_only:
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             conn.execute("SET LOCAL search_path = pg_catalog, " + schemas)
             conn.execute("SET LOCAL lock_timeout = '5s'")
             conn.execute("SET LOCAL statement_timeout = '15s'")
