@@ -1,4 +1,6 @@
+from contextlib import contextmanager
 from datetime import date
+from uuid import uuid4
 import pytest
 
 
@@ -23,6 +25,58 @@ def _clients(tmp_path, monkeypatch):
         return c
 
     return client
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, committed):
+    psycopg = pytest.importorskip("psycopg")
+    client = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot
+
+    rows = []
+    calls = []
+    transactions = []
+
+    class History:
+        def execute(self, statement, params=()):
+            self.row = None
+            if "SELECT id, question" in statement:
+                self.row = rows[0] if rows else None
+            if "INSERT INTO chat_turns" in statement:
+                self.pending = {
+                    "id": 1, "question": params[2],
+                    "response": params[3].obj, "deleted_at": None,
+                }
+                self.row = self.pending
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    @contextmanager
+    def history():
+        db = History()
+        transactions.append(db)
+        yield db
+        first = len(transactions) == 1
+        if hasattr(db, "pending") and (committed or not first):
+            rows.append(db.pending)
+        if first:
+            raise psycopg.OperationalError("simulated connection loss")
+
+    def answer(*args):
+        calls.append(args)
+        return "검증용 답변"
+
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
+    monkeypatch.setattr(chatbot, "_history_transaction", history)
+    monkeypatch.setattr(chatbot, "_ask_llm", answer)
+    payload = {"message": "저장 재시도 검증", "requestId": str(uuid4())}
+    for _ in range(2):
+        response = client.post("/api/chatbot", json=payload)
+        assert response.status_code == 200
+        assert response.json()["turnId"] == 1
+    assert len(calls) == len(rows) == 1
 
 
 def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
