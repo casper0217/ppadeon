@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
@@ -196,6 +196,125 @@ try {
   await page.getByText(/시연용 견적 화면 문의/).waitFor();
   assert.equal(await open.count(), 0);
   console.log("PASS support: retry after lost response keeps one inquiry in the admin inbox");
+
+  await signIn(9, "/brand");
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const studioSession = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-ppadeon": "web" } });
+  assert.equal((await studioSession.request.post("/api/auth", { data: { mode: "demo", id: 1 } })).status(), 200);
+  const day = new Date();
+  day.setDate(day.getDate() + 1);
+  const today = day.toLocaleDateString("sv-SE");
+  const dates = { sample: today, shoot: today, due: today };
+  const created = await api("/api/job", {
+    action: "new", studio: 1, title: "챗봇 다음 작업 가상 의뢰",
+    budget: "협의", criteria: "흰 배경", cuts: "정면", ...dates,
+  });
+  assert.equal(created.status(), 200);
+  const jobId = await created.json();
+  const act = async (client, action, fields = {}) => {
+    const state = await (await context.request.get("/api/state")).json();
+    const version = state.jobs.find((job) => job.id === jobId).events.length;
+    const result = await client.post("/api/job", {
+      headers: { "x-ppadeon": "web" }, data: { id: jobId, version, action, ...fields },
+    });
+    assert.equal(result.status(), 200, await result.text());
+  };
+  await act(studioSession.request, "quote", {
+    ...dates, valid: today, arrival: today, reply: today,
+    testCost: 0, mainCost: 1000, editCost: 0, otherCost: 0, terms: "가상 의뢰",
+  });
+  await act(context.request, "approve");
+  await act(context.request, "send");
+  await act(studioSession.request, "receive");
+  await open.click();
+  const waiting = await chooseQuick(quickQuestions[2]);
+  assert.deepEqual(waiting.actions, [{
+    label: "프로젝트 상태 보기", page: "brand", jobId, projectAction: "project_status",
+  }]);
+  const raw = execFileSync(process.env.PYTHON || "python", [
+    "-c", "from PIL import Image; import sys; Image.new('RGB',(12,12),'blue').save(sys.stdout.buffer,'PNG')",
+  ]);
+  const uploaded = await studioSession.request.post("/api/upload?job=" + jobId, {
+    multipart: { file: { name: "sample.png", mimeType: "image/png", buffer: raw } },
+  });
+  assert.equal(uploaded.status(), 200);
+  await act(studioSession.request, "sample", { photo: await uploaded.json() });
+  await button("프로젝트 상태 보기").click();
+  await chat.getByText("프로젝트 상태가 바뀌었어요. 최신 안내를 확인해 주세요.").waitFor();
+  assert.equal(await button("프로젝트 상태 보기").count(), 0);
+  await button("샘플 검수로 이동").click();
+  await page.waitForURL("**/brand#" + jobId);
+  await page.getByRole("button", { name: "샘플 승인", exact: true }).waitFor();
+
+  await open.click();
+  await chooseQuick(quickQuestions[2]);
+  const adminSession = await browser.newContext({ baseURL, extraHTTPHeaders: { "x-ppadeon": "web" } });
+  assert.equal((await adminSession.request.post("/api/auth", { data: { mode: "demo", id: 10 } })).status(), 200);
+  const toggleBrand = async (active) => {
+    const response = await adminSession.request.post("/api/toggle", {
+      data: { id: 9, active, reason: "프로젝트 추천 권한 검증" },
+    });
+    assert.equal(response.status(), 200);
+  };
+  await toggleBrand(1);
+  try {
+    await button("샘플 검수로 이동").click();
+    await chat.getByText("이 프로젝트는 현재 열 수 없어요.", { exact: true }).waitFor();
+    assert.equal(await button("샘플 검수로 이동").count(), 0);
+  } finally {
+    await toggleBrand(0);
+  }
+  await adminSession.close();
+  await studioSession.close();
+  console.log("PASS project: stale action refreshed, correct project opened, revoked action removed");
+
+  await button("챗봇 닫기").click();
+  await open.click();
+  const draftInput = chat.getByRole("textbox", { name: "챗봇에게 질문하기" });
+  const nextFreeReply = (question) => page.waitForResponse((response) => {
+    const r = response.request();
+    return new URL(r.url()).pathname === "/api/chatbot" && r.method() === "POST"
+      && r.postDataJSON().message === question && !r.postDataJSON().quickAction;
+  });
+  for (const [failure, question, label] of [
+    [504, "가상 시간 초과 질문", /답변 시간이 초과됐어요/],
+    [502, "가상 모델 장애 질문", /답변을 가져오지 못했어요/],
+  ]) {
+    const draft = " " + question + " ";
+    await draftInput.fill(draft);
+    const waitingForFailure = nextFreeReply(question);
+    await button("질문 보내기").click();
+    const dropped = await waitingForFailure;
+    assert.equal(dropped.status(), failure);
+    await chat.locator(".chatbotError").filter({ hasText: label }).waitFor();
+    assert.equal(await draftInput.inputValue(), draft);
+
+    const quick = await chooseQuick(quickQuestions[2]);
+    assert.equal(quick.actions[0].jobId, jobId);
+    assert.equal(await draftInput.inputValue(), draft);
+    if (failure === 504) {
+      await button("샘플 검수로 이동").click();
+      await chat.waitFor({ state: "hidden" });
+      await open.click();
+      assert.equal(await draftInput.inputValue(), draft);
+      await button("운영사 고객센터 문의 열기").click();
+      await chat.getByRole("textbox", { name: "답변받을 이메일" }).fill("demo@example.test");
+      await chat.getByRole("textbox", { name: "고객센터 문의 내용" }).fill("가상 모델 장애 이후 문의");
+      await button("문의 접수").click();
+      await chat.getByText("운영사 고객센터에 문의가 접수되었습니다.", { exact: true }).waitFor();
+      assert.equal(await draftInput.inputValue(), draft);
+    }
+
+    const waitingForRetry = nextFreeReply(question);
+    await button("질문 보내기").click();
+    const retry = await waitingForRetry;
+    assert.equal(retry.status(), 200);
+    assert.equal(retry.request().postDataJSON().requestId, dropped.request().postDataJSON().requestId);
+    await page.waitForFunction(() => document.querySelector(".chatbotForm textarea")?.value === "");
+    await chat.getByText("촬영 관리에서 프로젝트 상태와 다음 단계를 확인할 수 있어요.", { exact: true }).last().waitFor();
+    assert.equal(await draftInput.inputValue(), "");
+  }
+  console.log("PASS model 504/502: draft preserved across project and support, retry reused request ID");
 
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);

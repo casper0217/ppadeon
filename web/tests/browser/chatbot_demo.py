@@ -7,10 +7,16 @@ import time
 from tempfile import TemporaryDirectory
 
 import uvicorn
+from fastapi import HTTPException
+
+
+FAIL_ONCE = {"가상 시간 초과 질문": 504, "가상 모델 장애 질문": 502}
 
 
 def demo_answer(_instructions, _history, message):
     time.sleep(float(os.getenv("CHATBOT_TEST_MODEL_DELAY", "0")))
+    if failure := FAIL_ONCE.pop(message, None):
+        raise HTTPException(failure, "가상 모델 장애 응답")
     if "레퍼런스" in message:
         return "매트한 아이보리 배경과 부드러운 측광으로 세럼 패키지의 질감을 살려보세요."
     if "스튜디오" in message:

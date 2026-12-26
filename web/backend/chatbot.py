@@ -20,7 +20,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cloud
@@ -37,6 +37,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 MAX_HISTORY = 10
 RATE_LIMIT = 20
 RATE_WINDOW_SECONDS = 300
+MODEL_TIMEOUT_MESSAGE = "모델 응답 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요."
 
 _rate_lock = threading.Lock()
 _rate_hits: dict[int, deque[float]] = defaultdict(deque)
@@ -436,6 +437,72 @@ BRAND_ACTIONS = {
     "완료": "승인본을 내려받고, 제품 반환이 필요하면 반환 상태를 확인하세요.",
 }
 
+PROJECT_LINKS = {
+    "견적 검토": ("quote_review", "견적 검토로 이동"),
+    "제품 전달 대기": ("product_delivery", "제품 전달로 이동"),
+    "샘플 검토": ("sample_review", "샘플 검수로 이동"),
+    "납품 검수": ("delivery_review", "납품 검수로 이동"),
+    "완료": ("approved_zip", "승인본 ZIP 받으러 가기"),
+}
+STUDIO_PENDING = {
+    "견적 요청", "재견적 요청", "제품 수령 대기", "샘플 촬영", "샘플 수정",
+    "샘플 승인", "본 촬영", "수정 요청",
+}
+
+
+def _project_answer(db, brand_id, job_id=None):
+    if job_id is None:
+        row = db.execute(
+            """SELECT id, doc FROM jobs WHERE brand=?
+               ORDER BY CASE
+                 WHEN doc->>'status' IN ('견적 검토','제품 전달 대기','샘플 검토','납품 검수') THEN 0
+                 WHEN doc->>'status' IN ('거절','철회') THEN 2 ELSE 1
+               END, id DESC LIMIT 1""",
+            (brand_id,),
+        ).fetchone()
+        if not row:
+            return {
+                "answer": "아직 촬영 의뢰가 없어요. 스튜디오를 찾고 촬영을 의뢰해 보세요.",
+                "actions": [{"label": "스튜디오 찾아보기", "page": "explore"}],
+                "references": [],
+            }
+    else:
+        row = db.execute("SELECT id, doc FROM jobs WHERE id=? AND brand=?", (job_id, brand_id)).fetchone()
+        require(row, "프로젝트를 찾을 수 없습니다.", 404)
+
+    summary = _job_summary(row)
+    doc = decode(row["doc"])
+    status = summary["status"]
+    link = PROJECT_LINKS.get(status)
+    if status == "샘플 검토":
+        samples = doc.get("samples") or []
+        if not samples or not isinstance(samples[-1], dict) or not samples[-1].get("photo"):
+            link = None
+    elif status == "납품 검수" and not summary["waitingCuts"]:
+        link = None
+    elif status == "완료" and (
+        not summary["cutCount"] or summary["approvedCuts"] != summary["cutCount"]
+        or len(doc.get("files") or []) != summary["cutCount"]
+        or any(not versions[-1].get("photo") for versions in doc["files"])
+    ):
+        link = None
+
+    if link is not None:
+        kind, label = link
+        detail = BRAND_ACTIONS[status]
+    else:
+        kind, label = "project_status", "프로젝트 상태 보기"
+        detail = (
+            "스튜디오의 처리를 기다리는 단계예요. 프로젝트에서 진행 상황을 확인할 수 있어요."
+            if status in STUDIO_PENDING else "프로젝트 화면에서 현재 상태를 확인해 주세요."
+        )
+    title = re.sub(r"([\\`*_{}\[\]()<>])", r"\\\1", summary["title"] or "프로젝트")
+    return {
+        "answer": f"{title} · {status or '상태 확인'}. {detail}",
+        "actions": [{"label": label, "page": "brand", "jobId": summary["id"], "projectAction": kind}],
+        "references": [],
+    }
+
 
 def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
     actions = []
@@ -493,13 +560,6 @@ def _quick_answer(action, message, jobs, studios):
             if matches else "조건에 맞는 촬영 후보가 없어요. 스튜디오 목록에서 직접 찾아보세요."
         )
         actions = [item for item in actions if "studioId" in item or item.get("page") == "explore"]
-    elif action == "project":
-        pending = [job for job in jobs if job["status"] in BRAND_ACTIONS and job["status"] != "완료"]
-        answer = "\n".join(
-            f"- 프로젝트 #{job['id']} · {job['status']}. {BRAND_ACTIONS[job['status']]}"
-            for job in pending[:5]
-        ) or "최근 프로젝트에서 바로 처리할 항목을 찾지 못했어요. 촬영 관리에서 진행 상황을 확인할 수 있어요."
-        actions = [item for item in actions if item.get("page") == "brand"]
     else:
         answer = "아래 버튼으로 문의를 작성할 수 있어요. 확인이 필요한 내용과 답변받을 이메일을 남겨 주세요."
         actions = [item for item in actions if item.get("support")]
@@ -540,15 +600,18 @@ def _instructions(brand_name: str, jobs: list[dict], studios: list[dict]) -> str
 """
 
 
-def _extract_text(payload: dict) -> str:
-    text = payload.get("output_text")
+def _response_items(payload, key):
+    value = payload.get(key) if isinstance(payload, dict) else None
+    return value if isinstance(value, list) else []
+
+
+def _extract_text(payload) -> str:
+    text = payload.get("output_text") if isinstance(payload, dict) else None
     if isinstance(text, str) and text.strip():
         return text.strip()
     parts = []
-    for item in payload.get("output") or []:
-        if not isinstance(item, dict):
-            continue
-        for content in item.get("content") or []:
+    for item in _response_items(payload, "output"):
+        for content in _response_items(item, "content"):
             if isinstance(content, dict) and isinstance(content.get("text"), str):
                 parts.append(content["text"])
     return "\n".join(parts).strip()
@@ -582,6 +645,8 @@ def _ask_openai(instructions: str, history: list[ChatMessage], message: str) -> 
         )
         response.raise_for_status()
         payload = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, MODEL_TIMEOUT_MESSAGE) from None
     except (httpx.HTTPError, ValueError):
         require(
             False, "챗봇 답변을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.", 502
@@ -595,13 +660,12 @@ def _ask_openai(instructions: str, history: list[ChatMessage], message: str) -> 
     return answer
 
 
-def _extract_gemini_text(payload: dict) -> str:
+def _extract_gemini_text(payload) -> str:
     parts = []
-    for candidate in payload.get("candidates") or []:
+    for candidate in _response_items(payload, "candidates"):
         if not isinstance(candidate, dict):
             continue
-        content = candidate.get("content") or {}
-        for part in content.get("parts") or []:
+        for part in _response_items(candidate.get("content"), "parts"):
             if (
                 isinstance(part, dict)
                 and not part.get("thought")
@@ -640,6 +704,8 @@ def _ask_gemini(instructions: str, history: list[ChatMessage], message: str) -> 
         )
         response.raise_for_status()
         payload = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, MODEL_TIMEOUT_MESSAGE) from None
     except (httpx.HTTPError, ValueError):
         require(
             False, "챗봇 답변을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.", 502
@@ -681,6 +747,8 @@ def _ask_muse(instructions: str, history: list[ChatMessage], message: str) -> st
         )
         response.raise_for_status()
         payload = response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, MODEL_TIMEOUT_MESSAGE) from None
     except (httpx.HTTPError, ValueError):
         require(
             False, "챗봇 답변을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.", 502
@@ -699,8 +767,8 @@ def _ask_llm(instructions: str, history: list[ChatMessage], message: str) -> str
     ask = {"muse": _ask_muse, "gemini": _ask_gemini, "ollama": _ask_ollama}.get(provider, _ask_openai)
     try:
         return ask(instructions, history, message)
-    except Exception as error:  # retry once on a transient empty/failed reply
-        if getattr(error, "status_code", None) != 502:
+    except HTTPException as error:
+        if error.status_code != 502:
             raise
         return ask(instructions, history, message)
 
@@ -719,9 +787,15 @@ def _ask_ollama(instructions: str, history: list[ChatMessage], message: str) -> 
         )
         response.raise_for_status()
         payload = response.json()
-        answer = payload.get("message", {}).get("content", "").strip()
-    except (httpx.HTTPError, ValueError, AttributeError):
+    except httpx.TimeoutException:
+        raise HTTPException(504, MODEL_TIMEOUT_MESSAGE) from None
+    except httpx.HTTPError:
         require(False, "로컬 모델 서버에 연결하지 못했습니다. Ollama 실행 상태와 모델을 확인해 주세요.", 503)
+    except ValueError:
+        payload = None
+    reply = payload.get("message") if isinstance(payload, dict) else None
+    content = reply.get("content") if isinstance(reply, dict) else None
+    answer = content.strip() if isinstance(content, str) else ""
     require(bool(answer), "로컬 모델의 답변이 비어 있습니다. 다시 시도해 주세요.", 502)
     return answer
 
@@ -734,6 +808,7 @@ def chatbot(body: ChatRequest, req: Request):
     check(bool(body.message.strip()), "질문을 입력해 주세요.")
     check(not body.quickAction or QUICK_QUESTIONS[body.quickAction] == body.message,
           "추천 질문이 올바르지 않습니다.")
+    project_quick = body.quickAction == "project"
     with transaction() as db:
         u = db.execute(
             "SELECT users.* FROM users JOIN sessions ON users.id=uid"
@@ -746,24 +821,20 @@ def chatbot(body: ChatRequest, req: Request):
             "구독이 중지되어 챗봇을 사용할 수 없습니다. 관리자에게 복구를 요청하세요.",
         )
         _check_rate_limit(u["id"])
-        rows = db.execute(
-            "SELECT id, doc FROM jobs WHERE brand=? ORDER BY id DESC LIMIT 20",
-            (u["id"],),
-        ).fetchall()
-        jobs = [_job_summary(row) for row in rows]
-        studio_rows = db.execute(
-            "SELECT * FROM users WHERE role='studio' AND active=1 ORDER BY id"
-        ).fetchall()
-        all_studios = [
-            _studio_summary(row) for row in studio_rows if public(row).get("cover")
-        ]
-        brand_name = _clean(u["name"], 40)
-    matched = _matched_studios(body.message, all_studios)
-    studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
-    history = [
-        ChatMessage(role=m.role, content=m.content[:2000])
-        for m in body.history[-MAX_HISTORY:]
-    ]
+        if not project_quick:
+            rows = db.execute(
+                "SELECT id, doc FROM jobs WHERE brand=? ORDER BY id DESC LIMIT 20",
+                (u["id"],),
+            ).fetchall()
+            jobs = [_job_summary(row) for row in rows]
+            studio_rows = db.execute(
+                "SELECT * FROM users WHERE role='studio' AND active=1 ORDER BY id"
+            ).fetchall()
+            all_studios = [
+                _studio_summary(row) for row in studio_rows if public(row).get("cover")
+            ]
+            brand_name = _clean(u["name"], 40)
+
     def check_current_user(db):
         current = db.execute(
             """SELECT users.id FROM users JOIN sessions ON users.id=uid
@@ -773,8 +844,14 @@ def chatbot(body: ChatRequest, req: Request):
         require(current, "브랜드 계정으로 다시 로그인해 주세요.")
 
     def generate_answer():
+        matched = _matched_studios(body.message, all_studios)
+        studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:
             return _quick_answer(body.quickAction, body.message, jobs, studios)
+        history = [
+            ChatMessage(role=m.role, content=m.content[:2000])
+            for m in body.history[-MAX_HISTORY:]
+        ]
         answer = _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
         references = []
         if any(word in body.message.lower() for word in REFERENCE_WORDS):
@@ -788,10 +865,21 @@ def chatbot(body: ChatRequest, req: Request):
             with transaction() as auth_db:
                 check_current_user(auth_db)
 
-    if not _history_enabled():
-        result = generate_answer()
+    def current_project(history_db=None):
+        if history_db is not None and cloud.CLOUD:
+            check_current_user(history_db)
+            return _project_answer(history_db, u["id"])
         with transaction() as db:
             check_current_user(db)
+            return _project_answer(db, u["id"])
+
+    if not _history_enabled():
+        if project_quick:
+            result = current_project()
+        else:
+            result = generate_answer()
+            with transaction() as db:
+                check_current_user(db)
         result["historyEnabled"] = False
         return result
 
@@ -818,11 +906,13 @@ def chatbot(body: ChatRequest, req: Request):
                     if existing:
                         require(not existing["deleted_at"], "삭제된 대화입니다. 새로운 질문을 입력해 주세요.", 410)
                         require(existing["question"] == body.message, "같은 요청 ID에 다른 질문을 사용할 수 없습니다.", 409)
-                        result = existing["response"]
+                        result = current_project(db) if project_quick else existing["response"]
                         result.update(turnId=existing["id"], historyEnabled=True)
                         return result
 
-                if generated is None:
+                if project_quick:
+                    generated = current_project(db)
+                elif generated is None:
                     generated = generate_answer()
                 check_history_session(db)
                 if cloud.CLOUD:
@@ -846,6 +936,12 @@ def chatbot(body: ChatRequest, req: Request):
 
 
 
+@router.get("/api/chatbot/projects/{job_id}/action")
+def chatbot_project_action(job_id: int, u=Depends(me), db=Depends(tx)):
+    require(u and u["role"] == "brand" and u["active"], "브랜드 계정으로 다시 로그인해 주세요.")
+    return _project_answer(db, u["id"], job_id)
+
+
 @router.get("/api/chatbot/history")
 def chatbot_history(u=Depends(me)):
     require(u and u["role"] == "brand" and u["active"], "브랜드 계정으로 로그인해 주세요.")
@@ -866,6 +962,25 @@ def chatbot_history(u=Depends(me)):
     except psycopg.Error:
         require(False, "이전 대화를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
     return {"enabled": True, "turns": rows}
+
+
+@router.get("/api/chatbot/history/{turn_id}/status")
+def chat_turn_status(turn_id: int, u=Depends(me)):
+    require(u and u["role"] == "brand" and u["active"], "브랜드 계정으로 로그인해 주세요.")
+    require(_history_enabled(), "저장된 대화를 사용할 수 없습니다.", 404)
+    import psycopg
+
+    try:
+        with _history_transaction() as db:
+            turn = db.execute(
+                "SELECT deleted_at FROM chat_turns WHERE id=? AND brand_id=?",
+                (turn_id, u["id"]),
+            ).fetchone()
+            require(turn, "대화를 찾을 수 없습니다.", 404)
+            require(turn["deleted_at"] is None, "삭제된 대화입니다. 새로운 질문을 입력해 주세요.", 410)
+    except psycopg.Error:
+        require(False, "대화 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+    return {"available": True}
 
 
 def _demo_viewer(u, db):
@@ -923,7 +1038,12 @@ def delete_chat_turn(body: DeleteTurnRequest, req: Request, u=Depends(me)):
                    WHERE id=? AND brand_id=? AND deleted_at IS NULL RETURNING id""",
                 (body.id, u["id"]),
             ).fetchone()
-            require(deleted, "대화를 찾을 수 없습니다.", 404)
+            if not deleted:
+                already_deleted = db.execute(
+                    "SELECT 1 FROM chat_turns WHERE id=? AND brand_id=? AND deleted_at IS NOT NULL",
+                    (body.id, u["id"]),
+                ).fetchone()
+                require(already_deleted, "대화를 찾을 수 없습니다.", 404)
     except psycopg.Error:
         require(False, "대화를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
     return {"ok": True}

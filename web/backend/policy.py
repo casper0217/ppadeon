@@ -28,7 +28,8 @@ class WebPolicy:
                 )
                 h["Referrer-Policy"] = "no-referrer"
                 h["X-Content-Type-Options"] = "nosniff"
-                h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                microphone = "(self)" if h.get("content-type", "").startswith("text/html") else "()"
+                h["Permissions-Policy"] = f"camera=(), microphone={microphone}, geolocation=()"
                 if path.startswith("/api/"):
                     h["Cache-Control"] = "no-store"
             await send(message)
