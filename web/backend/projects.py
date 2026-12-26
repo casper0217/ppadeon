@@ -39,6 +39,10 @@ def cut_label(cut: dict) -> str:
     return f"{cut['product']} · {cut['view']} {cut['sequence']}"
 
 
+def needs_submission(versions: list[dict]) -> bool:
+    return not versions or versions[-1]["result"] == "반려"
+
+
 def work_order_products(doc: dict) -> list[dict]:
     details = doc.get("cutDetails")
     require(
@@ -64,19 +68,23 @@ def work_order_products(doc: dict) -> list[dict]:
             {"id": cut["productId"], "label": cut["product"], "cuts": []},
         )
         cut_type = CUT_TYPES.get(cut["view"], "other")
-        product["cuts"].append(
-            {
-                "id": cut_id,
-                "label": cut["view"],
-                "type": cut_type,
-                "sequence": cut["sequence"],
-                "index": index,
-                "processing": "preserve"
-                if cut_type in {"detail", "closeup"}
-                else "manual_review",
-                "needsSubmission": not versions or versions[-1]["result"] == "반려",
-            }
-        )
+        required = needs_submission(versions)
+        work_cut = {
+            "id": cut_id,
+            "label": cut["view"],
+            "type": cut_type,
+            "sequence": cut["sequence"],
+            "index": index,
+            "processing": "preserve"
+            if cut_type in {"detail", "closeup"}
+            else "manual_review",
+            "needsSubmission": required,
+        }
+        if versions and required:
+            reason = versions[-1].get("note")
+            if isinstance(reason, str) and reason.strip():
+                work_cut["rejectionReason"] = reason.strip()
+        product["cuts"].append(work_cut)
     return list(products.values())
 
 
@@ -322,10 +330,7 @@ def update_job(b, u, db):
                 unknown is None,
                 f"목록에 없는 컷 번호입니다 ({str(unknown)[:24]}). 최신 작업지시를 확인해 주세요.",
             )
-            required = [
-                i for i, items in enumerate(j["files"])
-                if not items or items[-1]["result"] == "반려"
-            ]
+            required = [i for i, items in enumerate(j["files"]) if needs_submission(items)]
             missing = [
                 j["cuts"][i] for i in required if photos.get(str(i)) in (None, "")
             ]

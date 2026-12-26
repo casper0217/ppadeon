@@ -318,6 +318,10 @@ try {
     revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.needsSubmission)),
     [false, true],
   );
+  assert.deepEqual(
+    revisionOrder.products.flatMap((p) => p.cuts.map((c) => c.rejectionReason)),
+    [undefined, "경계 잘림"],
+  );
   await orderInput.setInputFiles(revisionFile);
   await review.getByText("수정 요청", { exact: false }).waitFor();
   assert.equal(await review.getByText("제출 필요", { exact: false }).count(), 1);

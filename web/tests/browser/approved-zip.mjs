@@ -118,6 +118,15 @@ try {
     .jobs.find((job) => job.id === id);
   const beforeDelivery = await readJob();
   assert.equal(beforeDelivery.cuts.length, 5);
+  const orderUrl = `/api/jobs/${id}/work-order`;
+  const readOrder = async () => {
+    const response = await studio.request.get(orderUrl);
+    assert.equal(response.status(), 200, await response.text());
+    return response.json();
+  };
+  const originalOrder = await readOrder();
+  const originalCuts = originalOrder.products.flatMap((product) => product.cuts);
+  assert.deepEqual(originalCuts.filter((cut) => cut.needsSubmission).map((cut) => cut.index), [0, 1, 2, 3, 4]);
   const { 4: lastPhoto, ...missing } = photos;
   assert.equal(lastPhoto, originals[4].key);
   const repeatedUpload = await upload("blue");
@@ -171,6 +180,21 @@ try {
   assert.equal(await zip.count(), 0);
 
   const beforeRevision = await readJob();
+  const revisedOrder = await readOrder();
+  const revisedCuts = revisedOrder.products.flatMap((product) => product.cuts);
+  assert.equal(revisedOrder.revision, beforeRevision.events.length);
+  assert.deepEqual(revisedCuts.map((cut) => cut.id), originalCuts.map((cut) => cut.id));
+  assert.deepEqual(
+    revisedCuts.filter((cut) => cut.needsSubmission).map(({ index, rejectionReason }) => ({ index, rejectionReason })),
+    [{ index: 2, rejectionReason: "경계 수정" }],
+  );
+  assert.deepEqual(revisedCuts.filter((cut) => cut.rejectionReason).map((cut) => cut.index), [2]);
+  const missingRevision = await studio.request.post("/api/job", {
+    data: { id, action: "deliver", version: revisedOrder.revision, photos: {} },
+  });
+  assert.equal(missingRevision.status(), 400);
+  assert.match((await missingRevision.json()).detail, /누락.*세럼 B · 정면 1/);
+  assert.deepEqual(await readJob(), beforeRevision);
   const approvedIndices = [0, 1, 3, 4];
   const checkApprovedCuts = (job) => {
     for (const index of approvedIndices) {

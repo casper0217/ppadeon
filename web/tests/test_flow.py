@@ -145,6 +145,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert [cut["type"] for cut in cuts] == ["front", "detail"]
         assert [cut["processing"] for cut in cuts] == ["manual_review", "preserve"]
         assert all(cut["needsSubmission"] for cut in cuts)
+        assert all("rejectionReason" not in cut for cut in cuts)
         toggle(1, user_id=1)
         assert s.get(work_order).status_code == 403
         toggle(0, user_id=1)
@@ -171,15 +172,25 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert revised_order["stage"] == "revision"
         assert revised_order["revision"] > order["revision"]
         assert revised_order["approvedSample"] == order["approvedSample"]
-        assert [
-            cut["needsSubmission"]
-            for product in revised_order["products"]
-            for cut in product["cuts"]
-        ] == [False, True]
+        revised_cuts = [cut for product in revised_order["products"] for cut in product["cuts"]]
+        assert [cut["id"] for cut in revised_cuts] == [cut["id"] for cut in cuts]
+        assert [cut["needsSubmission"] for cut in revised_cuts] == [False, True]
+        assert "rejectionReason" not in revised_cuts[0]
+        assert revised_cuts[1]["rejectionReason"] == "잘림"
         with closing(core.connect()) as db, db:
             original_doc = db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()[0]
         doc = s.get("/api/state").json()["jobs"][0]
         doc.pop("id")
+        legacy_rejection = doc["files"][1][-1]
+        reason = legacy_rejection.pop("note")
+        with closing(core.connect()) as db, db:
+            db.execute("UPDATE jobs SET doc=? WHERE id=1", (core.encode(doc),))
+        legacy_order = s.get(work_order)
+        assert legacy_order.status_code == 200
+        legacy_cut = legacy_order.json()["products"][1]["cuts"][0]
+        assert legacy_cut["needsSubmission"] is True
+        assert "rejectionReason" not in legacy_cut
+        legacy_rejection["note"] = reason
         first, second = doc["cutDetails"]
         second_id = second["id"]
         second["id"] = first["id"]
