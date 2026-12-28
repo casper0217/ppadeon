@@ -1,5 +1,6 @@
 """One-time interactive setup for a new Supabase project. Never print secret values."""
 
+import argparse
 import re
 import secrets
 import shutil
@@ -140,9 +141,53 @@ def configure(project, ref, values, progress):
     progress("설정 완료")
 
 
+def setup_values(text):
+    names = ("SUPABASE_SESSION_POOLER_URI", "SUPABASE_DB_PASSWORD",
+             "SUPABASE_SECRET_KEY", "PPA_ADMIN_PASSWORD")
+    values = {}
+    for line in text.splitlines():
+        name, sep, value = line.partition("=")
+        name = name.strip()
+        if not sep or name not in names:
+            continue
+        if name in values:
+            raise ValueError("중복 항목 " + name)
+        value = value.strip()
+        if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+            value = value[1:-1]
+        values[name] = value
+    missing = [name for name in names if not values.get(name)]
+    if missing:
+        raise ValueError("입력 필요 " + ", ".join(missing))
+    if not values["SUPABASE_SECRET_KEY"].startswith("sb_secret_"):
+        raise ValueError("SUPABASE_SECRET_KEY는 sb_secret_로 시작해야 합니다.")
+    if len(values["PPA_ADMIN_PASSWORD"].strip()) < 12:
+        raise ValueError("PPA_ADMIN_PASSWORD는 12자 이상이어야 합니다.")
+    return [values[name] for name in names]
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--from-env", action="store_true", help="Read setup values from the root .env")
+    args = parser.parse_args()
     project = setting("FIREBASE_PROJECT_ID", r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
     ref = setting("SUPABASE_PROJECT_REF", r"[a-z0-9]{20}")
+    if args.from_env:
+        try:
+            values = setup_values((ROOT / ".env").read_text("utf-8-sig"))
+        except UnicodeError:
+            raise SystemExit(".env 파일을 UTF-8로 저장하세요.") from None
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
+        try:
+            parse_connection(values[0], ref, values[1])
+        except ValueError:
+            raise SystemExit("Session pooler URI와 SUPABASE_PROJECT_REF를 확인하세요.") from None
+        try:
+            configure(project, ref, values, print)
+        except Exception as exc:
+            raise SystemExit("설정 실패 · " + type(exc).__name__) from None
+        return
     root = tk.Tk()
     root.title("빠던 | Supabase 최초 연결")
     root.attributes("-topmost", True)
