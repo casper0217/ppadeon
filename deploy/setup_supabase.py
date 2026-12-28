@@ -30,7 +30,11 @@ def setting(key, pattern):
 
 
 def parse_connection(uri, ref, password):
-    target = urlsplit(uri.strip().replace("[YOUR-PASSWORD]", ""))
+    placeholders = ("[YOUR-PASSWORD]", "[YOUR-DATABASE-PASSWORD]")
+    uri = uri.strip()
+    for placeholder in placeholders:
+        uri = uri.replace(":" + placeholder + "@", ":@")
+    target = urlsplit(uri)
     if not (
         target.scheme in {"postgres", "postgresql"}
         and target.username == "postgres." + ref
@@ -41,7 +45,7 @@ def parse_connection(uri, ref, password):
     ):
         raise ValueError("URI")
     password = password or unquote(target.password or "")
-    if not password or password == "[YOUR-PASSWORD]":
+    if not password or password in placeholders:
         raise ValueError("password")
     return target.hostname, password
 
@@ -153,9 +157,9 @@ def main():
     label("새 프로젝트 전용입니다. 기존 빠던 스키마나 역할이 있으면 중단합니다.")
     fields = []
     for title in [
-        "Connect → Session pooler → URI  (postgresql://… 전체 복사)",
+        "Connect → Direct → Session pooler → URI  (비밀번호 자리 그대로 전체 복사)",
         "Supabase DB 암호  (URI에 실제 암호가 포함된 경우 생략)",
-        "Settings → API Keys → Secret key  (sb_secret_로 시작)",
+        "Connect → Server → SUPABASE_SECRET_KEY  (sb_secret_로 시작)",
         "새 빠던 관리자 암호  (12자 이상, 별도 보관)",
     ]:
         label(title)
