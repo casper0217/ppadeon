@@ -545,10 +545,25 @@ try {
   );
   await p.locator(".modal .close").click();
   await p.locator(".logo").click();
-  for (const category of ["상의", "팬츠", "가방"]) {
+  const groups = ["의류", "잡화 (ACC)", "이너웨어", "아웃도어", "키즈"];
+  assert.deepEqual(await p.locator(".shortcuts button").allTextContents(), groups);
+  for (const category of groups) {
     await p.locator(".shortcuts").getByText(category, { exact: true }).click();
-    await p.locator(".card").filter({ hasText: "테스트 촬영실" }).waitFor();
-    assert.ok((await p.locator(".card").count()) >= 9);
+    await p.locator(".tabs .active").filter({ hasText: category }).waitFor();
+    const choices = p.locator(".groupLooks button");
+    if (["의류", "이너웨어", "아웃도어"].includes(category)) {
+      assert.deepEqual(await choices.allTextContents(), ["MEN", "WOMEN"]);
+      for (const side of ["MEN", "WOMEN"]) {
+        await p.getByRole("button", { name: side, exact: true }).click();
+        await p.locator(".groupLooks figcaption").filter({ hasText: side }).waitFor();
+      }
+    } else {
+      assert.equal(await choices.count(), 0);
+    }
+    if (["의류", "잡화 (ACC)"].includes(category)) {
+      await p.locator(".card").filter({ hasText: "테스트 촬영실" }).waitFor();
+      assert.ok((await p.locator(".card").count()) >= 9);
+    }
     await p.locator(".logo").click();
   }
   await p.locator(".photoExamples .folio").nth(2).click();

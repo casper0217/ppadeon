@@ -61,7 +61,7 @@ export function Compare() {
           alt=""
           style={{
             clipPath: "inset(0 " + (100 - value) + "% 0 0)",
-            filter: "saturate(.28) brightness(.87) contrast(.8)",
+            filter: "hue-rotate(19deg) saturate(.82) brightness(.95) contrast(.93)",
           }}
         />
         <b>BEFORE</b>
