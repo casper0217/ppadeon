@@ -1058,8 +1058,8 @@ def chatbot_history(u=Depends(me)):
     try:
         with _history_transaction() as db:
             rows = db.execute(
-                """SELECT id, question, response, created FROM (
-                   SELECT id, question, response, created
+                """SELECT id, question, response, created, request_id AS "requestId" FROM (
+                   SELECT id, question, response, created, request_id
                    FROM chat_turns WHERE brand_id=? AND deleted_at IS NULL
                    ORDER BY id DESC LIMIT 100
                    ) recent ORDER BY id""",
