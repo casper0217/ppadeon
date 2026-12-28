@@ -89,8 +89,9 @@ try {
     $bindings = @()
     foreach ($pair in @("PPA_DATABASE_URL=ppadeon-db-url","SUPABASE_SECRET_KEY=ppadeon-storage-key","PPA_ADMIN_PASSWORD=ppadeon-admin-password")) {
         $name, $secret = $pair.Split("=")
-        $version = Invoke-CheckedCommand $gcloudTool @("secrets","versions","describe","latest","--secret=$secret","--project=$ProjectId","--format=value(name)")
-        $number = ($version -split "/")[-1]
+        $version = Invoke-CheckedCommand $gcloudTool @("secrets","versions","describe","latest","--secret=$secret","--project=$ProjectId","--format=json(name,state)") | ConvertFrom-Json
+        if ($version.state -ne "ENABLED") { throw "Disabled secret version for $secret" }
+        $number = ($version.name -split "/")[-1]
         if ($number -notmatch '^\d+$') { throw "Missing version for $secret" }
         $bindings += "$name=$secret" + ":" + $number
     }
@@ -99,7 +100,7 @@ try {
         return
     }
     Invoke-CheckedCommand $gcloudTool @(
-        "run","deploy",$run.serviceId,"--source=web","--project=$ProjectId","--region=$($run.region)",
+        "run","deploy",$run.serviceId,"--quiet","--source=web","--project=$ProjectId","--region=$($run.region)",
         "--service-account=$account","--allow-unauthenticated","--memory=2Gi","--cpu=1",
         "--concurrency=2","--max-instances=3","--min-instances=0","--timeout=60s",
         "--update-env-vars=PPA_CLOUD=1,PPA_DEMO=0,PPA_PUBLIC_URL=$Origin,SUPABASE_URL=https://$SupabaseRef.supabase.co",

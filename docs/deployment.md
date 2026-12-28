@@ -33,6 +33,17 @@ SUPABASE_PROJECT_REF=abcdefghijklmnopqrst
 
 ## 2. Supabase 초기 설정
 
+**Windows에서 처음 연결하는 경우**　Google Cloud 로그인과 3단계의 Secret Manager 항목 3개를 먼저 준비합니다. 빈 Supabase 프로젝트에서 다음 도구를 실행하면 아래 수동 SQL 적용, 전용 계정 생성, 버킷 생성, 비밀 버전 등록을 한 번에 처리합니다. 기존 스키마나 전용 역할이 있으면 중단합니다. 이미 운영 중인 환경에는 실행하지 않습니다.
+
+```powershell
+.\web\.venv\Scripts\python.exe -m pip install -r web/requirements-cloud.txt
+.\web\.venv\Scripts\python.exe deploy/setup_supabase.py
+```
+
+Connect → Session pooler URI 전체와 DB 암호, 서버용 Secret key, 초기 빠던 관리자 암호를 로컬 창에 입력합니다. DB 관리자 암호는 접속에만 쓰고, 웹 실행용 DB 암호는 별도 생성합니다. 작업 도중 실패하면 적용된 버킷과 비밀 버전이 남을 수 있습니다. 재시도 전에 DB와 비밀 버전 상태를 확인합니다.
+
+**수동으로 설정하는 경우**
+
 1. 가급적 API와 가까운 리전에 빈 프로젝트를 만듭니다. SQL Editor에서 [초기 마이그레이션](../supabase/migrations/20261224000100_ppadeon.sql)을 한 번 적용합니다. 같은 이름의 역할이나 스키마가 있으면 소유자와 사용처부터 확인합니다. 기존 SQLite의 사용자와 사진은 복사되지 않습니다.
 2. 프로젝트의 관리자 계정으로 `psql`에 접속해 `\password ppadeon_api`로 별도 암호를 설정합니다. SQL 파일과 Git에는 암호를 기록하지 않습니다. `ppadeon`을 [Data API의 공개 스키마](https://supabase.com/docs/guides/api/using-custom-schemas)에 추가하지 않습니다.
 3. 프로젝트의 Connect 화면에서 [Shared Pooler의 Transaction 모드](https://supabase.com/docs/guides/database/connecting-to-postgres)를 선택합니다. 사용자 이름을 `ppadeon_api.<프로젝트 참조 ID>`로 바꾸고 전용 암호는 URL 인코딩합니다. DNS 이름이 포함된 실제 풀러 주소를 사용합니다. 드라이버가 TLS 인증서를 검증합니다.
