@@ -1,3 +1,4 @@
+import { Options, Compare, Editorial } from "./Magazine";
 import PhotoExamples from "./PhotoExamples";
 import StudioWorks from "./StudioWorks";
 import { categoriesOf, worksOf } from "../components/studio";
@@ -58,7 +59,8 @@ export default function Discover({
   query,
   search,
 }) {
-  const [slide, move] = state(0),
+  const [options, setOptions] = state([true, true, true, true, true]);
+  const [slide, move] = state(1),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
   useEffect(() => {
@@ -117,7 +119,17 @@ export default function Discover({
           className="card"
           onClick={() => dialog("detail", { ...a, start })}
         >
-          <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+          {!page ? (
+            <div className="exposure">
+              {" "}
+              <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+              <span aria-hidden="true">
+                ＋<small>F 2.8　 ISO 100　 1/250</small>
+              </span>
+            </div>
+          ) : (
+            <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+          )}{" "}
           <h3>{a.name}</h3>
           <span>
             {[...categoriesOf(a), a.city].filter(Boolean).join(" · ")}
@@ -261,74 +273,112 @@ export default function Discover({
   function homepage() {
     return (
       <>
-        <div className={"hero slide" + slide}>
-          <img className="heroimg" src={photo(s[3])} alt={s[5]} />
-          <div className="copy">
-            <small>PPADEON STUDIO</small>
-            <h1>
-              {s[0]}
-              <br />
-              {s[1]}
-            </h1>
-            <button onClick={() => (slide ? go(String(s[4])) : request())}>
-              {s[2]}
-              <ArrowRight size={18} />
-            </button>
+        <div
+          className={[
+            "edition",
+            options[0] ? "big" : "",
+            options[1] ? "turn" : "",
+            options[2] ? "finder" : "",
+          ].join(" ")}
+        >
+          {import.meta.env.DEV && (
+            <Options options={options} setOptions={setOptions} />
+          )}
+          <div key={slide} className={"hero slide" + slide}>
+            <img className="heroimg" src={photo(s[3])} alt={s[5]} />
+            <div className="copy">
+              <small>
+                PPADEON　 /　 {["PRODUCT", "LOOKBOOK", "DETAIL"][slide]}　 —　 0
+                {((slide + 2) % 3) + 1}
+              </small>
+              {options[0] ? (
+                <>
+                  <h1>
+                    {["In", "Street", "Fine"][slide]}{" "}
+                    <em>{["Motion", "Focus", "Details"][slide]}</em>
+                  </h1>
+                  <p>
+                    {s[0]} {s[1]}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1>
+                    {s[0]}
+                    <br />
+                    {s[1]}
+                  </h1>
+                </>
+              )}
+              <button onClick={() => (slide ? go(String(s[4])) : request())}>
+                {s[2]}
+                <ArrowRight size={18} />
+              </button>
+            </div>
+            <div className="progressLine" />
+            <div className="slider">
+              <button
+                aria-label="이전 배너"
+                onClick={() =>
+                  move((slide + slides.length - 1) % slides.length)
+                }
+              >
+                <ChevronLeft size={17} />
+              </button>
+              {options[0] ? ((slide + 2) % 3) + 1 : slide + 1}{" "}
+              <span>/ {slides.length}</span>
+              <button
+                aria-label="다음 배너"
+                onClick={() => move((slide + 1) % slides.length)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
           </div>
-          <div className="slider">
-            <button
-              aria-label="이전 배너"
-              onClick={() => move((slide + slides.length - 1) % slides.length)}
-            >
-              <ChevronLeft size={17} />
-            </button>
-            {slide + 1} <span>/ {slides.length}</span>
-            <button
-              aria-label="다음 배너"
-              onClick={() => move((slide + 1) % slides.length)}
-            >
-              <ChevronRight size={17} />
-            </button>
+          <div className="shortcuts">
+            {cats.map((c) => (
+              <button
+                key={c}
+                onClick={(event) => selectCategory(event.currentTarget, c)}
+              >
+                <span className="optic">
+                  <Category name={c} />
+                </span>
+                {c}
+              </button>
+            ))}
           </div>
+          {studios.length > 0 && list()}
+          {options[3] && <Compare />}
+          {options[4] && <Editorial go={go} />}
+          {studios.length ? (
+            <StudioWorks
+              studios={studios}
+              cats={cats}
+              openStudio={(a, start) => dialog("detail", { ...a, start })}
+            />
+          ) : (
+            <PhotoExamples />
+          )}
+          {studios.length <= 4 && (
+            <section className="panel">
+              <h3>스튜디오로 참여하기</h3>
+              <p>
+                대표 사진과 촬영 분야를 등록하고 브랜드의 견적 요청을
+                받아보세요.
+              </p>
+              <button
+                className="soft"
+                onClick={() => {
+                  as("studio");
+                  dialog("join");
+                }}
+              >
+                스튜디오 회원가입
+              </button>
+            </section>
+          )}
         </div>
-        <div className="shortcuts">
-          {cats.map((c) => (
-            <button
-              key={c}
-              onClick={(event) => selectCategory(event.currentTarget, c)}
-            >
-              <Category name={c} />
-              {c}
-            </button>
-          ))}
-        </div>
-        {studios.length > 0 && list()}
-        {studios.length ? (
-          <StudioWorks
-            studios={studios}
-            cats={cats}
-            openStudio={(a, start) => dialog("detail", { ...a, start })}
-          />
-        ) : (
-          <PhotoExamples />
-        )}
-        {studios.length <= 4 && (
-          <section className="panel">
-            <h3>스튜디오로 참여하기</h3>
-            <p>
-              대표 사진과 촬영 분야를 등록하고 브랜드의 견적 요청을 받아보세요.
-            </p>
-            <button
-              className="soft"
-              onClick={() => {
-                as("studio");
-                dialog("join");
-              }}
-            >
-              스튜디오 회원가입
-            </button>
-          </section>
-        )}
       </>
     );
   }

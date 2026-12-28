@@ -56,8 +56,15 @@ try {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/brand");
   await open.waitFor();
-  await page.getByRole("heading", { name: /제품 촬영부터 다르게/ }).waitFor();
-  await page.getByRole("heading", { name: /우리 브랜드와 맞는/ }).waitFor({ timeout: 10000 });
+  await page.locator(".hero h1").filter({ hasText: /Street\s*Focus/ }).waitFor();
+  await page.locator(".hero h1").filter({ hasText: /Fine\s*Details/ }).waitFor({ timeout: 10000 });
+  const slider = page.getByRole("slider", { name: "보정 전후 비교" });
+  await slider.fill("70");
+  assert.equal(await page.locator(".wipe span").evaluate(el => el.style.left), "70%");
+  await page.locator(".works button").first().click();
+  await page.locator("dialog.print[open] img").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog.print").waitFor({ state: "hidden" });
   await page.locator(".shortcuts").getByRole("button", { name: "아우터", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/explore");
   await page.getByRole("button", { name: "아우터", exact: true, pressed: true }).waitFor();
