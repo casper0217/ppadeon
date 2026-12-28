@@ -13,7 +13,7 @@ CLOTHING = tuple(
 ACCESSORY = "잡화 누끼컷"
 # 컷 상품과 컷당 가격
 PRICES = {"의류 누끼컷": 8000, ACCESSORY: 8000, "고스트컷": 10000, "마네킨컷": 10000}
-DEMO_VERSION = 7  # 예시 내용을 바꾸면 올린다
+DEMO_VERSION = 8  # 예시 내용을 바꾸면 올린다
 MAX_PHOTOS = 12
 # 아래 표에서 쓰는 줄임말
 _C = dict(zip("cM cW aM aW iM iW oM oW".split(), CATEGORIES, strict=True))
@@ -352,7 +352,7 @@ ITEMS = {
         "pants-2 skirt-2 top-0 dress-3 pants-3 skirt-3 set-2 dress-4 pants-4 "
         "skirt-4 top-8 dress-5 pants-5 skirt-5 set-4 dress-6 pants-6 skirt-6 "
         "top-9 dress-7 pants-7 skirt-7 set-6 dress-8 pants-8 skirt-8 set-7 "
-        "dress-9 dress-10"
+        "dress-9 dress-10 top-10"
     ),
     "잡화(ACC) MEN": "shoes-5 bag-1 shoes-8 bag-3 shoes-1 bag-5 shoes-9 bag-8",
     "잡화(ACC) WOMEN": (
@@ -376,49 +376,47 @@ ITEMS = {
 MANNEQUINS = 9
 # 옷걸이나 받침이 보이지 않아 고스트컷 예시로 쓸 수 있는 사진
 GHOSTS = {
-    *"set-0 set-3 set-5 outer-1 outer-5 outer-6 outer-9 top-1 top-2 top-4 top-6".split(),
-    *"top-7 dress-0 dress-1 dress-2 dress-3 dress-4 dress-5 dress-6 dress-7".split(),
-    *"dress-8 dress-9 dress-10 set-1 set-2 set-4 set-6 set-7 pants-1 pants-3".split(),
-    *"pants-6 pants-7 skirt-2 skirt-8 inner-2 inner-3 inner-5 inner-6 inner-7".split(),
-    *"inner-8 inner-9 inner-10 inner-11 inner-13 inner-15 training-0 training-1".split(),
-    *"training-3 training-4 training-5 training-7 training-8 training-9".split(),
-    *"training-10 training-11 training-12 training-14".split(),
+    *"set-0 set-3 set-5 outer-0 outer-1 outer-3 outer-4 outer-5 outer-6 outer-7".split(),
+    *"outer-8 outer-9 outer-2 top-1 top-2 top-4 top-6 top-7 top-9 top-10".split(),
+    *"dress-0 dress-1 dress-2 dress-3 dress-4 dress-5 dress-6 dress-7 dress-8".split(),
+    *"dress-9 dress-10 set-1 set-2 set-4 set-6 set-7 pants-1 pants-3 pants-6".split(),
+    *"pants-7 skirt-2 skirt-5 skirt-8 inner-2 inner-3 inner-5 inner-6 inner-7".split(),
+    *"inner-8 inner-9 inner-10 inner-11 inner-15 training-0 training-1".split(),
+    *"training-2 training-3 training-4 training-5 training-6 training-7".split(),
+    *"training-8 training-9 training-10 training-11 training-12".split(),
+    *"training-13 training-14".split(),
 }
 # 색만 다른 같은 제품. 한 스튜디오에 되도록 하나씩만 쓴다.
 VARIANTS = [
     set(names.split())
     for names in (
-        "dress-0 dress-9",
+        "dress-0 dress-9 dress-10",
         "dress-1 dress-7",
-        "dress-2 dress-8",
+        "dress-2 dress-5 dress-8",
         "dress-4 dress-6",
-        "dress-5 dress-10",
         "set-0 set-3 set-5",
         "set-1 set-4 set-7",
-        "set-2 set-6",
-        "outer-0 outer-7",
+        "outer-0 outer-1 outer-7",
         "outer-4 outer-8",
-        "outer-5 outer-9",
-        "outer-1 outer-6",
+        "outer-5 outer-6 outer-9",
         "top-0 top-6",
         "top-2 top-9",
         "top-5 top-8",
-        "pants-0 pants-5 pants-8",
         "pants-1 pants-6",
         "pants-3 pants-7",
         "skirt-1 skirt-6",
-        "skirt-2 skirt-8",
+        "skirt-2 skirt-5 skirt-8",
         "skirt-3 skirt-7",
-        "inner-0 inner-4 inner-12",
-        "inner-1 inner-14",
-        "inner-2 inner-8",
-        "inner-5 inner-13",
+        "inner-0 inner-1 inner-13 inner-14",
+        "inner-4 inner-12",
+        "inner-2 inner-8 inner-15",
+        "inner-5 inner-7 inner-10 inner-11",
         "inner-6 inner-9",
-        "inner-10 inner-11 inner-15",
-        "training-0 training-4 training-7 training-9 training-14",
-        "training-2 training-6 training-13",
+        "outer-2 training-0 training-4 training-7 training-9",
+        "training-2 training-6 training-13 training-14",
         "training-3 training-11 training-12",
-        "training-1 training-5 training-8 training-10",
+        "training-1 training-8 training-10",
+        "bag-1 bag-7",
     )
 ]
 TAGS = {
