@@ -250,6 +250,7 @@ try {
     editor.waitForEvent("popup"),
     editor.getByRole("link", { name: "작업지시 보기" }).click(),
   ]);
+  await review.waitForLoadState("load");
   const orderInput = review.getByLabel("작업지시 JSON");
   const sampleInput = review.getByLabel("웹에서 받은 승인 샘플 파일");
   await orderInput.setInputFiles({
