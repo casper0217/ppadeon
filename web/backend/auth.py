@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from typing import Literal
@@ -13,6 +14,7 @@ from .core import (
     COOKIE,
     DEMO,
     check,
+    demo_viewer_password,
     hasher,
     me,
     public,
@@ -49,7 +51,7 @@ class Company(BaseModel):
 class Login(BaseModel):
     company: Company | None = None
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["join", "login", "admin", "out", "demo"]
+    mode: Literal["join", "login", "admin", "out", "demo", "demo_viewer"]
     email: str | None = Field(
         None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
     )
@@ -57,7 +59,7 @@ class Login(BaseModel):
     role: Literal["brand", "studio"] | None = None
     name: str | None = Field(None, max_length=40)
     agree: bool = False
-    id: int | None = Field(None, ge=1, le=10)
+    id: int | None = Field(None, ge=1, le=106)
 
 
 class PasswordChange(BaseModel):
@@ -121,7 +123,7 @@ def issue(db, res, req, uid):
 
 
 def limit_login(req: Request, b: Login):
-    if b.mode in ("login", "admin", "join"):
+    if b.mode in ("login", "admin", "join", "demo_viewer"):
         throttle(req, b.email or "")
     return b
 
@@ -135,10 +137,25 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
     if b.mode == "demo":
         require(DEMO)
         user = db.execute(
-            "SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10 AND email IS NULL AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)",
+            """SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10
+               AND role IN ('brand','studio','admin') AND email IS NULL
+               AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)""",
             (b.id,),
         ).fetchone()
         require(user)
+    elif b.mode == "demo_viewer":
+        require(DEMO and not cloud.CLOUD and os.getenv("PPA_DEMO") == "1")
+        password = demo_viewer_password(b.id)
+        require(
+            password and hmac.compare_digest(password.encode(), (b.password or "").encode()),
+            "열람 계정 또는 비밀번호를 확인해 주세요.",
+        )
+        user = db.execute(
+            """SELECT users.* FROM users JOIN demo_chat_viewers ON uid=users.id
+               WHERE users.id=? AND role='chat_viewer' AND active=1""",
+            (b.id,),
+        ).fetchone()
+        require(user, "열람 권한이 없습니다.")
     else:
         check(
             b.email and b.password and len(b.password) >= 8,

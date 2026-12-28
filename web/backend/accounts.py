@@ -1,4 +1,5 @@
 from datetime import datetime
+import os
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
@@ -49,14 +50,31 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             for r in db.execute("SELECT studio FROM bookmarks WHERE uid=?", (u["id"],))
         ]
     if u and u["role"] == "admin":
+        inquiries = [
+            dict(row)
+            for row in db.execute("SELECT * FROM inquiries ORDER BY id DESC LIMIT 100")
+        ]
+        if os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1":
+            require(os.getenv("PPA_DEMO") == "1" and not os.getenv("PPA_CLOUD"),
+                    "Supabase 문의 테스트는 로컬 데모에서만 사용할 수 있습니다.", 503)
+            import psycopg
+            from psycopg.rows import dict_row
+            from .chatbot import _setting
+
+            try:
+                with psycopg.connect(_setting("PPA_DATABASE_URL"), connect_timeout=10,
+                                     sslmode="require", row_factory=dict_row) as conn:
+                    for row in conn.execute(
+                        "SELECT id, company, email, message, created FROM ppadeon_chatbot_test.inquiries ORDER BY id DESC LIMIT 100"
+                    ):
+                        inquiries.append({**row, "id": f"supabase-{row['id']}", "created": row["created"].isoformat()})
+            except psycopg.Error:
+                require(False, "Supabase 문의를 불러오지 못했습니다.", 503)
+            inquiries.sort(key=lambda item: str(item["created"]), reverse=True)
+            inquiries = inquiries[:100]
         data.update(
             users=people,
-            inquiries=[
-                dict(row)
-                for row in db.execute(
-                    "SELECT * FROM inquiries ORDER BY id DESC LIMIT 100"
-                )
-            ],
+            inquiries=inquiries,
             companies={
                 row["uid"]: dict(row)
                 for row in db.execute(
@@ -78,13 +96,14 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             for r in db.execute("SELECT * FROM jobs")
         ]
     elif u:
-        data["jobs"] = [
-            dict(id=r["id"], **decode(r["doc"]))
-            for r in db.execute(
-                "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
-                (u["id"], u["id"]),
-            )
-        ]
+        for row in db.execute(
+            "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
+            (u["id"], u["id"]),
+        ):
+            doc = decode(row["doc"])
+            doc.pop("creationRequestId", None)
+            doc.pop("creationDigest", None)
+            data["jobs"].append(dict(id=row["id"], **doc))
     return data
 
 

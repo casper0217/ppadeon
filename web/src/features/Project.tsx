@@ -16,6 +16,7 @@ export default function Project({
   go,
   u,
   request,
+  refresh,
 }) {
   const st = j.status,
     q = j.quotes.at(-1),
@@ -227,7 +228,8 @@ export default function Project({
                 job={j}
                 form={form}
                 upload={upload}
-                deliver={(photos) => act("deliver", j, { photos })}
+                refresh={refresh}
+                deliver={(photos, version) => act("deliver", j, { photos, version })}
               />
             ) : st == "완료" ? (
               <>

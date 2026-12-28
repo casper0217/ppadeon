@@ -43,7 +43,6 @@ export default function Discover({
   page,
   studios,
   saved,
-  save,
   brand,
   run,
   load,
@@ -69,8 +68,7 @@ export default function Discover({
     return () => window.clearTimeout(timer);
   }, [page, slide]);
 
-  const s = slides[slide],
-    key = "saved0";
+  const s = slides[slide];
   // The original demo labels both the outerwear and sneaker covers as 패션.
   function matchesShortcut(studio) {
     return (
@@ -139,16 +137,13 @@ export default function Discover({
           aria-label={a.name + " 북마크"}
           aria-pressed={marked}
           onClick={() => {
-            const next = marked
-              ? saved.filter((i) => i != a.id)
-              : [...saved, a.id];
             if (brand)
               return run(async () => {
                 await api("bookmark", { id: a.id, saved: !marked });
                 await load();
               });
-            save(next);
-            localStorage.setItem(key, JSON.stringify(next));
+            as("brand");
+            dialog("login");
           }}
         >
           <Bookmark

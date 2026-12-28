@@ -35,7 +35,42 @@
 - [연결 관리](../web/backend/cloud.py)에서 psycopg를 사용합니다. 요청별 트랜잭션 안에서 `ppadeon` 스키마를 선택하고 공유 풀러용으로 자동 준비 문을 비활성화합니다. 운영 설정 누락 시 SQLite로 전환하지 않습니다.
 - [초기 SQL](../supabase/migrations/20261224000100_ppadeon.sql)에서 전용 역할과 11개 테이블을 만듭니다. 기존 쿼리는 `ON CONFLICT`와 `RETURNING`을 사용하고, 회원 프로필과 작업 이력은 [JSONB](https://www.postgresql.org/docs/current/datatype-json.html)로 저장합니다.
 - [사진 API](../web/backend/media.py)가 권한을 검사한 후 [비공개 저장소](../web/backend/storage.py)에서 파일을 가져옵니다. 로컬 설계 보고서와 시연 계정은 클라우드에서 사용할 수 없습니다.
+- 웹 납품 API 배포 전에 [사진 파일 해시 마이그레이션](../supabase/migrations/20261226000100_photo_content_digest.sql)을 적용합니다. 새 업로드는 저장한 파일 해시로 한 번의 제출에 같은 파일이 들어갔는지 확인합니다. 이전 사진은 제출할 때 기존 파일의 해시를 계산합니다.
 - [통합 테스트](../web/tests/cloud_flow.py)는 실제 PostgreSQL과 모의 Storage·인증 응답을 사용합니다. 운영 데이터 복원, 실제 외부 서비스와의 통신은 별도로 검증해야 합니다.
+
+### 사진 저장 불일치 점검
+
+`web` 폴더에서 [읽기 전용 점검 도구](../web/backend/storage_audit.py)를 실행합니다. 로컬 점검에는 서로 대응하는 기존 SQLite 파일과 사진 폴더를 명시합니다. Supabase 점검은 같은 프로젝트의 PostgreSQL·비공개 Storage 연결 설정을 준비한 뒤 명시적으로 실행합니다.
+
+```powershell
+python -m backend.storage_audit local --db data/demo-v24/web.sqlite --storage-dir data/demo-v24
+python -m backend.storage_audit supabase
+```
+
+| JSON 항목 | 의미 |
+| --- | --- |
+| `approvedWithoutFile` | 승인된 샘플 또는 납품 사진이 저장 목록에 없음. `hasPhotoRecord`는 사진 DB 행의 존재 여부를 나타낸다. |
+| `fileWithoutPhotoRecord` | 빠던 사진 파일명 형식의 파일이 있으나 사진 DB 행이 없음. `hasProjectReference`가 참이면 프로젝트 문서가 이 파일을 여전히 참조한다. |
+| `deferredObjects` | 사진 DB 행이 없고, 최근 15분 이내 파일이거나 시각을 알 수 없어 재확인이 필요한 항목. |
+| `invalidApprovalReferences` | 승인 기록에 빠던 사진 주소가 없거나 주소 형식이 잘못되어 파일 대조가 불가능한 항목. |
+
+SQLite는 읽기 전용으로 열고 PostgreSQL은 읽기 전용 트랜잭션으로 조회합니다. 사진 바이트를 내려받거나 파일을 삭제하지 않습니다. DB와 저장소 목록의 조회 시점은 서로 다를 수 있으므로 업로드가 끝난 뒤 미확인 항목을 다시 점검합니다. 종료 코드는 확정 항목 없음 `0`, 불일치 발견 `1`, 점검 실패 `2`입니다. 저장소 목록 조회 중 실패하면 부분 보고서를 출력하지 않습니다.
+
+### 사진 업로드·납품·승인본 ZIP 로그
+
+사진 업로드, 프로젝트 요청, 승인본 ZIP 응답의 `X-Request-ID`는 서버에서 생성합니다. 업로드·납품·ZIP의 `media_request` 로그에서 같은 `request_id`를 검색합니다. 서로 다른 요청은 업로드 로그의 `photo_id`, 납품 로그 `photo_links`의 사진·컷 ID, ZIP 실패 로그의 사진·컷 ID로 연결합니다. `cut_index`는 작업지시와 같은 0부터 시작하는 순서입니다.
+
+| 확인할 로그 | 의미 |
+| --- | --- |
+| `photo_upload` / `storage_put` | 사진 저장소 업로드 단계 실패. 원격 응답이 유실되면 `storage_write_unconfirmed`로 기록한다. |
+| `photo_upload` 또는 `delivery` / `db_commit` | DB 저장 결과를 확인하는 단계의 실패. 업로드 복구 결과는 `recovery`에서 확인한다. |
+| `approved_zip` / `approval_reference` 또는 `approval_record` | 승인된 사진의 주소가 잘못됐거나 프로젝트와 연결된 사진 행이 없다. |
+| `approved_zip` / `storage_get` | 승인 기록을 확인한 뒤 사진 파일을 읽는 단계에서 실패했다. |
+| `approved_zip` / `zip_stream` | ZIP 전송 단계. `sent`는 서버가 응답을 끝까지 넘긴 상태이며, 전송 중단은 `interrupted`로 구분한다. |
+
+구조화 로그에는 사진 원본 이름, 본문, 쿠키, API 키와 서명된 다운로드 URL을 넣지 않습니다.
+
+승인본 ZIP은 Supabase Storage의 사진을 요청당 최대 2장, 서버 프로세스당 합계 최대 8장씩 동시에 읽습니다. 서버 프로세스를 여러 개 실행하면 각 프로세스에 이 한도가 적용됩니다. ZIP은 컷 순서대로 완성한 뒤 전송하며, 사진 읽기에 실패하면 오류 응답을 반환합니다.
 
 ## 3. 이관과 복구 연습
 
