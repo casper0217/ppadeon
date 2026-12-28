@@ -28,7 +28,6 @@ export default function Discover({
   page,
   studios,
   saved,
-  save,
   brand,
   run,
   load,
@@ -45,8 +44,7 @@ export default function Discover({
   const [slide, move] = state(0),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
-  const s = slides[slide],
-    key = "saved0";
+  const s = slides[slide];
   function card(a) {
     const marked = saved.includes(a.id);
     return (
@@ -67,16 +65,13 @@ export default function Discover({
           aria-label={a.name + " 북마크"}
           aria-pressed={marked}
           onClick={() => {
-            const next = marked
-              ? saved.filter((i) => i != a.id)
-              : [...saved, a.id];
             if (brand)
               return run(async () => {
                 await api("bookmark", { id: a.id, saved: !marked });
                 await load();
               });
-            save(next);
-            localStorage.setItem(key, JSON.stringify(next));
+            as("brand");
+            dialog("login");
           }}
         >
           <Bookmark

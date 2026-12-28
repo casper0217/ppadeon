@@ -1,4 +1,41 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../api";
+
+export function DemoChatViewer() {
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [turns, setTurns] = useState<any[]>([]);
+  const [account, setAccount] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api("admin/chatbot/accounts").then(result => { if (active) setAccounts(result.accounts); })
+      .catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setTurns([]); setError("");
+    if (!account) { setLoading(false); return () => { active = false; }; }
+    setLoading(true);
+    api(`admin/chatbot/history?account_id=${encodeURIComponent(account)}`)
+      .then(result => { if (active) setTurns(result.turns); })
+      .catch(e => { if (active) setError(e.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [account]);
+  return <div className="panel" aria-label="고객 대화 열람">
+    <h3>고객 대화 열람 · 로컬 시연</h3>
+    <p>시연 계정의 대화만 사용하세요. 열람은 기록되며 2027년 1월 12일 0시(한국 시간)에 종료됩니다.</p>
+    <label>브랜드 계정 <select aria-label="대화 열람 계정" value={account} onChange={e => setAccount(e.target.value)}>
+      <option value="">계정 선택</option>{accounts.map(a => <option key={a.id} value={a.id}>#{a.id} · {a.name}</option>)}
+    </select></label>
+    {loading && <p>대화 내역을 불러오고 있습니다.</p>}
+    {error && <p role="alert">{error}</p>}
+    {account && !loading && !error && !turns.length && <p>표시할 대화가 없습니다.</p>}
+    {turns.map(t => <div key={t.id} className="panel"><small>{t.created}</small><p><strong>질문</strong> {t.question}</p><p><strong>답변</strong> {t.response?.answer}</p></div>)}
+  </div>;
+}
 export default function Admin({ page, data, u, labels, dialog, go }) {
   const [query, search] = useState("");
   const [kind, filter] = useState("all");
@@ -19,6 +56,7 @@ export default function Admin({ page, data, u, labels, dialog, go }) {
             : "운영 현황"}
       </h2>
       {page === "members" && (
+        <>
         <div className="panel">
           <div className="row adminsearch">
             <input
@@ -61,6 +99,7 @@ export default function Admin({ page, data, u, labels, dialog, go }) {
             </div>
           ))}
         </div>
+        </>
       )}
       {page === "admin" && (
         <>

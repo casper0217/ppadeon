@@ -78,6 +78,14 @@ npm run build
 - `node tests/browser/journey.mjs`는 Edge와 임시 서버를 사용해 의뢰부터 다운로드 링크 표시까지 확인합니다.
 - `node tests/browser/check.mjs`는 실행 중인 시연 홈에서 PC·모바일 화면과 의뢰 양식을 확인합니다.
 
+## 브랜드 업무 도우미
+
+- 로그인한 브랜드 계정에서 업무 도우미를 열 수 있습니다. 대화 저장과 삭제는 로그인한 담당자의 사용자 ID를 기준으로 처리합니다. 로컬 시연에서 고객 대화 열람용 계정은 일반 관리자 권한과 구분됩니다.
+- 모델을 사용하려면 서버에 `PPA_CHATBOT_PROVIDER=openai`, `OPENAI_API_KEY`와 필요에 따라 `PPA_OPENAI_MODEL`을 설정하세요. 기본 OpenAI 모델 설정명은 `gpt-6.2-sol`입니다.
+- 로컬 시연에서 Supabase 테스트용 대화와 문의를 연결하려면 `requirements-cloud.txt`를 설치하고 `PPA_DEMO=1`, `PPA_SUPPORT_SUPABASE_TEST=1`, 테스트 DB의 `PPA_DATABASE_URL`을 설정합니다. 테스트 스키마에는 `ppadeon_chatbot_test.chat_turns`와 `ppadeon_chatbot_test.inquiries`가 필요합니다. 공유 테스트 DB에는 가상 데이터만 사용합니다.
+- 클라우드 배포 전에 `supabase/migrations/20261225000100_chat_history.sql`을 배포 담당자와 검토하고 기존 마이그레이션 다음에 적용합니다. 팀의 외부 이미지 제한에 따라 기본 시연은 로컬 예시 이미지와 Pinterest 검색 링크를 사용합니다. 실제 외부 이미지 검색은 제공사 연동 및 표시 정책 확인이 필요합니다.
+- 모의 AI로 챗봇 화면을 확인하려면 `web`에서 `node tests/browser/chatbot.mjs`를 실행합니다. 필요하면 `PYTHON` 환경 변수로 가상환경의 Python을 지정합니다.
+
 ## v2.4 기업 서비스 및 소셜 로그인
 
 - /business는 브랜드와 스튜디오의 이용 절차를 구분합니다. 헤더의 기업 서비스 버튼으로 바로 이동합니다.

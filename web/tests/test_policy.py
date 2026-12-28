@@ -1,7 +1,10 @@
 import hashlib
-from contextlib import closing
-from datetime import date
+import sqlite3
+import time
+from contextlib import closing, contextmanager
+from datetime import date, datetime, timezone
 from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,6 +30,266 @@ def env(tmp_path, monkeypatch):
         return c
 
     return core, client
+
+
+def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
+    core, client = env
+    from backend import chatbot
+
+    brand_a, brand_b, guest = client(), client(), client()
+    studio, other_studio, admin = client(1), client(2), client(10)
+    company = {
+        "name": "공동 브랜드",
+        "registration": "1234567890",
+        "overseas": False,
+        "industry": "패션·의류",
+        "size": "2~9명",
+    }
+    brand_ids = []
+    for number, brand in enumerate((brand_a, brand_b), 1):
+        joined = brand.post(
+            "/api/auth",
+            json={
+                "mode": "join",
+                "role": "brand",
+                "agree": True,
+                "name": company["name"],
+                "email": f"contact-{number}@example.test",
+                "password": "test-only-passphrase",
+                "company": company,
+            },
+        )
+        assert joined.status_code == 200, joined.text
+        brand_ids.append(joined.json()["id"])
+    assert brand_ids[0] != brand_ids[1]
+
+    today = date.today().isoformat()
+    dates = dict(sample=today, shoot=today, due=today)
+    titles = ["A 담당 비공개 촬영", "B 담당 비공개 촬영"]
+    jobs = []
+    for brand, title in zip((brand_a, brand_b), titles, strict=True):
+        created = brand.post(
+            "/api/job",
+            json={
+                "action": "new",
+                "studio": 1,
+                "title": title,
+                "budget": "협의",
+                "criteria": "흰 배경",
+                **dates,
+                "products": [
+                    {"name": "코트", "views": [{"label": "정면", "count": 1}]}
+                ],
+            },
+        )
+        assert created.status_code == 200, created.text
+        jobs.append(created.json())
+
+    def state(account):
+        return account.get("/api/state").json()
+
+    for brand, job in zip((brand_a, brand_b), jobs, strict=True):
+        assert [item["id"] for item in state(brand)["jobs"]] == [job]
+    for account in (other_studio, admin, guest):
+        assert not state(account)["jobs"]
+    assert {item["id"] for item in state(studio)["jobs"]} == set(jobs)
+
+    job_id = jobs[0]
+
+    def act(account, action, expected=200, **extra):
+        version = next(
+            len(item["events"])
+            for item in state(studio)["jobs"]
+            if item["id"] == job_id
+        )
+        result = account.post(
+            "/api/job",
+            json={
+                "id": job_id,
+                "version": version,
+                "action": action,
+                **extra,
+            },
+        )
+        assert result.status_code == expected, result.text
+
+    def upload(color):
+        buffer = BytesIO()
+        Image.new("RGB", (32, 32), color).save(buffer, "PNG")
+        result = studio.post(
+            f"/api/upload?job={job_id}",
+            files={
+                "file": ("cut.png", buffer.getvalue(), "image/png"),
+            },
+        )
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    act(
+        studio,
+        "quote",
+        **dates,
+        valid=today,
+        arrival=today,
+        reply=today,
+        testCost=0,
+        mainCost=50000,
+        editCost=0,
+        otherCost=0,
+        terms="테스트",
+    )
+    act(brand_b, "approve", 403)
+    act(brand_a, "approve")
+    act(brand_a, "send")
+    act(studio, "receive")
+    sample = upload("white")
+    assert brand_a.get(sample).status_code == 403
+    act(studio, "sample", photo=sample)
+    act(brand_a, "accept")
+    act(studio, "start")
+    delivery = upload("blue")
+    assert brand_a.get(delivery).status_code == 403
+    act(studio, "deliver", photos={"0": delivery})
+    act(brand_b, "pass", 403, index=0)
+    act(brand_a, "pass", index=0)
+
+    for path in (sample, delivery):
+        for account in (brand_a, studio):
+            response = account.get(path)
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "no-store"
+        for account in (brand_b, other_studio, admin, guest):
+            assert account.get(path).status_code == 403
+    archive = f"/api/jobs/{job_id}/approved-photos.zip"
+    assert brand_a.get(archive).status_code == 200
+    assert brand_b.get(archive).status_code == 404
+    for account in (studio, other_studio, admin, guest):
+        assert account.get(archive).status_code == 403
+
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda instructions, *_: instructions)
+    answer_b = brand_b.post(
+        "/api/chatbot", json={"message": "진행 상태 알려줘"}
+    ).json()["answer"]
+    assert titles[1] in answer_b and titles[0] not in answer_b
+
+    inquiry = brand_a.post(
+        "/api/chatbot/support", json={"message": "제품 반환 문의입니다."}
+    )
+    assert inquiry.status_code == 200
+    admin_state = state(admin)
+    assert {"users", "companies", "logs", "inquiries", "summary"} <= admin_state.keys()
+    assert all(
+        set(item) == {"id", "status", "brand", "studio"}
+        for item in admin_state["summary"]
+    )
+    assert any("제품 반환 문의" in item["message"] for item in admin_state["inquiries"])
+    for account in (brand_b, other_studio, guest):
+        assert {"inquiries", "summary", "logs"}.isdisjoint(state(account))
+
+    # Run the real authorization and history queries against isolated fixtures.
+    @contextmanager
+    def history_db():
+        with closing(sqlite3.connect(tmp_path / "chat-fixtures.sqlite")) as db, db:
+            db.row_factory = sqlite3.Row
+            db.create_function("now", 0, lambda: today)
+            yield db
+
+    with history_db() as db:
+        db.execute("""CREATE TABLE chat_turns (
+            id INTEGER PRIMARY KEY, brand_id INTEGER, question TEXT,
+            response TEXT, created TEXT, deleted_at TEXT)""")
+        db.executemany(
+            "INSERT INTO chat_turns VALUES(?,?,?,?,?,?)",
+            [
+                (1, brand_ids[0], "담당자 A의 대화", "답변 A", today, None),
+                (2, brand_ids[1], "담당자 B의 대화", "답변 B", today, None),
+                (3, brand_ids[0], "삭제된 대화", None, today, today),
+            ],
+        )
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
+    monkeypatch.setattr(chatbot, "_history_transaction", history_db)
+    cutoff = datetime(2027, 1, 11, 15, tzinfo=timezone.utc).timestamp()
+    clock = SimpleNamespace(time=lambda: cutoff - 1)
+    monkeypatch.setattr(chatbot, "time", clock)
+    own_history = "/api/chatbot/history"
+    admin_history = f"/api/admin/chatbot/history?account_id={brand_ids[0]}"
+    assert [t["id"] for t in brand_a.get(own_history).json()["turns"]] == [1]
+    assert [
+        t["id"]
+        for t in brand_b.get(f"{own_history}?account_id={brand_ids[0]}").json()["turns"]
+    ] == [2]
+    assert brand_b.post(f"{own_history}/delete", json={"id": 1}).status_code == 404
+    for account in (studio, other_studio, admin, guest):
+        assert account.get(own_history).status_code == 403
+    for account in (brand_a, brand_b, studio, other_studio, admin, guest):
+        assert account.get(admin_history).status_code == 403
+
+    # A public demo switch must never create a session for a privileged viewer.
+    viewer = client()
+    login = viewer.post("/api/auth", json={"mode": "demo", "id": 101})
+    assert login.status_code == 403
+    assert viewer.get(admin_history).status_code == 403
+    with core.transaction() as db:
+        db.execute("DELETE FROM demo_chat_setup WHERE name='viewer-passwords-v1'")
+        db.execute(
+            "INSERT INTO sessions VALUES(?,?,?)",
+            (
+                hashlib.sha256(b"old-viewer-session").hexdigest(),
+                101,
+                time.time() + 3600,
+            ),
+        )
+    core.init()
+    with core.transaction() as db:
+        assert not db.execute("SELECT 1 FROM sessions WHERE uid=101").fetchone()
+    assert state(admin)["user"]["role"] == "admin"
+
+    for uid in range(101, 107):
+        password = f"fixture-password-{uid}"
+        monkeypatch.setenv(f"PPA_DEMO_CHAT_VIEWER_PASSWORD_{uid}", password)
+        if uid == 101:
+            wrong = viewer.post(
+                "/api/auth",
+                json={
+                    "mode": "demo_viewer",
+                    "id": uid,
+                    "password": "wrong-password",
+                },
+            )
+            assert wrong.status_code == 403
+        login = viewer.post(
+            "/api/auth",
+            json={
+                "mode": "demo_viewer",
+                "id": uid,
+                "password": password,
+            },
+        )
+        assert login.status_code == 200, login.text
+        assert login.json()["role"] == "chat_viewer"
+        assert not state(viewer)["jobs"]
+        assert {"inquiries", "summary", "logs"}.isdisjoint(state(viewer))
+        assert viewer.get(sample).status_code == viewer.get(delivery).status_code == 403
+        assert viewer.get("/api/admin/chatbot/accounts").status_code == 200
+        assert [t["id"] for t in viewer.get(admin_history).json()["turns"]] == [1]
+        assert viewer.post(f"{own_history}/delete", json={"id": 1}).status_code == 403
+    assert any("열람자 #106" in item for item in state(admin)["logs"])
+    assert (
+        admin.post(
+            "/api/toggle", json={"id": 106, "active": 1, "reason": "권한 테스트"}
+        ).status_code
+        == 200
+    )
+    assert viewer.get(admin_history).status_code == 403
+    assert (
+        admin.post(
+            "/api/toggle", json={"id": 106, "active": 0, "reason": "테스트 복구"}
+        ).status_code
+        == 200
+    )
+    assert viewer.get(admin_history).status_code == 200
+    clock.time = lambda: cutoff
+    assert viewer.get(admin_history).status_code == 403
 
 
 def test_browser_policy(env):

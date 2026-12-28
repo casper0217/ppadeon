@@ -1,19 +1,35 @@
 """Web entry point for uvicorn server:app."""
 
-from fastapi import FastAPI
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from html import escape
 
-from backend import accounts, auth, cloud, media, projects, report, social, storage
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+
+from backend import (
+    accounts,
+    auth,
+    chatbot,
+    cloud,
+    media,
+    projects,
+    report,
+    social,
+    storage,
+)
 from backend.core import ROOT, init, require
+from backend.media_trace import MediaTraceMiddleware
 from backend.policy import WebPolicy
 
-if cloud.CLOUD:
+if cloud.postgres():
     storage.check_bucket()
 init()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(WebPolicy)
+app.add_middleware(MediaTraceMiddleware)
 
 
 @app.exception_handler(RequestValidationError)
@@ -23,13 +39,47 @@ async def invalid_request(request, exc):
     )
 
 
-for module in (auth, accounts, media, projects, social):
+@app.exception_handler(HTTPException)
+async def handle_http_error(request, exc):
+    trace = getattr(request.state, "media_trace", None)
+    if (
+        trace is None or trace.operation != "approved_zip" or trace.project_id is None
+        or request.headers.get("sec-fetch-mode") != "navigate"
+        or "text/html" not in request.headers.get("accept", "")
+    ):
+        return await http_exception_handler(request, exc)
+    project = trace.project_id
+    detail = escape(str(exc.detail))
+    return HTMLResponse(
+        f"""<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>승인본 다운로드 오류</title>
+<main>
+  <h1>승인본을 다운로드하지 못했습니다.</h1>
+  <p>{detail}</p>
+  <p>요청 ID <code>{trace.request_id}</code></p>
+  <p><a href="/api/jobs/{project}/approved-photos.zip">다시 다운로드</a></p>
+  <p><a href="/brand#{project}">촬영 관리로 돌아가기</a></p>
+</main></html>""",
+        status_code=exc.status_code,
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_request_error(request: Request, exc: Exception):
+    trace = getattr(request.state, "media_trace", None)
+    headers = {"X-Request-ID": trace.request_id} if trace else None
+    return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
+
+
+for module in (auth, accounts, chatbot, media, projects, social):
     app.include_router(module.router)
 
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "cloud": cloud.CLOUD}
+    return {"ok": True, "cloud": cloud.CLOUD, "demoPostgres": cloud.DEMO_POSTGRES}
 
 
 def local_routes():
@@ -43,6 +93,7 @@ def local_routes():
                 "brand",
                 "studio",
                 "admin",
+                "chat_viewer",
                 "members",
                 "audit",
                 "explore",

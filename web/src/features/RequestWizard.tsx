@@ -56,6 +56,11 @@ export default function RequestWizard({
     returnItem: false,
   });
   const [products, update] = useState<Product[]>([product()]);
+  const [requestId] = useState(() =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join(""),
+  );
   const [error, setError] = useState("");
   const chosen = studios.find((a) => a.id === Number(draft.studio));
   const count = products.reduce(
@@ -106,7 +111,7 @@ export default function RequestWizard({
         return setError("희망 견적과 검수 기준을 입력하세요.");
     }
     if (step < 2) return next(step + 1);
-    send({ ...draft, products });
+    send({ ...draft, products, requestId });
   }
   const today = new Date().toLocaleDateString("sv-SE");
   return (
