@@ -3,6 +3,7 @@ import { ArrowRight, ImagePlus, MapPin, X } from "lucide-react";
 import { ServicePrices, startingPrice } from "../components/ServicePrices";
 import { Field, won } from "../components/fields";
 import { categoriesOf, worksOf } from "../components/studio";
+import "../styles/preview.css";
 
 type Item = { path?: string; file?: File; category?: string };
 const MAX_CATEGORIES = 3;
@@ -308,12 +309,46 @@ export function Profile({ u, cats, options, save, run, busy }) {
   );
 }
 
+function TrialQuote({ studio }) {
+  const [service, choose] = useState(0);
+  const [count, change] = useState(String(studio.minimum));
+  const [date, schedule] = useState("");
+  const [confirmed, confirm] = useState(false);
+  const rate = studio.services[service];
+  const valid = Number.isInteger(+count) && +count >= studio.minimum && +count <= 500;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+  const delivery = new Date(date + "T00:00:00Z");
+  delivery.setUTCDate(delivery.getUTCDate() + studio.days);
+  const ready = valid && date >= today && date <= "2099-12-31" && !isNaN(delivery.valueOf());
+  return (
+    <section className="trialQuote" onChange={() => confirm(false)}>
+      <h3>견적 · 일정 체험</h3>
+      <label>촬영 방식
+        <select value={service} onChange={e => choose(+e.target.value)}>
+          {studio.services.map((r, i) => <option key={i} value={i}>{r.specialty} · {won(r.price)} / {r.unit}</option>)}
+        </select>
+      </label>
+      <label>수량 (최소 {studio.minimum}{rate.unit})
+        <input type="number" min={studio.minimum} max="500" value={count} onChange={e => change(e.target.value)} />
+      </label>
+      <label>희망 촬영일
+        <input type="date" min={today} max="2099-12-31" value={date} onChange={e => schedule(e.target.value)} />
+      </label>
+      <output aria-live="polite">{valid ? "예상 견적 " + won(rate.price * +count) : "수량을 확인해 주세요."}</output>
+      <span>{ready ? "예상 납품일 " + delivery.toISOString().slice(0, 10) : "오늘 이후 날짜를 선택하세요. 촬영 후 " + studio.days + "일 소요"}</span>
+      <button type="button" className="primary" disabled={!ready} onClick={() => confirm(true)}>모의 의뢰 확인</button>
+      {confirmed && ready && <p role="status">{studio.name} · {rate.specialty} {count}{rate.unit} · {date} 촬영 조건으로 체험을 마쳤습니다. 실제 의뢰나 결제는 발생하지 않습니다.</p>}
+    </section>
+  );
+}
+
 export function StudioDetail({ studio, request, view }) {
   const [current, pick] = useState<number>(studio.start || 0);
   const images = worksOf(studio).map((work) => work.src);
   return (
     <>
-      <h2>{studio.name}</h2>
+      <h2>{studio.name} {studio.isFictional && <small className="sampleBadge">가상 업체</small>}</h2>
+      {studio.isFictional && <p className="sampleInfo">체험용 프로필입니다. 사진은 촬영 스타일을 보여 주는 참고 이미지입니다.</p>}
       <button className="detailCover" onClick={() => view(images[current])}>
         <img
           className="cover"
@@ -345,12 +380,12 @@ export function StudioDetail({ studio, request, view }) {
             " 제품의 특징을 살리는 스튜디오 촬영"}
       </p>
       <ServicePrices studio={studio} />
-      <div className="between">
+      {studio.isFictional ? <TrialQuote studio={studio} /> : <div className="between">
         <h3>{startingPrice(studio)}</h3>
         <button className="primary" onClick={() => request(studio)}>
           촬영 의뢰하기 <ArrowRight size={15} />
         </button>
-      </div>
+      </div>}
     </>
   );
 }
