@@ -31,7 +31,7 @@ def catalog(extras=None):
             raise ValueError("Use reserved preview IDs")
         images = ["/photos/samples/" + shot + ".webp" for shot in item["samples"]]
         cats = item["categories"]
-        if len(images) != len(cats) or any(c not in demo["CATEGORIES"] for c in cats):
+        if len(images) != len(cats) or any(c not in demo["CATEGORIES"] + demo["CLOTHING"] for c in cats):
             raise ValueError("Invalid samples")
         services = [dict(specialty=k, unit="컷", price=v) for k, v in item["rates"].items()]
         rows.append(dict(id=item["id"], code="preview" + str(item["id"]), name=item["name"],

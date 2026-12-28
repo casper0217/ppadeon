@@ -359,6 +359,19 @@ def _studio_summary(row) -> dict:
     }
 
 
+# 입점 분류에는 원피스, 신발 같은 세부 이름이 없어 질문에 쓰는 단어와 이어 준다.
+CATEGORY_WORDS = {
+    "의류 MEN": "의류 남성 상의 셔츠 팬츠 바지 아우터 재킷",
+    "의류 WOMEN": "의류 여성 상의 블라우스 원피스 스커트 투피스 팬츠 바지 아우터 재킷",
+    "잡화(ACC) MEN": "잡화 남성 가방 신발 구두",
+    "잡화(ACC) WOMEN": "잡화 여성 가방 신발 구두",
+    "이너웨어 MEN": "이너웨어 남성 잠옷 파자마 홈웨어",
+    "이너웨어 WOMEN": "이너웨어 여성 잠옷 파자마 홈웨어",
+    "아웃도어 MEN": "아웃도어 남성 트레이닝 운동복 레깅스",
+    "아웃도어 WOMEN": "아웃도어 여성 트레이닝 운동복 레깅스",
+}
+
+
 def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
     text = re.sub(r"\s+", "", message.lower())
     scored = []
@@ -366,6 +379,8 @@ def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
         terms = [studio["name"], studio["city"]]
         terms += sorted({studio["category"], *studio.get("categories", [])})
         terms += [service["specialty"] for service in studio["services"]]
+        words = (CATEGORY_WORDS.get(c, "") for c in studio.get("categories", []))
+        terms += sorted({word for text_ in words for word in text_.split()} - {*terms})
         score = sum(
             1 for term in terms if term and re.sub(r"\s+", "", term.lower()) in text
         )

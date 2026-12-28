@@ -34,7 +34,7 @@ try {
     const cards = page.locator(".card").filter({has: page.locator(".sampleBadge")});
     assert.equal(await cards.count(), expected);
     assert.equal(await page.locator(".bookmark").count(), 0);
-    await page.getByPlaceholder("스튜디오명, 지역, 전문 분야 검색").fill("결빛 37");
+    await page.getByPlaceholder("스튜디오명, 지역, 컷 상품, 해시태그 검색").fill("결빛 37");
     await cards.filter({hasText:"결빛 37"}).click();
     const quote = page.locator(".trialQuote");
     await quote.waitFor();

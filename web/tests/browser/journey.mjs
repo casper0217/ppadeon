@@ -91,7 +91,10 @@ try {
   const switchTo = async (role) => {
     await wait();
     await p.locator(".account").click();
-    await click(role);
+    await p
+      .locator(".modal")
+      .getByRole("button", { name: role, exact: true })
+      .click();
     await wait();
 
     await p.locator(".project").first().waitFor();
@@ -125,7 +128,7 @@ try {
     .waitFor();
   await p.locator(".logo").click();
   await p.waitForURL("**/brand");
-  await click("스튜디오 찾기");
+  await click("스튜디오");
   await click("스튜디오 온도 북마크");
   await wait();
   await p.reload();
@@ -491,21 +494,24 @@ try {
   assert.equal(await p.locator("[name=activityName]").inputValue(), "");
   await fill("activityName", "테스트 촬영실");
   await fill("city", "경기 성남시");
-  await p.getByLabel("상의", { exact: true }).check();
-  await p.getByLabel("팬츠", { exact: true }).check();
-  await p.getByLabel("가방", { exact: true }).check();
-  assert.ok(await p.getByLabel("신발", { exact: true }).isDisabled());
+  await p.getByLabel("의류 MEN", { exact: true }).check();
+  await p.getByLabel("아웃도어 WOMEN", { exact: true }).check();
+  await p.getByLabel("잡화(ACC) WOMEN", { exact: true }).check();
   await p.getByLabel("고스트컷", { exact: true }).check();
-  await p.getByLabel("영상촬영·기획", { exact: true }).check();
-  await p.getByLabel("고스트컷 판매 금액").fill("18000");
-  await p.getByLabel("영상촬영·기획 판매 금액").fill("180000");
-  await p.getByLabel("영상촬영·기획 가격 단위").selectOption("시간");
+  await p.getByLabel("잡화 누끼컷", { exact: true }).check();
+  assert.equal(await p.getByLabel("고스트컷 컷당 가격").inputValue(), "10000");
+  await p.getByLabel("고스트컷 컷당 가격").fill("18000");
+  await p.getByLabel("고스트컷 최대 컷 수").selectOption("4");
+  await p.getByLabel("고스트컷 해시태그").fill("#입체핏, 여행복");
   await fill(
     "bio",
     "의류의 실루엣을 자연스럽게 살리는 고스트컷과 브랜드 영상을 촬영합니다.",
   );
   await p.locator("input[type=file]").setInputFiles([first, second]);
-  await click("대표로 설정");
+  await click("저장하고 공개하기");
+  await p.getByText("포트폴리오 사진을 5장 이상 등록하세요.").waitFor();
+  await p.locator("input[type=file]").setInputFiles([first, second, first]);
+  await p.locator(".setcover").first().click();
   await p.locator(".galleryEdit img").first().waitFor();
   for (const width of [320, 390, 820, 1400]) {
     await p.setViewportSize({ width, height: 950 });
@@ -520,30 +526,113 @@ try {
         fullPage: true,
       });
   }
-  await p.getByLabel("사진 2 의류 종류").selectOption("가방");
+  await p.getByLabel("사진 2 촬영 분류").selectOption("잡화(ACC) WOMEN");
+  await p.getByLabel("사진 2 컷 상품").selectOption("잡화 누끼컷");
+  await click("할인 구간 추가");
+  await p.getByLabel("할인 1 최소 컷 수").fill("10");
+  await p.getByLabel("할인 1 할인율").fill("10");
+  await fill("process", "제품 확인\n고스트컷 촬영\n보정과 납품");
+  await fill("minCuts", "2");
   await click("저장하고 공개하기");
   await p.waitForURL("**/studio");
   await click("입점 정보 관리");
-  assert.equal(await p.getByLabel("고스트컷 판매 금액").inputValue(), "18000");
+  assert.equal(await p.getByLabel("고스트컷 컷당 가격").inputValue(), "18000");
   assert.equal(
-    await p.getByLabel("영상촬영·기획 가격 단위").inputValue(),
-    "시간",
+    await p.getByLabel("사진 2 컷 상품").inputValue(),
+    "잡화 누끼컷",
   );
   await p.locator(".account").click();
   await click("로그아웃");
-  await click("스튜디오 찾기");
-  await p.locator(".search input").fill("영상촬영.기획");
-  await p.locator(".card").filter({ hasText: "테스트 촬영실" }).click();
-  await p.getByText("180,000원 / 1시간", { exact: true }).waitFor();
-  await p.getByText("18,000원 / 1컷", { exact: true }).waitFor();
-  await click("작업 사진 2");
-  assert.equal(
-    await p
-      .locator(".detailCover img")
-      .evaluate((el) => el.complete && el.naturalWidth > 0),
-    true,
+  await click("스튜디오");
+  await p.locator(".search input").fill("#여행복");
+  await p.getByRole("button", { name: "테스트 촬영실 상품 2개 보기" }).click();
+  await p.waitForURL("**/studios#*");
+  assert.equal(await p.locator(".products li").count(), 2);
+  await p.getByText("#여행복").waitFor();
+  await p.locator(".products button").filter({ hasText: "고스트컷" }).click();
+  await p.waitForURL("**/product#*-1");
+  const order = p.locator(".orderForm");
+  const [photo, form] = await Promise.all(
+    [".gallery", ".ordering > aside"].map((q) => p.locator(q).boundingBox()),
   );
-  await p.locator(".modal .close").click();
+  assert.ok(photo.x + photo.width <= form.x && Math.abs(photo.y - form.y) < 2);
+  // 고스트컷 페이지에는 고스트컷으로 찍은 사진만 나온다.
+  const cuts = await p.locator(".cutList li > span").allTextContents();
+  assert.ok(cuts.length && cuts.every((name) => name.endsWith("고스트컷")));
+  assert.equal(await p.getByLabel(/^사진 \d+ 보기$/).count(), cuts.length);
+  await p.locator(".quoteButton").click();
+  const sheet = p.locator(".quoteSheet");
+  const total = async (box) =>
+    Number((await box.locator(".total dd").textContent()).replace(/\D/g, ""));
+  const once = await total(sheet);
+  await sheet.getByLabel("테스트 촬영 늘리기").click();
+  // 테스트 컷은 상품의 컷당 가격으로 더해진다.
+  assert.equal(await total(sheet), once + 18000);
+  await order.getByText("테스트 촬영 2컷", { exact: true }).waitFor();
+  const before = await total(sheet);
+  await sheet.getByLabel("디테일컷 추가 늘리기").click();
+  await sheet.getByLabel("손이 많이 가는 제품 늘리기").click();
+  // 디테일컷 1컷 3,000원 + 제품 1개의 2컷 × 4,000원
+  assert.equal(await total(sheet), before + 11000);
+  await sheet.getByLabel("세금계산서 발행").check();
+  assert.equal(await total(sheet), Math.round((before + 11000) * 1.1));
+  await sheet.getByRole("button", { name: "신청서 작성하기" }).click();
+  assert.equal(await total(order), Math.round((before + 11000) * 1.1));
+  await p.locator(".studioBar .primary").click();
+  await order.getByText("촬영 희망일을 선택하세요.", { exact: true }).waitFor();
+  await order.getByLabel("다음 달").click();
+  await order.locator(".days button:not(:disabled)").nth(10).click();
+  const dates = await order
+    .locator(".schedule time")
+    .evaluateAll((list) => list.map((t) => t.dateTime));
+  assert.equal(dates.length, 6);
+  assert.deepEqual(dates, [...dates].sort());
+  await order.getByLabel("측면").check();
+  await order.getByLabel("넥라인·허리").check();
+  assert.ok(await order.getByLabel("원단 확대").isDisabled());
+  await order.getByLabel("배경").selectOption("투명");
+  assert.equal(await order.getByLabel("납품 파일형식").inputValue(), "PNG");
+  await p.reload();
+  await p.getByRole("heading", { name: "고스트컷", exact: true }).waitFor();
+  await p.locator(".back").click();
+  await p.waitForURL("**/studios#*");
+  await p.getByRole("tab", { name: "컷 예시" }).click();
+  await p.locator(".cutList img").first().waitFor();
+  assert.ok((await p.locator(".cutList img").count()) >= 5);
+  await p.locator(".cutList button").first().click();
+  await p.locator(".studioViewer").getByLabel("다음 사진").click();
+  await p.locator(".studioViewer").getByLabel("닫기").click();
+  await p.getByRole("tab", { name: "가격·작업 방식" }).click();
+  await p.getByText("8,000원 / 1컷", { exact: true }).waitFor();
+  await p.getByText("18,000원 / 1컷", { exact: true }).waitFor();
+  await p.getByText("고스트컷 촬영", { exact: true }).waitFor();
+  const quote = p.locator(".studioSide .estimate");
+  await quote.locator(".total dd").getByText("180,000원").waitFor();
+  await quote.getByLabel("SKU당 컷 수", { exact: true }).fill("1");
+  await quote.locator(".total dd").getByText("108,000원").waitFor();
+  await quote.getByLabel("SKU 수량", { exact: true }).fill("1");
+  await quote.getByText("2컷부터 의뢰할 수 있습니다.").waitFor();
+  await p.getByRole("tab", { name: "문의" }).click();
+  await p.getByText("아직 등록된 문의가 없습니다.").waitFor();
+  const saves = p.locator(".studioBar .save");
+  assert.equal((await saves.innerText()).trim(), "0");
+  // 저장은 로그인한 브랜드만 할 수 있다.
+  await saves.click();
+  await p.waitForURL("**/login");
+  await p.goBack();
+  await p.getByRole("heading", { name: "테스트 촬영실" }).waitFor();
+  for (const width of [320, 390, 820, 1400]) {
+    await p.setViewportSize({ width, height: 950 });
+    assert.ok(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+  }
+  await p.reload();
+  await p.getByRole("heading", { name: "테스트 촬영실" }).waitFor();
+  await p.locator(".back").click();
+  await p.waitForURL("**/explore");
   await p.locator(".logo").click();
   const groups = ["의류", "잡화 (ACC)", "이너웨어", "아웃도어", "키즈"];
   assert.deepEqual(await p.locator(".shortcuts button").allTextContents(), groups);
@@ -557,6 +646,10 @@ try {
         await p.getByRole("button", { name: side, exact: true }).click();
         await p.locator(".groupLooks figcaption").filter({ hasText: side }).waitFor();
       }
+      // 고른 성별의 스튜디오만 남는다. 다시 누르면 전체로 돌아간다.
+      if (category === "의류")
+        assert.equal(await p.locator(".card").filter({ hasText: "테스트 촬영실" }).count(), 0);
+      await p.getByRole("button", { name: "WOMEN", exact: true }).click();
     } else {
       assert.equal(await choices.count(), 0);
     }
@@ -569,8 +662,11 @@ try {
   await p.locator(".photoExamples .folio").nth(2).click();
   const maker = await p.locator(".studioLink").innerText();
   await p.locator(".studioLink").click();
-  await p.locator(".modal").getByRole("heading", { name: maker }).waitFor();
-  await p.locator(".modal").getByText("촬영 의뢰하기").waitFor();
+  await p
+    .locator(".studioPage")
+    .getByRole("heading", { name: maker })
+    .waitFor();
+  await p.locator(".studioBar").getByText("촬영 의뢰하기").waitFor();
   console.log(
     "PASS: quote, sample, delivery, partial revision, approved downloads",
   );

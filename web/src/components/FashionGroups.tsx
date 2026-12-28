@@ -3,27 +3,27 @@ import { categoriesOf, type StudioProfile } from "./studio";
 const groups = [
   {
     name: "의류",
-    icon: "상의",
+    icon: "의류",
     items: ["상의", "팬츠", "스커트", "원피스", "투피스/세트", "아우터"],
     MEN: ["top-2", "outer-1", "pants-2", "outer-2"],
     WOMEN: ["dress-1", "top-3", "outer-3", "pants-0"],
   },
   {
     name: "잡화 (ACC)",
-    icon: "가방",
+    icon: "잡화(ACC)",
     items: ["잡화", "ACC", "가방", "신발"],
     ACC: ["bag-0", "shoes-1", "bag-4", "shoes-3"],
   },
   {
     name: "이너웨어",
-    icon: "이너웨어/잠옷",
+    icon: "이너웨어",
     items: ["이너웨어/잠옷"],
     MEN: ["top-0", "top-2", "top-1", "top-4"],
     WOMEN: ["inner-0", "inner-1", "inner-3", "inner-7"],
   },
   {
     name: "아웃도어",
-    icon: "아우터",
+    icon: "아웃도어",
     items: ["트레이닝", "아우터"],
     MEN: ["training-7", "training-4", "outer-1", "training-6"],
     WOMEN: ["outer-6", "training-5", "outer-4", "training-1"],
@@ -42,6 +42,14 @@ export function groupFor(selection: string) {
 
 export function matchesItem(selection: string, item: string) {
   const group = groupFor(selection);
+  // 입점 정보의 분류(의류 MEN)는 성별까지 정해져 있다.
+  const [, name, gender] = item.match(/^(.+) (MEN|WOMEN)$/) || [];
+  if (group && gender) {
+    const side = selection.split("/")[1];
+    return (
+      name.replace("(", " (") === group.name && (!side || side === gender)
+    );
+  }
   return (
     !group ||
     group.items.includes(item) ||

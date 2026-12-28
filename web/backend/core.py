@@ -26,16 +26,9 @@ else:
     DATA.mkdir(exist_ok=True, parents=True)
 DEMO = os.getenv("PPA_DEMO") == "1"
 # Service rates are stored separately from the final project quote.
-SPECIALTIES = (
-    "의류누끼컷",
-    "고스트컷",
-    "마네킨컷",
-    "모델컷",
-    "VMD연출컷",
-    "영상촬영·기획",
-    "웨딩촬영",
-    "스냅촬영",
-)
+# 컷 상품과 기본 단가. 1 SKU에 최대 MAX_CUTS컷까지 스튜디오가 정한다.
+SPECIALTIES = tuple(demo_catalog.PRICES)
+MAX_CUTS = 5
 PRICE_UNITS = ("컷", "건", "시간")
 
 
@@ -116,20 +109,20 @@ def init():
             db.execute(
                 "CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER, studio INTEGER, PRIMARY KEY(uid,studio))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY, studio INTEGER, brand INTEGER, private INTEGER DEFAULT 0, body TEXT, answer TEXT, created TEXT)"
+            )
         if DEMO and not cloud.postgres():
             for uid, name, profile in demo_catalog.profiles():
                 db.execute(
                     "INSERT OR IGNORE INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
                     (uid, name, encode(profile)),
                 )
-                # Refresh untouched v2.4 samples; keep studios edited by a tester.
+                # Refresh untouched samples; keep studios edited by a tester.
                 row = db.execute(
                     "SELECT profile FROM users WHERE id=?", (uid,)
                 ).fetchone()
-                if (
-                    uid <= 8
-                    and not {"services", "categories"} & decode(row["profile"]).keys()
-                ):
+                if demo_catalog.is_untouched(decode(row["profile"])):
                     db.execute(
                         "UPDATE users SET name=?,profile=? WHERE id=?",
                         (name, encode(profile), uid),

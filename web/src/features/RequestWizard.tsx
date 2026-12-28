@@ -15,17 +15,22 @@ import {
 } from "../components/ServicePrices";
 
 import { categoriesOf } from "../components/studio";
+import { won } from "../components/fields";
+import { scheduleOf, type WorkDays } from "../components/schedule";
+import { priceOf, REQUEST_LIMIT, type Quote } from "./Estimate";
 
 type View = { label: string; count: number };
 type Product = { name: string; views: View[] };
-type Studio = StudioPrices & {
-  id: number;
-  name: string;
-  cover: string;
-  category: string;
-  categories?: string[];
-  city: string;
-};
+type Studio = StudioPrices &
+  WorkDays & {
+    id: number;
+    name: string;
+    cover: string;
+    category: string;
+    categories?: string[];
+    city: string;
+    quote?: Quote;
+  };
 type Props = {
   studios: Studio[];
   picked?: Studio;
@@ -39,6 +44,36 @@ const product = (): Product => ({
     { label: "후면", count: 1 },
   ],
 });
+/** 신청서에서 고른 수량과 각도로 제품과 컷을 미리 채운다. */
+function quoted({ kind, per, items, angles, names }: Quote): Product[] {
+  const size = Math.min(items, Math.floor(REQUEST_LIMIT / per));
+  const used = new Set<string>();
+  const lines = names.split("\n").map((line) => line.trim().slice(0, 60));
+  return Array.from({ length: size }, (_, i) => {
+    let name = lines[i] || `${kind} ${i + 1}`;
+    if (used.has(name.toLowerCase())) name = `${name.slice(0, 54)} (${i + 1})`;
+    used.add(name.toLowerCase());
+    return { name, views: angles.map((label) => ({ label, count: 1 })) };
+  });
+}
+/** 의뢰 항목에 따로 칸이 없는 옵션은 전달 사항으로 적는다. */
+const details = (studio, quote: Quote) =>
+  [
+    `컷 상품: ${quote.service}`,
+    `촬영 분류: ${quote.kind}`,
+    `배경: ${quote.background} / 비율: ${quote.ratio}`,
+    `납품 파일형식: ${quote.format} / 보정: ${quote.retouch}`,
+    `테스트 촬영: ${quote.test}컷`,
+    ...(priceOf(studio, quote)?.addons || []).map(
+      (row) => `추가: ${row.label} ${row.count}컷`,
+    ),
+    quote.rush && "급행 작업 희망(비용 협의)",
+    quote.tax && "세금계산서 발행 요청",
+    quote.link.trim() && `참고 이미지: ${quote.link.trim()}`,
+    quote.note.trim() && `요청사항: ${quote.note.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 const dates = { sample: "샘플 제출일", shoot: "본 촬영일", due: "최종 납기" };
 const steps = ["제품과 컷", "일정과 예산", "최종 확인"];
 export default function RequestWizard({
@@ -47,18 +82,25 @@ export default function RequestWizard({
   templates,
   send,
 }: Props) {
-  const [step, setStep] = useState(0);
+  const quote = picked?.quote;
+  const plan = picked && quote?.shoot ? scheduleOf(picked, quote.shoot) : [];
+  const planned = (id: string) => plan.find((s) => s.id === id)?.date || "";
+  // 신청서를 모두 채워 왔으면 최종 확인부터 보여 준다.
+  const [step, setStep] = useState(plan.length ? 2 : 0);
+  const price = quote && priceOf(picked, quote);
   const [draft, set] = useState({
     studio: String(picked?.id || ""),
-    title: "",
-    sample: "",
-    shoot: "",
-    due: "",
-    budget: "",
-    criteria: "",
-    returnItem: false,
+    title: quote ? `${quote.service} 촬영 · ${quote.kind}` : "",
+    sample: planned("test"),
+    shoot: quote?.shoot || "",
+    due: quote?.due || planned("deliver"),
+    budget: price ? `모의 견적 ${won(price.total)}` : "",
+    criteria: quote ? details(picked, quote) : "",
+    returnItem: !!quote?.returnItem,
   });
-  const [products, update] = useState<Product[]>([product()]);
+  const [products, update] = useState<Product[]>(
+    quote ? quoted(quote) : [product()],
+  );
   const [requestId] = useState(() =>
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
@@ -375,7 +417,7 @@ export default function RequestWizard({
                 검수 기준 ·{" "}
                 {draft.returnItem ? "제품 반환 요청" : "반환 불필요"}
               </b>
-              <p>{draft.criteria}</p>
+              <p className="studioBio">{draft.criteria}</p>
             </div>
           </>
         )}

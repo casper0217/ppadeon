@@ -1024,8 +1024,9 @@ main section > small {
   display: block;
   min-width: 0;
 }
+.card img,
 .photoExamples .folio img {
-  aspect-ratio: 1.25;
+  aspect-ratio: 4 / 5;
 }
 .photoExamples .folio span {
   display: block;

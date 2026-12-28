@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps
 from . import cloud, core, storage, operations
 from .core import (
+    MAX_CUTS,
     PRICE_UNITS,
     SPECIALTIES,
     check,
@@ -29,6 +30,7 @@ from .core import (
 from .media_trace import request_trace
 
 router = APIRouter()
+MAX_PHOTOS = 12  # 대표 사진 포함
 ZIP_READS_PER_REQUEST = 2
 ZIP_READS_PER_PROCESS = 8
 zip_storage_reads = ThreadPoolExecutor(
@@ -372,7 +374,7 @@ def delivery_photo_digest(path, u, db, job, label, trace, *, preserved=False):
 def service_rates(raw):
     check(
         isinstance(raw, list) and 1 <= len(raw) <= len(SPECIALTIES),
-        "전문 분야를 한 개 이상 선택하세요.",
+        "컷 상품을 한 개 이상 선택하세요.",
     )
     rates = []
     seen = set()
@@ -382,26 +384,108 @@ def service_rates(raw):
         unit = item.get("unit")
         check(
             specialty in SPECIALTIES and specialty not in seen,
-            "전문 분야가 올바르지 않거나 중복되었습니다.",
+            "컷 상품이 올바르지 않거나 중복되었습니다.",
         )
         check(unit in PRICE_UNITS, "가격 단위를 확인하세요.")
         price = number(item, "price")
         check(price > 0, "판매 금액은 1원 이상 입력하세요.")
-        rates.append({"specialty": specialty, "unit": unit, "price": price})
+        cuts = item.get("maxCuts", MAX_CUTS)
+        check(
+            type(cuts) is int and 1 <= cuts <= MAX_CUTS,
+            f"SKU당 최대 컷 수는 1~{MAX_CUTS}컷으로 입력하세요.",
+        )
+        rates.append(
+            {
+                "specialty": specialty,
+                "unit": unit,
+                "price": price,
+                "maxCuts": cuts,
+                "tags": text_lines(item.get("tags", []), 6, 20),
+            }
+        )
         seen.add(specialty)
     return rates
 
 
 def clothing_categories(b):
-    """1~3 kinds per studio. Older clients send a single `category`."""
+    """1~8 kinds per studio. Older clients send a single `category`."""
     raw = b.get("categories", [b.get("category")])
     check(
-        isinstance(raw, list) and 1 <= len(raw) <= 3,
-        "촬영하는 의류를 1~3종 선택하세요.",
+        isinstance(raw, list) and 1 <= len(raw) <= 8,
+        "촬영 분류를 한 개 이상 선택하세요.",
     )
     categories = [string({"category": item}, "category", 20) for item in raw]
-    check(len(set(categories)) == len(categories), "중복된 의류 종류입니다.")
+    check(len(set(categories)) == len(categories), "중복된 촬영 분류입니다.")
     return categories
+
+
+def text_lines(raw, count, length):
+    check(isinstance(raw, list) and len(raw) <= count, f"{count}줄 이하로 입력하세요.")
+    lines = [string({"line": item}, "line", length) for item in raw]
+    check(len(set(lines)) == len(lines), "같은 내용이 두 번 입력되었습니다.")
+    return lines
+
+
+def discount_tiers(raw):
+    """컷 수가 늘수록 할인율도 커지는 구간만 받는다."""
+    check(isinstance(raw, list) and len(raw) <= 4, "할인 구간은 4개까지 입력하세요.")
+    tiers = []
+    for item in raw:
+        check(isinstance(item, dict))
+        low, percent = item.get("min"), item.get("percent")
+        check(
+            type(low) is int
+            and type(percent) is int
+            and 2 <= low <= 30
+            and 1 <= percent <= 50,
+            "할인은 2~30컷, 1~50% 사이로 입력하세요.",
+        )
+        check(
+            not tiers or low > tiers[-1]["min"] and percent > tiers[-1]["percent"],
+            "컷 수가 많은 구간일수록 할인율을 높게 입력하세요.",
+        )
+        tiers.append({"min": low, "percent": percent})
+    return tiers
+
+
+def studio_page(b, current):
+    """스튜디오 전용 페이지의 선택 항목. 보내지 않은 항목은 그대로 둔다."""
+    page = {
+        key: current[key]
+        for key in (
+            "detail process discounts includes extras prep leadDays revisions "
+            "minCuts prepDays testDays editDays"
+        ).split()
+        if key in current
+    }
+    if "detail" in b:
+        page["detail"] = string(b, "detail", 1000) if b["detail"] else ""
+    if "discounts" in b:
+        page["discounts"] = discount_tiers(b["discounts"])
+    for key, count, length in (
+        ("process", 8, 120),
+        ("includes", 8, 60),
+        ("extras", 8, 60),
+        ("prep", 8, 120),
+    ):
+        if key in b:
+            page[key] = text_lines(b[key], count, length)
+    for key, low, high in (
+        ("leadDays", 1, 60),
+        ("revisions", 0, 10),
+        ("minCuts", 1, 30),
+        ("prepDays", 0, 20),
+        ("testDays", 1, 20),
+        ("editDays", 1, 30),
+    ):
+        if key in b:
+            value = b[key]
+            check(
+                value is None or type(value) is int and low <= value <= high,
+                "작업일, 수정 횟수, 최소 컷 수를 확인하세요.",
+            )
+            page[key] = value
+    return page
 
 
 @router.post("/api/profile")
@@ -422,7 +506,7 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
 
     cover = owned_photo(b.get("photo") or current.get("cover"))
     gallery = b.get("gallery", current.get("gallery", []))
-    check(isinstance(gallery, list) and len(gallery) <= 5)
+    check(isinstance(gallery, list) and len(gallery) < MAX_PHOTOS)
     paths = [cover] + [owned_photo(p) for p in gallery]
     check(len(set(paths)) == len(paths), "중복된 사진입니다.")
     check(cover, "대표 사진을 등록해 주세요.")
@@ -443,7 +527,15 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         isinstance(works, list)
         and len(works) == len(paths)
         and all(item in categories for item in works),
-        "사진마다 의류 종류를 선택하세요.",
+        "사진마다 촬영 분류를 선택하세요.",
+    )
+    offered = [rate["specialty"] for rate in rates]
+    shots = b.get("workShots", [offered[0]] * len(paths))
+    check(
+        isinstance(shots, list)
+        and len(shots) == len(paths)
+        and all(item in offered for item in shots),
+        "사진마다 컷 상품을 선택하세요.",
     )
     info = {
         "cover": cover,
@@ -452,9 +544,11 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         "category": categories[0],
         "categories": categories,
         "workCategories": works,
+        "workShots": shots,
         "price": min(rate["price"] for rate in rates),
         "services": rates,
         "bio": string(b, "bio", 300),
+        **studio_page(b, current),
     }
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(

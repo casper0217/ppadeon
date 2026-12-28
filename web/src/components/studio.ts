@@ -8,9 +8,41 @@ export type StudioProfile = {
   categories?: string[];
   workCategories?: string[];
   workShots?: string[];
+  price?: number;
 };
+
+export type Discount = { min: number; percent: number };
+
+/** 컷 수에 맞는 할인율. 가장 높은 구간 하나만 적용한다. */
+export const discountFor = (tiers: Discount[] | undefined, cuts: number) =>
+  Math.max(
+    0,
+    ...(tiers || []).filter((t) => cuts >= t.min).map((t) => t.percent),
+  );
+
 export const categoriesOf = (s: StudioProfile): string[] =>
   s.categories || (s.category ? [s.category] : []);
+
+/** 큰 분류(의류)나 성별까지 정한 분류(의류 MEN)에 맞는지 확인한다. */
+export const inCategory = (category: string, filter: string) =>
+  filter === "전체" || category === filter || category.startsWith(filter + " ");
+
+export type Product = {
+  specialty: string;
+  price: number;
+  unit: string;
+  maxCuts?: number;
+  tags?: string[];
+};
+
+const ACCESSORY = "잡화(ACC)";
+/** 컷 상품으로 찍을 수 있는 분류. 잡화 누끼컷은 잡화만, 나머지는 의류만 찍는다. */
+export function kindsFor(studio: StudioProfile, product: string) {
+  const kinds = categoriesOf(studio).filter(
+    (c) => c.startsWith(ACCESSORY) === (product === "잡화 누끼컷"),
+  );
+  return kinds.length ? kinds : categoriesOf(studio);
+}
 
 export const worksOf = (s: StudioProfile) =>
   [s.cover, ...(s.gallery || [])].map((src, i) => ({
@@ -18,6 +50,16 @@ export const worksOf = (s: StudioProfile) =>
     category: s.workCategories?.[i] || categoriesOf(s)[0] || "",
     shot: s.workShots?.[i] || "작업 사진",
   }));
+
+/** 그 상품으로 찍은 사진만 고른다. */
+export const worksFor = (studio: StudioProfile, product: string) =>
+  worksOf(studio).filter((w) => w.shot === product);
+
+/** 상품에 연결된 첫 번째 예시 사진 */
+export const pictureOf = (studio: StudioProfile, product: string) => {
+  const works = worksOf(studio);
+  return (works.find((w) => w.shot === product) || works[0]).src;
+};
 
 export type Work<T extends StudioProfile = StudioProfile> = {
   src: string;
@@ -54,4 +96,20 @@ export function mixedWorks<T extends StudioProfile>(
       result.push(work);
     }
   return result;
+}
+
+/** 촬영하는 의류가 많이 겹치고 가격대가 비슷한 스튜디오를 고른다. */
+export function similarStudios<T extends StudioProfile>(
+  studios: T[],
+  current: T,
+  limit = 3,
+): T[] {
+  const mine = categoriesOf(current);
+  const shared = (s: T) =>
+    categoriesOf(s).filter((c) => mine.includes(c)).length;
+  const gap = (s: T) => Math.abs((s.price || 0) - (current.price || 0));
+  return studios
+    .filter((s) => s.id !== current.id && shared(s) > 0)
+    .sort((a, b) => shared(b) - shared(a) || gap(a) - gap(b))
+    .slice(0, limit);
 }

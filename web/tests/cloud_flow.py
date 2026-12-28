@@ -175,7 +175,7 @@ def test_cloud(monkeypatch):
         bio="소개",
         photo=pic,
         gallery=[picture()],
-        services=[dict(specialty="의류누끼컷", unit="컷", price=5000)],
+        services=[dict(specialty="의류 누끼컷", unit="컷", price=5000)],
     )
     assert g.get(pic).status_code == 403
     post(admin, "admin/review", id=sid, version=1, decision="approved")

@@ -38,10 +38,11 @@ def test_review_is_private_until_approval(env, monkeypatch):
         category="상의",
         bio="소개",
         gallery=[],
-        services=[dict(specialty="의류누끼컷", price=9000, unit="컷")],
+        services=[dict(specialty="의류 누끼컷", price=9000, unit="컷")],
     )
     assert s.post("/api/profile", json=profile).status_code == 200
     assert guest.get(photo).status_code == 403
+    assert guest.get("/api/studios/1").status_code == 404
     assert admin.get(photo).status_code == 200
     assert not any(r["id"] == 1 for r in guest.get("/api/state").json()["studios"])
     assert brand.post("/api/bookmark", json={"id": 1, "saved": True}).status_code == 400

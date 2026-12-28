@@ -434,7 +434,7 @@ def test_public_image_derivative(env):
                     "category": "리빙",
                     "activityName": "사진실",
                     "services": [
-                        {"specialty": "모델컷", "price": "10000", "unit": "컷"}
+                        {"specialty": "고스트컷", "price": "10000", "unit": "컷"}
                     ],
                     "city": "서울",
                     "bio": "작업실",
@@ -496,7 +496,7 @@ def test_gallery_ownership_and_removal(env):
     profile = {
         "city": "city",
         "activityName": "사진실",
-        "services": [{"specialty": "의류누끼컷", "price": 123, "unit": "컷"}],
+        "services": [{"specialty": "의류 누끼컷", "price": 123, "unit": "컷"}],
         "bio": "intro",
         "category": "product",
         "photo": a,
@@ -534,12 +534,13 @@ def test_studio_onboarding_and_public_prices(env):
         "company": company,
     }
     uid = s.post("/api/auth", json=data).json()["id"]
-    assert len(s.get("/api/state").json()["profileOptions"]["specialties"]) == 8
+    assert len(s.get("/api/state").json()["profileOptions"]["specialties"]) == 4
     buf = BytesIO()
     Image.new("RGB", (24, 24)).save(buf, format="PNG")
     photo = s.post("/api/upload", files={"file": ("work.png", buf.getvalue())}).json()
-    cut = {"specialty": "의류누끼컷", "price": "15000", "unit": "컷"}
-    video = {"specialty": "영상촬영·기획", "price": 150000, "unit": "시간"}
+    cut = {"specialty": "의류 누끼컷", "price": "15000", "unit": "컷"}
+    video = {"specialty": "고스트컷", "price": 150000, "unit": "컷"}
+    options = {"maxCuts": 5, "tags": []}
     profile = {
         "activityName": "  여름 사진관  ",
         "bio": "가" * 300,
@@ -569,7 +570,7 @@ def test_studio_onboarding_and_public_prices(env):
     row = next(r for r in public.json()["studios"] if r["id"] == uid)
     assert row["name"] == "여름 사진관" and row["price"] == 15000
     assert (
-        row["services"] == [video, {**cut, "price": 15000}]
+        row["services"] == [{**video, **options}, {**cut, "price": 15000, **options}]
         and row["bio"] == profile["bio"]
     )
     assert (
@@ -583,7 +584,7 @@ def test_studio_onboarding_and_public_prices(env):
     assert (
         user["name"] == "여름 영상"
         and user["price"] == 150000
-        and user["services"] == [video]
+        and user["services"] == [{**video, **options}]
     )
     with closing(core.connect()) as db:
         assert (
@@ -717,14 +718,25 @@ def test_demo_catalog_and_multiple_categories(env):
         assert user["id"] == uid and user["role"] == "studio"
     counts = Counter(c for row in studios for c in row["categories"])
     assert set(counts) == set(CATEGORIES)
-    assert all(8 <= n <= 10 for n in counts.values())
+    assert all(n >= 8 for n in counts.values())
     public = core.ROOT / "public"
+    assert len({row["cover"] for row in studios}) == len(studios)
     for row in studios:
         photos = [row["cover"], *row["gallery"]]
-        assert 1 <= len(row["categories"]) <= 3
+        assert 5 <= len(photos) <= 12
         assert len(photos) == len(row["workCategories"]) == len(row["workShots"])
-        offered = {rate["specialty"] for rate in row["services"]}
-        assert "모델컷" not in row["workShots"] or "모델컷" in offered
+        assert row["bio"] and row["detail"] and row["process"] and row["discounts"]
+        offered = {rate["specialty"]: rate for rate in row["services"]}
+        # 상품마다 그 상품으로 찍은 서로 다른 예시가 여러 장 있다.
+        assert len(set(photos)) == len(photos)
+        shots = Counter(row["workShots"])
+        assert offered.keys() == shots.keys() and min(shots.values()) >= 3
+        for name, rate in offered.items():
+            assert rate["price"] == (8000 if "누끼컷" in name else 10000)
+            assert 1 <= rate["maxCuts"] <= 5 and rate["tags"]
+        assert set(row["workCategories"]) == set(row["categories"])
+        days = [row[key] for key in ("prepDays", "testDays", "editDays")]
+        assert min(days) >= 1 and sum(days) == row["leadDays"]
         assert all((public / p.lstrip("/")).is_file() for p in photos)
 
     s = client(1)
@@ -735,21 +747,57 @@ def test_demo_catalog_and_multiple_categories(env):
         "services": mine["services"],
         "photo": mine["cover"],
         "gallery": mine["gallery"],
-        "categories": ["상의", "가방"],
-        "workCategories": ["상의", "가방", "가방"],
+        "categories": ["의류 MEN", "잡화(ACC) MEN"],
+        "workCategories": ["의류 MEN", *["잡화(ACC) MEN"] * len(mine["gallery"])],
     }
     for invalid in [
         {"categories": []},
-        {"categories": ["상의", "상의"]},
-        {"categories": ["상의", "가방", "신발", "팬츠"]},
-        {"categories": "상의"},
-        {"workCategories": ["상의"]},
-        {"workCategories": ["상의", "가방", "신발"]},
+        {"categories": ["의류 MEN", "의류 MEN"]},
+        {"categories": [f"분류 {n}" for n in range(9)]},
+        {"categories": "의류 MEN"},
+        {"workCategories": ["의류 MEN"]},
+        {"workCategories": ["의류 MEN", *["아웃도어 MEN"] * len(mine["gallery"])]},
+        {"discounts": [{"min": 10, "percent": 10}, {"min": 20, "percent": 5}]},
+        {"discounts": [{"min": 1, "percent": 10}]},
+        {"discounts": [{"min": 10, "percent": 51}]},
+        {"discounts": [{"min": "10", "percent": 5}]},
+        {"process": ["같은 단계", "같은 단계"]},
+        {"process": [f"{n}단계" for n in range(9)]},
+        {"includes": "보정"},
+        {"detail": "가" * 1001},
+        {"leadDays": 0},
+        {"editDays": 0},
+        {"workShots": ["고스트컷"]},
+        {"workShots": ["없는 상품"] * (1 + len(mine["gallery"]))},
+        {"services": [{**mine["services"][0], "maxCuts": 6}]},
+        {"services": [{**mine["services"][0], "tags": ["가" * 21]}]},
+        {"services": [{**mine["services"][0], "specialty": "모델컷"}]},
+        {"minCuts": 31},
     ]:
         assert s.post("/api/profile", json={**body, **invalid}).status_code == 400
     assert s.post("/api/profile", json=body).status_code == 200
     saved = s.get("/api/state").json()["user"]
-    assert saved["category"] == "상의" and saved["categories"] == ["상의", "가방"]
+    assert saved["category"] == "의류 MEN" and saved["categories"] == [
+        "의류 MEN",
+        "잡화(ACC) MEN",
+    ]
     assert saved["workCategories"] == body["workCategories"]
+    assert saved["discounts"] == mine["discounts"]  # 보내지 않은 항목은 유지한다.
+    page = {
+        "discounts": [{"min": 5, "percent": 3}, {"min": 20, "percent": 12}],
+        "detail": "상세 설명",
+        "process": ["접수", "촬영"],
+        "includes": [],
+        "leadDays": None,
+        "prepDays": 0,
+        "editDays": 4,
+        "revisions": 0,
+    }
+    assert s.post("/api/profile", json={**body, **page}).status_code == 200
+    saved = s.get("/api/state").json()["user"]
+    assert {key: saved[key] for key in page} == page
     core.init()  # Restart keeps a tester's edits.
-    assert s.get("/api/state").json()["user"]["categories"] == ["상의", "가방"]
+    assert s.get("/api/state").json()["user"]["categories"] == [
+        "의류 MEN",
+        "잡화(ACC) MEN",
+    ]
