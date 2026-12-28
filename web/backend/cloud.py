@@ -3,6 +3,7 @@
 import os
 import re
 from contextlib import contextmanager
+from pathlib import Path
 
 CLOUD = os.getenv("PPA_CLOUD") == "1" or bool(os.getenv("K_SERVICE"))
 ORIGIN = os.getenv("PPA_PUBLIC_URL", "").rstrip("/")
@@ -58,7 +59,7 @@ def transaction():
         os.environ["PPA_DATABASE_URL"],
         row_factory=dict_row,
         sslmode="verify-full",
-        sslrootcert="system",
+        sslrootcert=str(Path(__file__).with_name("prod-ca-2021.crt")),
         connect_timeout=8,
         prepare_threshold=None,
     ) as conn:

@@ -76,7 +76,7 @@ def configure(project, ref, values, progress):
             user="postgres." + ref,
             password=password,
             sslmode="verify-full",
-            sslrootcert="system",
+            sslrootcert=str(ROOT / "web/backend/prod-ca-2021.crt"),
             connect_timeout=12,
             prepare_threshold=None,
         ) as db:
@@ -156,7 +156,9 @@ def setup_values(text):
         if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
             value = value[1:-1]
         values[name] = value
-    missing = [name for name in names if not values.get(name)]
+    # Session pooler URIs may already contain the URL-encoded password.
+    values.setdefault("SUPABASE_DB_PASSWORD", "")
+    missing = [name for name in names if name != "SUPABASE_DB_PASSWORD" and not values.get(name)]
     if missing:
         raise ValueError("입력 필요 " + ", ".join(missing))
     if not values["SUPABASE_SECRET_KEY"].startswith("sb_secret_"):
@@ -180,9 +182,11 @@ def main():
         except ValueError as exc:
             raise SystemExit(str(exc)) from None
         try:
-            parse_connection(values[0], ref, values[1])
+            _, password = parse_connection(values[0], ref, values[1])
         except ValueError:
-            raise SystemExit("Session pooler URI와 SUPABASE_PROJECT_REF를 확인하세요.") from None
+            raise SystemExit("Session pooler URI, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF를 확인하세요.") from None
+        if values[3] in (password, values[2]):
+            raise SystemExit("빠던 관리자 전용 비밀번호를 따로 설정하세요.")
         try:
             configure(project, ref, values, print)
         except Exception as exc:
