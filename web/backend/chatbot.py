@@ -89,6 +89,22 @@ def _history_enabled() -> bool:
     return cloud.postgres() or os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
 
 
+@contextmanager
+def _chat_context_transaction():
+    if not cloud.postgres():
+        with transaction() as db:
+            yield db
+        return
+
+    import psycopg
+
+    try:
+        with transaction() as db:
+            yield db
+    except (psycopg.OperationalError, psycopg.InterfaceError):
+        raise HTTPException(503, "대화 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.") from None
+
+
 def _discard_checkpoint(checkpoint):
     if checkpoint is None:
         return
@@ -823,7 +839,7 @@ def chatbot(body: ChatRequest, req: Request):
     check(not body.quickAction or QUICK_QUESTIONS[body.quickAction] == body.message,
           "추천 질문이 올바르지 않습니다.")
     project_quick = body.quickAction == "project"
-    with transaction() as db:
+    with _chat_context_transaction() as db:
         u = db.execute(
             "SELECT users.* FROM users JOIN sessions ON users.id=uid"
             " WHERE token=? AND expires>?",

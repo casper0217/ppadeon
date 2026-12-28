@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import secrets
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +14,19 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from test_postgres_upload_recovery import WEB, postgres_cluster, web_process
+from test_postgres_upload_recovery import WEB, postgres_cluster, until, web_process
+
+
+def control_cluster(folder, binaries, action):
+    executable = binaries / ("pg_ctl.exe" if os.name == "nt" else "pg_ctl")
+    options = ["-m", "fast"] if action == "stop" else ["-l", "postgres.log"]
+    command_log = folder / "cluster-control.log"
+    with command_log.open("wb") as output:
+        result = subprocess.run(
+            [str(executable), "-D", "db", "-w", "-t", "20", *options, action],
+            cwd=folder, stdout=output, stderr=subprocess.STDOUT, timeout=30, check=False,
+        )
+    assert result.returncode == 0, command_log.read_text(errors="replace")
 
 
 def test_chat_checkpoints_survive_worker_exit(monkeypatch):
@@ -153,6 +166,61 @@ def test_chat_checkpoints_survive_worker_exit(monkeypatch):
                     (owner, None, None, True), (other, "Other brand", "Other brand / call 1", False),
                 ]
                 print("Deletion, expiration, different account, and checkpoint outage verified")
+
+                # Stage one answer, then interrupt each real database independently
+                # before either server is allowed to commit the final history row.
+                import psycopg
+
+                key, question = uuid4(), "Alternating database outages"
+                (app_data / "pause-after-checkpoint").touch()
+                interrupted = pool.submit(request, a, key, question)
+                until((app_data / "checkpoint-saved").exists)
+                assert pending(key) == [(owner, question + " / call 1")]
+                assert rows(key) == []
+                try:
+                    control_cluster(history_dir, args[0], "stop")
+                    (app_data / "continue-after-checkpoint").touch()
+                    assert interrupted.result(timeout=30).status_code == 503
+                    assert request(b, key, question).status_code == 503
+                    assert calls(question) == 1
+                    assert pending(key) == [(owner, question + " / call 1")]
+                    print("History database offline: both requests returned 503, one checkpoint retained")
+                finally:
+                    (app_data / "continue-after-checkpoint").touch()
+                    if not (history_dir / "db/postmaster.pid").exists():
+                        control_cluster(history_dir, args[0], "start")
+
+                def history_rows():
+                    with psycopg.connect(dsn, sslmode="verify-full", sslrootcert=str(certificate)) as conn:
+                        return conn.execute(
+                            "SELECT brand_id, response->>'answer' FROM ppadeon_demo_app.chat_turns WHERE request_id=%s",
+                            (key,),
+                        ).fetchall()
+
+                assert history_rows() == []
+                try:
+                    control_cluster(checkpoint_dir, args[0], "stop")
+                    retries = [pool.submit(request, url, key, question) for url in (a, b)]
+                    assert [retry.result(timeout=30).status_code for retry in retries] == [503, 503]
+                    assert calls(question) == 1
+                    assert history_rows() == []
+                    print("Checkpoint database offline: both requests returned 503, no new model call")
+                finally:
+                    if not (checkpoint_dir / "db/postmaster.pid").exists():
+                        control_cluster(checkpoint_dir, args[0], "start")
+
+                retries = [pool.submit(request, url, key, question) for url in (a, b)]
+                responses = [retry.result(timeout=30) for retry in retries]
+                assert [response.status_code for response in responses] == [200, 200]
+                assert responses[0].json() == responses[1].json()
+                assert responses[0].json()["answer"] == question + " / call 1"
+                assert history_rows() == [(owner, question + " / call 1")]
+                assert calls(question) == 1
+                with psycopg.connect(stash_dsn, sslmode="verify-full", sslrootcert=str(stash_cert)) as conn:
+                    assert conn.execute(
+                        "SELECT count(*) FROM ppa_chat_checkpoint.answers WHERE request_id=%s", (key,),
+                    ).fetchone()[0] == 0
+                print("Both databases online: HTTP 200 on both servers, same turn, model calls=1, history rows=1")
     assert not root.exists()
 
 
@@ -182,6 +250,11 @@ def worker(port, phase):
             write(self, digest, response)
         if phase in ("before", "after"):
             os._exit(79)
+        pause = data / "pause-after-checkpoint"
+        if pause.exists():
+            pause.unlink()
+            (data / "checkpoint-saved").touch()
+            until((data / "continue-after-checkpoint").exists, timeout=25)
 
     def read_checkpoint(self, digest):
         if (data / "checkpoint-unavailable").exists():
