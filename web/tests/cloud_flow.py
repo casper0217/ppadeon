@@ -38,7 +38,7 @@ def test_cloud(monkeypatch):
 
     def connect(url, **kw):
         assert url == fake_url and kw.pop("sslmode") == "verify-full"
-        assert kw.pop("sslrootcert") == "system" and kw["prepare_threshold"] is None
+        assert kw.pop("sslrootcert").endswith("prod-ca-2021.crt") and kw["prepare_threshold"] is None
         return original(
             user="ppadeon_api",
             host="127.0.0.1",
@@ -177,6 +177,8 @@ def test_cloud(monkeypatch):
         gallery=[picture()],
         services=[dict(specialty="의류 누끼컷", unit="컷", price=5000)],
     )
+    assert g.get(pic).status_code == 403
+    post(admin, "admin/review", id=sid, version=1, decision="approved")
     assert g.get(pic).headers["content-type"] == "image/jpeg"
     for _ in range(2):
         post(b, "bookmark", id=sid, saved=True)

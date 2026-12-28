@@ -8,7 +8,7 @@ from . import core, demo_catalog
 from .core import check, me, positive_id, public, require, string, tx
 
 router = APIRouter()
-STUDIO = "SELECT * FROM users WHERE id=? AND role='studio' AND active=1"
+STUDIO = "SELECT * FROM users WHERE id=? AND role='studio' AND active=1 AND review_status='approved'"
 
 
 def masked(name):

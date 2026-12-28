@@ -1,5 +1,103 @@
-import { useState } from "react";
-export default function Admin({ page, data, u, labels, dialog, go }) {
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import { Metrics, Operations, channels, stamp } from "./Operations";
+
+export function DemoChatViewer() {
+  const [accounts, setAccounts] = useState<any[]>([]);
+  const [turns, setTurns] = useState<any[]>([]);
+  const [account, setAccount] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api("admin/chatbot/accounts")
+      .then((result) => {
+        if (active) setAccounts(result.accounts);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setTurns([]);
+    setError("");
+    if (!account) {
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+    setLoading(true);
+    api(`admin/chatbot/history?account_id=${encodeURIComponent(account)}`)
+      .then((result) => {
+        if (active) setTurns(result.turns);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account]);
+  return (
+    <div className="panel" aria-label="고객 대화 열람">
+      <h3>고객 대화 열람 · 로컬 시연</h3>
+      <p>
+        시연 계정의 대화만 사용하세요. 열람은 기록되며 2027년 1월 12일 0시(한국
+        시간)에 종료됩니다.
+      </p>
+      <label>
+        브랜드 계정{" "}
+        <select
+          aria-label="대화 열람 계정"
+          value={account}
+          onChange={(e) => setAccount(e.target.value)}
+        >
+          <option value="">계정 선택</option>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              #{a.id} · {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {loading && <p>대화 내역을 불러오고 있습니다.</p>}
+      {error && <p role="alert">{error}</p>}
+      {account && !loading && !error && !turns.length && (
+        <p>표시할 대화가 없습니다.</p>
+      )}
+      {turns.map((t) => (
+        <div key={t.id} className="panel">
+          <small>{t.created}</small>
+          <p>
+            <strong>질문</strong> {t.question}
+          </p>
+          <p>
+            <strong>답변</strong> {t.response?.answer}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+export default function Admin({
+  page,
+  data,
+  u,
+  labels,
+  dialog,
+  go,
+  run,
+  load,
+  busy,
+}) {
   const [query, search] = useState("");
   const [kind, filter] = useState("all");
   const members = data.users.filter(
@@ -16,51 +114,64 @@ export default function Admin({ page, data, u, labels, dialog, go }) {
           ? "회원 관리"
           : page === "audit"
             ? "변경 이력"
-            : "운영 현황"}
+            : page === "reviews"
+              ? "입점 심사"
+              : page === "catalog"
+                ? "체험 업체 관리"
+                : "운영 현황"}
       </h2>
+      {["reviews", "catalog"].includes(page) && (
+        <Operations key={page} {...{ page, data, run, load, busy }} />
+      )}
       {page === "members" && (
-        <div className="panel">
-          <div className="row adminsearch">
-            <input
-              type="search"
-              aria-label="회원 검색"
-              placeholder="회원명 또는 번호 검색"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            <select
-              aria-label="회원 유형"
-              value={kind}
-              onChange={(e) => filter(e.target.value)}
-            >
-              <option value="all">전체 회원</option>
-              <option value="brand">브랜드</option>
-              <option value="studio">스튜디오</option>
-              <option value="paused">구독 중지</option>
-            </select>
-          </div>
-          <p>검색 결과 {members.length}명</p>
-          {members.map((a) => (
-            <div className="line" key={a.id}>
-              <b>
-                #{a.id} · {a.name}{" "}
-                {data.companies?.[a.id] && (
-                  <small>
-                    {" "}
-                    · {data.companies[a.id].industry} ·{" "}
-                    {data.companies[a.id].size}
-                  </small>
-                )}
-              </b>
-              <span>
-                {labels[a.role]} · {a.active ? "활성" : "중지"}
-              </span>
-              <button className="soft" onClick={() => dialog("toggle", a)}>
-                {a.active ? "구독 중지" : "복구"}
-              </button>
+        <>
+          <div className="panel">
+            <div className="row adminsearch">
+              <input
+                type="search"
+                aria-label="회원 검색"
+                placeholder="회원명 또는 번호 검색"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <select
+                aria-label="회원 유형"
+                value={kind}
+                onChange={(e) => filter(e.target.value)}
+              >
+                <option value="all">전체 회원</option>
+                <option value="brand">브랜드</option>
+                <option value="studio">스튜디오</option>
+                <option value="paused">구독 중지</option>
+              </select>
             </div>
-          ))}
-        </div>
+            <p>검색 결과 {members.length}명</p>
+            {members.map((a) => (
+              <div className="line" key={a.id}>
+                <b>
+                  #{a.id} · {a.name} · {channels[a.provider]}
+                  <small className="ops-meta">
+                    가입 {stamp(a.joined)} · 최근 로그인 {stamp(a.lastLogin)}{" "}
+                    (한국 시간)
+                  </small>
+                  {data.companies?.[a.id] && (
+                    <small>
+                      {" "}
+                      · {data.companies[a.id].industry} ·{" "}
+                      {data.companies[a.id].size}
+                    </small>
+                  )}
+                </b>
+                <span>
+                  {labels[a.role]} · {a.active ? "활성" : "중지"}
+                </span>
+                <button className="soft" onClick={() => dialog("toggle", a)}>
+                  {a.active ? "구독 중지" : "복구"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
       )}
       {page === "admin" && (
         <>
@@ -89,6 +200,7 @@ export default function Admin({ page, data, u, labels, dialog, go }) {
               </button>
             ))}
           </div>
+          <Metrics users={data.users} go={go} />
           <h3>기업 도입문의</h3>
           <div className="panel">
             {data.inquiries?.length
@@ -117,7 +229,7 @@ export default function Admin({ page, data, u, labels, dialog, go }) {
       )}
       {page === "audit" &&
         (!data.logs.length ? (
-          <p>기록된 구독 변경 없음</p>
+          <p>기록된 변경 없음</p>
         ) : (
           data.logs.map((l, i) => <p key={i}>{l}</p>)
         ))}

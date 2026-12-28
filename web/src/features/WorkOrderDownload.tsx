@@ -13,17 +13,29 @@ export default function WorkOrderDownload({
   hasCuts,
   run,
 }: Props) {
-  async function download() {
-    const order = await api(`jobs/${jobId}/work-order`);
-    const blob = new Blob([JSON.stringify(order, null, 2) + "\n"], {
-      type: "application/json",
-    });
+  function downloadFile(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `work-order-${jobId}-r${order.revision}.json`;
+    anchor.download = name;
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function downloadOrder() {
+    const order = await api(`jobs/${jobId}/work-order`);
+    downloadFile(
+      new Blob([JSON.stringify(order, null, 2) + "\n"], { type: "application/json" }),
+      `work-order-${jobId}-r${order.revision}.json`,
+    );
+  }
+
+  async function downloadSample() {
+    const order = await api(`jobs/${jobId}/work-order`);
+    const name = order.approvedSample.id;
+    const response = await fetch(`/api/photo/${encodeURIComponent(name)}`);
+    if (!response.ok) throw Error("승인 샘플을 받지 못했습니다. 다시 시도해 주세요.");
+    downloadFile(await response.blob(), name);
   }
 
   return (
@@ -40,9 +52,17 @@ export default function WorkOrderDownload({
         className="soft"
         type="button"
         disabled={!active || !hasCuts}
-        onClick={() => run(download)}
+        onClick={() => run(downloadOrder)}
       >
         작업지시 JSON 받기
+      </button>
+      <button
+        className="soft"
+        type="button"
+        disabled={!active || !hasCuts}
+        onClick={() => run(downloadSample)}
+      >
+        승인 샘플 받기
       </button>
     </>
   );

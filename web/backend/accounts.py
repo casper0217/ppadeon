@@ -1,9 +1,10 @@
 from datetime import datetime
+import os
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
-from . import demo_catalog
+from . import cloud, demo_catalog, operations
 from .auth import limit
 from .core import (
     DEMO,
@@ -27,7 +28,8 @@ router = APIRouter()
 @router.get("/api/state")
 def state(res: Response, u=Depends(me), db=Depends(tx)):
     res.headers["Cache-Control"] = "no-store"
-    people = [public(r) for r in db.execute("SELECT * FROM users")]
+    rows = list(db.execute("SELECT * FROM users"))
+    people = [public(r) for r in rows if dict(r).get("review_status", "approved") == "approved"]
     studios = [
         r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
     ]
@@ -42,6 +44,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         if DEMO:
             r["savedCount"] += demo_catalog.sample_saves(r["id"])
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    if operations.catalog_enabled() and (not u or u["role"] in ("brand", "admin")):
+        data["examples"] = operations.examples(db, bool(u and u["role"] == "admin"))
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:
@@ -51,6 +55,9 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             "SELECT 1 FROM companies WHERE uid=?", (u["id"],)
         ).fetchone()
         data["profileOptions"] = {
+            "reviewEnabled": operations.review_enabled(),
+            "review": dict(u).get("review_status"),
+            "reason": dict(u).get("review_reason"),
             "specialties": SPECIALTIES,
             "units": PRICE_UNITS,
             "prices": demo_catalog.PRICES,
@@ -65,14 +72,31 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             for r in db.execute("SELECT studio FROM bookmarks WHERE uid=?", (u["id"],))
         ]
     if u and u["role"] == "admin":
+        inquiries = [
+            dict(row)
+            for row in db.execute("SELECT * FROM inquiries ORDER BY id DESC LIMIT 100")
+        ]
+        if os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1":
+            require(os.getenv("PPA_DEMO") == "1" and not os.getenv("PPA_CLOUD"),
+                    "Supabase 문의 테스트는 로컬 데모에서만 사용할 수 있습니다.", 503)
+            import psycopg
+            from psycopg.rows import dict_row
+            from .chatbot import _setting
+
+            try:
+                with psycopg.connect(_setting("PPA_DATABASE_URL"), connect_timeout=10,
+                                     sslmode="require", row_factory=dict_row) as conn:
+                    for row in conn.execute(
+                        "SELECT id, company, email, message, created FROM ppadeon_chatbot_test.inquiries ORDER BY id DESC LIMIT 100"
+                    ):
+                        inquiries.append({**row, "id": f"supabase-{row['id']}", "created": row["created"].isoformat()})
+            except psycopg.Error:
+                require(False, "Supabase 문의를 불러오지 못했습니다.", 503)
+            inquiries.sort(key=lambda item: str(item["created"]), reverse=True)
+            inquiries = inquiries[:100]
         data.update(
-            users=people,
-            inquiries=[
-                dict(row)
-                for row in db.execute(
-                    "SELECT * FROM inquiries ORDER BY id DESC LIMIT 100"
-                )
-            ],
+            users=operations.member_list(db, rows),
+            inquiries=inquiries,
             companies={
                 row["uid"]: dict(row)
                 for row in db.execute(
@@ -94,14 +118,25 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             for r in db.execute("SELECT * FROM jobs")
         ]
     elif u:
-        data["jobs"] = [
-            dict(id=r["id"], **decode(r["doc"]))
-            for r in db.execute(
-                "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
-                (u["id"], u["id"]),
-            )
-        ]
+        for row in db.execute(
+            "SELECT * FROM jobs WHERE brand=? OR studio=? ORDER BY id DESC",
+            (u["id"], u["id"]),
+        ):
+            doc = decode(row["doc"])
+            doc.pop("creationRequestId", None)
+            doc.pop("creationDigest", None)
+            data["jobs"].append(dict(id=row["id"], **doc))
     return data
+
+
+@router.post("/api/admin/review")
+def review(b: dict, u=Depends(me), db=Depends(tx)):
+    return operations.decide(db, u, b)
+
+
+@router.post("/api/admin/visibility")
+def visibility(b: dict, u=Depends(me), db=Depends(tx)):
+    return operations.visibility(db, u, b)
 
 
 @router.post("/api/toggle")
@@ -134,7 +169,7 @@ def bookmark(b: dict, u=Depends(me), db=Depends(tx)):
         studio = db.execute(
             "SELECT * FROM users WHERE id=? AND role='studio' AND active=1", (sid,)
         ).fetchone()
-        check(studio and public(studio).get("cover"))
+        check(studio and dict(studio).get("review_status","approved") == "approved" and public(studio).get("cover"))
         db.execute(
             "INSERT INTO bookmarks VALUES(?,?) ON CONFLICT(uid,studio) DO NOTHING",
             (u["id"], sid),

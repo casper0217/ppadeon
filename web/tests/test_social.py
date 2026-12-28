@@ -63,6 +63,11 @@ def test_social(env, provider, monkeypatch):
     assert c.post("/api/social/complete", json=payload).status_code == 403
     c.post("/api/auth", json={"mode": "out"})
     assert get(begin()) == "/studio"
+    admin = client(10)
+    members = admin.get("/api/state").json()["users"]
+    account = next(a for a in members if a["provider"] == provider)
+    assert account["joined"] and account["lastLogin"] >= account["joined"]
+    assert "subject" not in account
 
 
 def test_report_private(env):

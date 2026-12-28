@@ -1,6 +1,13 @@
+import groups, {
+  GroupLooks,
+  groupFor,
+  matchesItem,
+  matchesGroup,
+} from "../components/FashionGroups";
+import { Options, Compare, Editorial } from "./Magazine";
 import PhotoExamples from "./PhotoExamples";
 import StudioWorks from "./StudioWorks";
-import { categoriesOf, inCategory, worksOf } from "../components/studio";
+import { categoriesOf, worksOf } from "../components/studio";
 import { useEffect, useRef, useState as state } from "react";
 import {
   Search,
@@ -11,9 +18,8 @@ import {
   Tag,
 } from "lucide-react";
 import { photo } from "../components/fields";
-import Category, { genders, groups } from "../components/Category";
-const normalize = (value: string) =>
-  value.toLowerCase().replace(/[.·#\s]/g, "");
+import Category from "../components/Category";
+const normalize = (value: string) => value.toLowerCase().replace(/[.·#\s]/g, "");
 const slides = [
   [
     "브랜드의 첫인상,",
@@ -27,9 +33,9 @@ const slides = [
     "우리 브랜드와 맞는",
     "스튜디오를 찾아보세요",
     "스튜디오 보기",
-    17,
+    11,
     "explore",
-    "행거에 걸린 아우터 촬영",
+    "아우터 스트리트 룩북",
   ],
   [
     "샘플 테스트부터",
@@ -43,7 +49,8 @@ const slides = [
 
 export default function Discover({
   page,
-  studios,
+  studios: members,
+  examples = [],
   saved,
   bookmark,
   openStudio,
@@ -57,7 +64,11 @@ export default function Discover({
   query,
   search,
 }) {
-  const [slide, move] = state(0),
+  const [options, setOptions] = state([true, true, true, true, true]);
+  const [showExamples, toggleExamples] = state(false);
+  const preview = page !== "saved" && examples.length > 0 && (!members.length || showExamples);
+  const studios = preview ? examples : members;
+  const [slide, move] = state(1),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
   useEffect(() => {
@@ -69,6 +80,7 @@ export default function Discover({
     return () => window.clearTimeout(timer);
   }, [page, slide]);
 
+  const activeGroup = groupFor(cat)?.name;
   const s = slides[slide];
   const shutterBusy = useRef(false);
 
@@ -108,13 +120,23 @@ export default function Discover({
     const works = worksOf(a);
     const start = Math.max(
       0,
-      page ? works.findIndex((w) => inCategory(w.category, cat)) : 0,
+      page ? works.findIndex((w) => matchesItem(cat, w.category)) : 0,
     );
     return (
       <article key={a.id}>
         <button className="card" onClick={() => openStudio(a, start)}>
-          <img src={works[start].src} alt={a.name + " 대표 촬영"} />
-          <h3>{a.name}</h3>
+          {!page ? (
+            <div className="exposure">
+              {" "}
+              <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+              <span aria-hidden="true">
+                ＋<small>F 2.8　 ISO 100　 1/250</small>
+              </span>
+            </div>
+          ) : (
+            <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+          )}{" "}
+          <h3>{a.name} {a.isFictional && <small className="sampleBadge">가상</small>}</h3>
           <p>{a.bio}</p>
         </button>
         {a.services?.length > 0 && (
@@ -127,7 +149,7 @@ export default function Discover({
             상품 <b>{a.services.length}</b>
           </button>
         )}
-        <button
+        {!a.isFictional && <button
           className="bookmark"
           aria-label={a.name + " 북마크"}
           aria-pressed={marked}
@@ -138,7 +160,7 @@ export default function Discover({
             fill={marked ? "#435f7d" : "#34496222"}
             color="white"
           />
-        </button>
+        </button>}
       </article>
     );
   }
@@ -147,7 +169,7 @@ export default function Discover({
     let arr = studios.filter(
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
-        (cat == "전체" || categoriesOf(a).some((c) => inCategory(c, cat))) &&
+        matchesGroup(cat, a) &&
         normalize(
           [
             a.name,
@@ -161,13 +183,17 @@ export default function Discover({
           ].join(" "),
         ).includes(normalize(query)),
     );
-    if (home && !arr.length) return null;
+    if (home && !arr.length && !examples.length) return null;
     if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
     return (
       <section>
         <div className="between">
           <h2>
-            {home ? "추천 스튜디오" : page == "saved" ? "북마크" : "스튜디오"}
+            {preview ? "스튜디오 체험관" : home
+              ? "추천 스튜디오"
+              : page == "saved"
+                ? "북마크"
+                : "스튜디오"}
           </h2>
           {home ? (
             <div className="row">
@@ -200,6 +226,14 @@ export default function Discover({
             </select>
           )}
         </div>
+        {page !== "saved" && examples.length > 0 && (
+          <div className="sampleInfo">
+            <span>{preview ? "가상 업체와 예시 사진으로 견적을 계산해 보세요. 실제 예약은 접수되지 않습니다." : "가상 스튜디오에서 견적 계산을 체험할 수 있습니다."}</span>
+            {members.length > 0 && <button onClick={() => { toggleExamples(!preview); shift(0); }}>
+              {preview ? "입점 업체 보기" : "체험관 보기"}
+            </button>}
+          </div>
+        )}
         {!home && (
           <>
             <label className="search">
@@ -211,28 +245,25 @@ export default function Discover({
                 onChange={(e) => search(e.target.value)}
               />
             </label>
-            <div className="groupTabs">
-              {groups.map((group) => (
-                <div key={group} role="group" aria-label={group}>
-                  {[group, ...genders.map((g) => `${group} ${g}`)].map((c) => (
-                    <button
-                      className={cat === c ? "active" : ""}
-                      key={c}
-                      aria-label={c}
-                      aria-pressed={cat === c}
-                      onClick={() => filter(cat === c ? "전체" : c)}
-                    >
-                      {c === group ? c : c.slice(group.length + 1)}
-                    </button>
-                  ))}
-                </div>
+            <div className="tabs">
+              {groups.map(({ name: c }) => (
+                <button
+                  className={activeGroup === c ? "active" : ""}
+                  key={c}
+                  aria-pressed={activeGroup === c}
+                  onClick={() => filter(activeGroup === c ? "전체" : c)}
+                >
+                  {c}
+                </button>
               ))}
             </div>
+            <GroupLooks selection={cat} select={filter} />
           </>
         )}
         {!home && arr.length > 0 && (
           <p className="hint" aria-live="polite">
-            {cat === "전체" ? "" : cat + " 촬영 "}스튜디오 {arr.length}곳
+            {cat === "전체" ? "" : activeGroup + " 촬영 "}스튜디오 {arr.length}
+            곳
           </p>
         )}
         <div className="grid">
@@ -247,7 +278,7 @@ export default function Discover({
               ? "마음에 드는 스튜디오를 북마크해 보세요."
               : query.trim()
                 ? "검색 조건과 일치하는 스튜디오가 없습니다."
-                : "아직 공개된 스튜디오가 없습니다."}
+                : "해당 품목에 등록된 스튜디오가 없습니다."}
           </p>
         )}
       </section>
@@ -256,70 +287,112 @@ export default function Discover({
   function homepage() {
     return (
       <>
-        <div className={"hero slide" + slide}>
-          <img className="heroimg" src={photo(s[3])} alt={s[5]} />
-          <div className="copy">
-            <small>PPADEON STUDIO</small>
-            <h1>
-              {s[0]}
-              <br />
-              {s[1]}
-            </h1>
-            <button onClick={() => (slide ? go(String(s[4])) : request())}>
-              {s[2]}
-              <ArrowRight size={18} />
-            </button>
+        <div
+          className={[
+            "edition",
+            options[0] ? "big" : "",
+            options[1] ? "turn" : "",
+            options[2] ? "finder" : "",
+          ].join(" ")}
+        >
+          {import.meta.env.DEV && (
+            <Options options={options} setOptions={setOptions} />
+          )}
+          <div key={slide} className={"hero slide" + slide}>
+            <img className="heroimg" src={photo(s[3])} alt={s[5]} />
+            <div className="copy">
+              <small>
+                PPADEON　 /　 {["PRODUCT", "LOOKBOOK", "DETAIL"][slide]}　 —　 0
+                {((slide + 2) % 3) + 1}
+              </small>
+              {options[0] ? (
+                <>
+                  <h1>
+                    {["In", "Street", "Fine"][slide]}{" "}
+                    <em>{["Motion", "Focus", "Details"][slide]}</em>
+                  </h1>
+                  <p>
+                    {s[0]} {s[1]}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1>
+                    {s[0]}
+                    <br />
+                    {s[1]}
+                  </h1>
+                </>
+              )}
+              <button onClick={() => (slide ? go(String(s[4])) : request())}>
+                {s[2]}
+                <ArrowRight size={18} />
+              </button>
+            </div>
+            <div className="progressLine" />
+            <div className="slider">
+              <button
+                aria-label="이전 배너"
+                onClick={() =>
+                  move((slide + slides.length - 1) % slides.length)
+                }
+              >
+                <ChevronLeft size={17} />
+              </button>
+              {options[0] ? ((slide + 2) % 3) + 1 : slide + 1}{" "}
+              <span>/ {slides.length}</span>
+              <button
+                aria-label="다음 배너"
+                onClick={() => move((slide + 1) % slides.length)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
           </div>
-          <div className="slider">
-            <button
-              aria-label="이전 배너"
-              onClick={() => move((slide + slides.length - 1) % slides.length)}
-            >
-              <ChevronLeft size={17} />
-            </button>
-            {slide + 1} <span>/ {slides.length}</span>
-            <button
-              aria-label="다음 배너"
-              onClick={() => move((slide + 1) % slides.length)}
-            >
-              <ChevronRight size={17} />
-            </button>
+          <div className="shortcuts">
+            {groups.map(({ name: c, icon }) => (
+              <button
+                key={c}
+                onClick={(event) => selectCategory(event.currentTarget, c)}
+              >
+                <span className="optic">
+                  <Category name={icon} />
+                </span>
+                {c}
+              </button>
+            ))}
           </div>
+          {studios.length > 0 && list()}
+          {options[3] && <Compare />}
+          {options[4] && <Editorial go={go} />}
+          {studios.length ? (
+            <StudioWorks
+              studios={studios}
+              cats={cats}
+              openStudio={openStudio}
+            />
+          ) : (
+            <PhotoExamples />
+          )}
+          {members.length <= 4 && (
+            <section className="panel">
+              <h3>스튜디오로 참여하기</h3>
+              <p>
+                대표 사진과 촬영 분야를 등록하고 브랜드의 견적 요청을
+                받아보세요.
+              </p>
+              <button
+                className="soft"
+                onClick={() => {
+                  as("studio");
+                  dialog("join");
+                }}
+              >
+                스튜디오 회원가입
+              </button>
+            </section>
+          )}
         </div>
-        <div className="shortcuts">
-          {groups.map((group) => (
-            <button
-              key={group}
-              onClick={(event) => selectCategory(event.currentTarget, group)}
-            >
-              <Category name={group} />
-              {group}
-            </button>
-          ))}
-        </div>
-        {studios.length > 0 && list()}
-        {studios.length ? (
-          <StudioWorks studios={studios} cats={cats} openStudio={openStudio} />
-        ) : (
-          <PhotoExamples />
-        )}
-        {studios.length <= 4 && (
-          <section className="panel">
-            <h3>스튜디오로 참여하기</h3>
-            <p>
-              대표 사진과 촬영 분야를 등록하고 브랜드의 견적 요청을 받아보세요.
-            </p>
-            <button
-              className="soft"
-              onClick={() => {
-                as("studio");
-                dialog("join");
-              }}
-            >
-              스튜디오 회원가입
-            </button>
-          </section>
-        )}
       </>
     );
   }
@@ -328,10 +401,9 @@ export default function Discover({
       {list()}
       {page === "explore" &&
         !query.trim() &&
-        !studios.some(
-          (a) =>
-            cat === "전체" || categoriesOf(a).some((c) => inCategory(c, cat)),
-        ) && <PhotoExamples key={cat} category={cat} />}
+        !studios.some((a) => matchesGroup(cat, a)) && (
+          <PhotoExamples key={cat} category={cat} />
+        )}
     </>
   ) : (
     homepage()

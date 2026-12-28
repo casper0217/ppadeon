@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from typing import Literal
@@ -8,11 +9,12 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cloud
+from . import cloud, demo_catalog
 from .core import (
     COOKIE,
     DEMO,
     check,
+    demo_viewer_password,
     hasher,
     me,
     public,
@@ -49,7 +51,7 @@ class Company(BaseModel):
 class Login(BaseModel):
     company: Company | None = None
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["join", "login", "admin", "out", "demo"]
+    mode: Literal["join", "login", "admin", "out", "demo", "demo_viewer"]
     email: str | None = Field(
         None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
     )
@@ -57,7 +59,7 @@ class Login(BaseModel):
     role: Literal["brand", "studio"] | None = None
     name: str | None = Field(None, max_length=40)
     agree: bool = False
-    id: int | None = Field(None, ge=1, le=10)
+    id: int | None = Field(None, ge=1, le=max(demo_catalog.STUDIO_IDS))
 
 
 class PasswordChange(BaseModel):
@@ -100,7 +102,11 @@ def limit(req: Request):
     throttle(req)
 
 
-def issue(db, res, req, uid):
+def issue(db, res, req, uid, *, joined=False, login=True):
+    if login and not cloud.DEMO_POSTGRES:
+        now = time.time()
+        db.execute("UPDATE users SET login_at=?, joined_at=COALESCE(?,joined_at) WHERE id=?",
+                   (now, now if joined else None, uid))
     token = secrets.token_urlsafe(32)
     db.execute(
         "DELETE FROM sessions WHERE token=? OR expires<=?",
@@ -121,7 +127,7 @@ def issue(db, res, req, uid):
 
 
 def limit_login(req: Request, b: Login):
-    if b.mode in ("login", "admin", "join"):
+    if b.mode in ("login", "admin", "join", "demo_viewer"):
         throttle(req, b.email or "")
     return b
 
@@ -133,12 +139,29 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
         res.delete_cookie(COOKIE)
         return
     if b.mode == "demo":
-        require(DEMO)
+        require(DEMO and not cloud.postgres())
+        # IDs 101-106 are reserved for password-protected chat viewers.
+        role = "studio" if b.id in demo_catalog.STUDIO_IDS else {9: "brand", 10: "admin"}.get(b.id)
+        require(role is not None)
         user = db.execute(
-            "SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10 AND email IS NULL AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)",
-            (b.id,),
+            """SELECT * FROM users WHERE id=? AND role=? AND email IS NULL
+               AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)""",
+            (b.id, role),
         ).fetchone()
         require(user)
+    elif b.mode == "demo_viewer":
+        require(DEMO and not cloud.CLOUD and os.getenv("PPA_DEMO") == "1")
+        password = demo_viewer_password(b.id)
+        require(
+            password and hmac.compare_digest(password.encode(), (b.password or "").encode()),
+            "열람 계정 또는 비밀번호를 확인해 주세요.",
+        )
+        user = db.execute(
+            """SELECT users.* FROM users JOIN demo_chat_viewers ON uid=users.id
+               WHERE users.id=? AND role='chat_viewer' AND active=1""",
+            (b.id,),
+        ).fetchone()
+        require(user, "열람 권한이 없습니다.")
     else:
         check(
             b.email and b.password and len(b.password) >= 8,
@@ -193,7 +216,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                     "UPDATE users SET salt='',pw=? WHERE id=?",
                     (hasher.hash(b.password), user["id"]),
                 )
-    issue(db, res, req, user["id"])
+    issue(db, res, req, user["id"], joined=b.mode == "join")
     return public(user)
 
 
@@ -211,4 +234,4 @@ def change_password(
         "UPDATE users SET pw=?,salt='' WHERE id=?", (hasher.hash(b.new), u["id"])
     )
     db.execute("DELETE FROM sessions WHERE uid=?", (u["id"],))
-    issue(db, res, req, u["id"])
+    issue(db, res, req, u["id"], login=False)

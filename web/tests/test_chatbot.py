@@ -1,0 +1,785 @@
+from contextlib import contextmanager
+from datetime import date
+import json
+from uuid import UUID, uuid4
+import pytest
+
+
+def _clients(tmp_path, monkeypatch):
+    monkeypatch.setenv("PPA_DATA", str(tmp_path))
+    monkeypatch.setenv("PPA_DEMO", "1")
+    import server
+    from backend import core
+
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    server.init()
+
+    from fastapi.testclient import TestClient
+
+    def client(user_id=None):
+        c = TestClient(server.app, headers={"x-ppadeon": "web"})
+        if user_id:
+            assert (
+                c.post("/api/auth", json={"mode": "demo", "id": user_id}).status_code
+                == 200
+            )
+        return c
+
+    return client
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, caplog, committed):
+    psycopg = pytest.importorskip("psycopg")
+    client = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot
+
+    rows = []
+    calls = []
+    transactions = []
+
+    class History:
+        def execute(self, statement, params=()):
+            self.row = None
+            if "SELECT id, question" in statement:
+                self.row = rows[0] if rows else None
+            if "INSERT INTO chat_turns" in statement:
+                self.pending = {
+                    "id": 1, "question": params[2],
+                    "response": params[3].obj, "deleted_at": None,
+                }
+                self.row = self.pending
+            return self
+
+        def fetchone(self):
+            return self.row
+
+    @contextmanager
+    def history():
+        db = History()
+        transactions.append(db)
+        yield db
+        first = len(transactions) == 1
+        if hasattr(db, "pending") and (committed or not first):
+            rows.append(db.pending)
+        if first:
+            raise psycopg.OperationalError("simulated connection loss")
+
+    def answer(*args):
+        calls.append(args)
+        return "검증용 답변"
+
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
+    monkeypatch.setattr(chatbot, "_history_transaction", history)
+    monkeypatch.setattr(chatbot, "_ask_llm", answer)
+    caplog.set_level("INFO", logger=chatbot.logger.name)
+    payload = {"message": "저장 재시도 검증", "requestId": str(uuid4())}
+    for _ in range(2):
+        response = client.post("/api/chatbot", json=payload)
+        assert response.status_code == 200
+        assert response.json()["turnId"] == 1
+        assert response.headers["x-request-id"] == payload["requestId"]
+    assert len(calls) == len(rows) == 1
+    events = [json.loads(record.getMessage()) for record in caplog.records if record.name == chatbot.logger.name]
+    assert all(event["request_id"] == payload["requestId"] for event in events)
+    assert any(event["event"] == "chatbot_db_attempt_failed" and event["stage"] == "history_commit"
+               and event["will_retry"] for event in events)
+    assert any(event["stage"] == "history_reused" and event["status"] == 200 for event in events)
+    for private_text in (payload["message"], "검증용 답변", "simulated connection loss"):
+        assert private_text not in caplog.text
+
+
+def test_unexpected_chat_error_has_safe_log_and_generated_id(tmp_path, monkeypatch, caplog):
+    client = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot
+
+    private_value = "mock provider error with private credentials"
+
+    def fail(*args):
+        raise RuntimeError(private_value)
+
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: False)
+    monkeypatch.setattr(chatbot, "_ask_llm", fail)
+    response = client.post("/api/chatbot", json={"message": "private synthetic question"})
+    assert response.status_code == 500
+    request_id = str(UUID(response.headers["x-request-id"]))
+    events = [json.loads(record.getMessage()) for record in caplog.records if record.name == chatbot.logger.name]
+    assert events == [{
+        "event": "chatbot_request", "request_id": request_id, "stage": "answer_generate",
+        "status": 500, "error_type": "RuntimeError",
+    }]
+    assert private_value not in caplog.text + response.text
+    assert "private synthetic question" not in caplog.text
+
+
+def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot, core
+
+    brand, studio, anonymous = client(9), client(1), client()
+    with core.transaction() as db:
+        db.execute("INSERT INTO users(id,name,role) VALUES(20,'별도 브랜드','brand')")
+        db.execute(
+            "INSERT INTO jobs(brand,studio,doc) VALUES(?,?,?)",
+            (20, 1, core.encode({"title": "타 브랜드 비공개 캠페인", "status": "견적 검토"})),
+        )
+    today = str(date.today())
+    job = {
+        "action": "new",
+        "title": "챗봇 테스트 캠페인",
+        "studio": 1,
+        "budget": "협의",
+        "criteria": "white",
+        "cuts": "정면",
+        "sample": today,
+        "shoot": today,
+        "due": today,
+    }
+    created = brand.post("/api/job", json=job)
+    assert created.status_code == 200, created.text
+
+    captured = {}
+
+    def fake_ask(instructions, history, message):
+        captured.update(instructions=instructions, history=history, message=message)
+        return "견적 요청 상태입니다."
+
+    monkeypatch.setattr(chatbot, "_ask_llm", fake_ask)
+    response = brand.post(
+        "/api/chatbot",
+        json={
+            "message": "내 프로젝트 상태 알려줘",
+            "history": [{"role": "assistant", "content": "안녕하세요"}],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["answer"] == "견적 요청 상태입니다."
+    assert "챗봇 테스트 캠페인" in captured["instructions"]
+    assert "타 브랜드 비공개 캠페인" not in captured["instructions"]
+    assert "견적 요청" in captured["instructions"]
+    assert captured["message"] == "내 프로젝트 상태 알려줘"
+    assert any(action["page"] == "brand" for action in response.json()["actions"])
+
+    for account in (studio, anonymous):
+        denied = account.post("/api/chatbot", json={"message": "안녕"})
+        assert denied.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("status", "label", "kind"),
+    [
+        ("샘플 검토", "샘플 검수로 이동", "sample_review"),
+        ("납품 검수", "납품 검수로 이동", "delivery_review"),
+        ("완료", "승인본 ZIP 받으러 가기", "approved_zip"),
+        ("수정 요청", "프로젝트 상태 보기", "project_status"),
+        (None, "스튜디오 찾아보기", None),
+    ],
+)
+def test_project_quick_question_has_one_current_action(tmp_path, monkeypatch, status, label, kind):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot, core
+
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda *_: pytest.fail("추천 질문에서 모델을 호출했습니다."))
+    brand = client(9)
+    with core.transaction() as db:
+        db.execute("INSERT INTO users(id,name,role) SELECT 20,name,'brand' FROM users WHERE id=9")
+        if status:
+            doc = {
+                "title": "내 가상 의뢰", "status": status, "cuts": ["정면"],
+                "samples": [{"photo": "/api/photo/" + "1" * 36 + ".png"}],
+                "files": [[{
+                    "result": "승인" if status == "완료" else "대기",
+                    "photo": "/api/photo/" + "2" * 36 + ".png",
+                }]],
+            }
+            db.execute("INSERT INTO jobs(id,brand,studio,doc) VALUES(1,9,1,?)", (core.encode(doc),))
+            if status in ("샘플 검토", "납품 검수"):
+                db.execute("INSERT INTO jobs(id,brand,studio,doc) VALUES(2,9,1,?)", (
+                    core.encode({"title": "최근 처리 대기 의뢰", "status": "본 촬영"}),
+                ))
+        db.execute(
+            "INSERT INTO jobs(id,brand,studio,doc) VALUES(21,20,1,?)",
+            (core.encode({"title": "동명 브랜드의 별도 의뢰", "status": "견적 검토"}),),
+        )
+
+    result = brand.post("/api/chatbot", json={
+        "quickAction": "project", "message": chatbot.QUICK_QUESTIONS["project"],
+    })
+    assert result.status_code == 200
+    assert "동명 브랜드의 별도 의뢰" not in result.text
+    action, = result.json()["actions"]
+    if status is None:
+        assert action == {"label": label, "page": "explore"}
+        assert "촬영 의뢰가 없" in result.json()["answer"]
+    else:
+        assert action == {"label": label, "page": "brand", "jobId": 1, "projectAction": kind}
+        assert status in result.json()["answer"]
+    if status == "수정 요청":
+        assert "스튜디오" in result.json()["answer"]
+
+
+def test_project_action_is_rechecked_after_status_and_access_change(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot, core
+
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda *_: pytest.fail("프로젝트 버튼 확인에서 모델을 호출했습니다."))
+    brand = client(9)
+    endpoint = "/api/chatbot/projects/1/action"
+    with core.transaction() as db:
+        db.execute(
+            "INSERT INTO jobs(id,brand,studio,doc) VALUES(1,9,1,?)",
+            (core.encode({"title": "샘플 의뢰", "status": "샘플 검토",
+                          "samples": [{"photo": "/api/photo/" + "1" * 36 + ".png"}]}),),
+        )
+    assert brand.get(endpoint).json()["actions"][0]["projectAction"] == "sample_review"
+    with core.transaction() as db:
+        db.execute("UPDATE jobs SET doc=? WHERE id=1", (
+            core.encode({"title": "샘플 의뢰", "status": "본 촬영"}),
+        ))
+    current = brand.get(endpoint)
+    assert current.status_code == 200
+    assert current.json()["actions"][0]["projectAction"] == "project_status"
+    with core.transaction() as db:
+        db.execute("UPDATE jobs SET brand=20 WHERE id=1")
+    assert brand.get(endpoint).status_code == 404
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=0 WHERE id=9")
+    assert brand.get(endpoint).status_code == 403
+    denied = brand.post("/api/chatbot", json={
+        "quickAction": "project", "message": chatbot.QUICK_QUESTIONS["project"],
+    })
+    assert denied.status_code == 403 and "actions" not in denied.json()
+
+
+def test_project_quick_replay_recomputes_action_for_the_same_turn(tmp_path, monkeypatch):
+    brand = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot, core
+
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda *_: pytest.fail("추천 질문 재시도에서 모델을 호출했습니다."))
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
+    message = chatbot.QUICK_QUESTIONS["project"]
+    with core.transaction() as db:
+        db.execute("INSERT INTO jobs(id,brand,studio,doc) VALUES(1,9,1,?)", (
+            core.encode({"title": "검수 완료 의뢰", "status": "완료", "cuts": ["정면"],
+                         "files": [[{"result": "승인", "photo": "/api/photo/" + "2" * 36 + ".png"}]]}),
+        ))
+
+    class History:
+        def execute(self, statement, params=()):
+            assert "INSERT INTO chat_turns" not in statement
+            return self
+
+        def fetchone(self):
+            return {
+                "id": 41, "question": message, "deleted_at": None,
+                "response": {"answer": "이전 샘플 검수", "actions": [
+                    {"label": "샘플 검수로 이동", "page": "brand", "jobId": 1, "projectAction": "sample_review"},
+                ]},
+            }
+
+    @contextmanager
+    def history():
+        yield History()
+
+    monkeypatch.setattr(chatbot, "_history_transaction", history)
+    replay = brand.post("/api/chatbot", json={"quickAction": "project", "message": message, "requestId": str(uuid4())})
+    assert replay.status_code == 200
+    assert replay.json()["turnId"] == 41
+    assert replay.json()["actions"][0]["projectAction"] == "approved_zip"
+    assert "이전 샘플 검수" not in replay.json()["answer"]
+
+
+def test_history_delete_retry_returns_success_only_for_owner(tmp_path, monkeypatch):
+    import hashlib
+    import sqlite3
+    import time
+    from contextlib import closing
+
+    psycopg = pytest.importorskip("psycopg")
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot, core
+
+    brand, other = client(9), client()
+    token = "synthetic-other-brand-history"
+    with core.transaction() as db:
+        db.execute("INSERT INTO users(id,name,role) SELECT 20,name,'brand' FROM users WHERE id=9")
+        db.execute(
+            "INSERT INTO sessions(token,uid,expires) VALUES(?,20,?)",
+            (hashlib.sha256(token.encode()).hexdigest(), time.time() + 600),
+        )
+    other.cookies.set(core.COOKIE, token)
+
+    @contextmanager
+    def history():
+        with closing(sqlite3.connect(tmp_path / "history.sqlite")) as db, db:
+            db.row_factory = sqlite3.Row
+            db.create_function("now", 0, time.time)
+            yield db
+        if fail_after_commit:
+            raise psycopg.OperationalError("synthetic disconnect after delete commit")
+
+    fail_after_commit = False
+    with history() as db:
+        db.execute("""CREATE TABLE chat_turns (
+            id INTEGER PRIMARY KEY, brand_id INTEGER, question TEXT, response TEXT,
+            created TEXT, deleted_at REAL, request_id TEXT)""")
+        db.executemany(
+            "INSERT INTO chat_turns VALUES(?,?,?,?,?,NULL,NULL)",
+            [(1, 9, "지울 대화", "답변", "now"), (2, 9, "남길 대화", "답변", "now"),
+             (3, 20, "다른 계정", "답변", "now")],
+        )
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
+    monkeypatch.setattr(chatbot, "_history_transaction", history)
+    history_url = "/api/chatbot/history"
+    delete_url = history_url + "/delete"
+
+    def visible(account):
+        response = account.get(history_url)
+        assert response.status_code == 200
+        return [row["id"] for row in response.json()["turns"]]
+
+    assert visible(brand) == [1, 2]
+    assert visible(other) == [3]
+    assert other.post(delete_url, json={"id": 1}).status_code == 404
+    fail_after_commit = True
+    result_lost = brand.post(delete_url, json={"id": 1})
+    fail_after_commit = False
+    assert result_lost.status_code == 503
+    assert visible(brand) == [2]
+    with history() as db:
+        first_delete = db.execute("SELECT question,response,deleted_at FROM chat_turns WHERE id=1").fetchone()
+        assert first_delete["question"] is None and first_delete["response"] is None
+        assert first_delete["deleted_at"] is not None
+    replay = brand.post(delete_url, json={"id": 1})
+    assert replay.status_code == 200 and replay.json() == {"ok": True}
+    assert other.post(delete_url, json={"id": 1}).status_code == 404
+    assert brand.post(delete_url, json={"id": 999}).status_code == 404
+    with history() as db:
+        assert db.execute("SELECT question,response,deleted_at FROM chat_turns WHERE id=1").fetchone() == first_delete
+    assert visible(brand) == [2]
+    assert visible(other) == [3]
+
+
+def test_chatbot_requires_api_key(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+
+    monkeypatch.setattr(chatbot, "_provider", lambda: "gemini")
+    monkeypatch.setattr(chatbot, "_gemini_api_key", lambda: "")
+    response = client(9).post("/api/chatbot", json={"message": "안녕"})
+    assert response.status_code == 503
+    assert "GEMINI_API_KEY" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("change", ["logout", "disabled"])
+def test_chatbot_rechecks_access_after_slow_model(tmp_path, monkeypatch, change):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot, core
+
+    brand = client(9)
+    def revoke_during_model(*_):
+        with core.transaction() as db:
+            if change == "logout":
+                db.execute("DELETE FROM sessions WHERE uid=?", (9,))
+            else:
+                db.execute("UPDATE users SET active=0 WHERE id=?", (9,))
+        return "더 이상 표시되면 안 되는 답변"
+
+    monkeypatch.setattr(chatbot, "_ask_llm", revoke_during_model)
+    result = brand.post("/api/chatbot", json={"message": "접근 만료 시험"})
+    assert result.status_code == 403
+    assert "더 이상 표시되면 안 되는 답변" not in result.text
+
+
+def test_reject_malformed_request_id_before_calling_model(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+    called = []
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda *_: called.append(True))
+    result = client(9).post("/api/chatbot", json={"message": "요청 ID 시험", "requestId": "-" * 36})
+    assert result.status_code == 422
+    assert not called
+
+
+def test_dotenv_value_reads_vscode_env_file(tmp_path, monkeypatch):
+    from backend import chatbot
+
+    (tmp_path / ".env").write_text(
+        '# local only\nOPENAI_API_KEY="local-test-key"\nPPA_OPENAI_MODEL=test-model\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("PPA_OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("PPA_OPENAI_MODEL", raising=False)
+    assert chatbot._api_key() == "local-test-key"
+    assert chatbot._model() == "test-model"
+
+
+def test_extract_text_from_responses_payload():
+    from backend.chatbot import _extract_text
+
+    assert _extract_text({"output_text": " 답변 "}) == "답변"
+    assert (
+        _extract_text(
+            {"output": [{"content": [{"type": "output_text", "text": "답변"}]}]}
+        )
+        == "답변"
+    )
+
+
+def test_chatbot_essential_feature_actions(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+
+    captured = {}
+
+    def fake_ask(instructions, history, message):
+        captured["instructions"] = instructions
+        return "추천 결과입니다."
+
+    monkeypatch.setattr(chatbot, "_ask_llm", fake_ask)
+    monkeypatch.setattr(chatbot, "_pinterest_references", lambda query: [])
+    brand = client(9)
+
+    reference = brand.post(
+        "/api/chatbot",
+        json={"message": "미니멀한 화장품 컷 무드 레퍼런스 찾아줘"},
+    )
+    assert reference.status_code == 200, reference.text
+    assert any(
+        action.get("url", "").startswith("https://kr.pinterest.com/search/pins/?q=")
+        for action in reference.json()["actions"]
+    )
+    assert reference.json()["references"] == []
+
+    studio = brand.post(
+        "/api/chatbot",
+        json={"message": "원피스 스튜디오 추천하고 견적 문의 연결해줘"},
+    )
+    assert studio.status_code == 200, studio.text
+    assert "스튜디오 온도" in captured["instructions"]
+    assert any(action.get("studioId") == 1 for action in studio.json()["actions"])
+    assert any(action.get("page") == "explore" for action in studio.json()["actions"])
+    assert any(action.get("support") is True for action in studio.json()["actions"])
+
+
+def test_brand_support_inquiry_reaches_admin_inbox(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    brand, studio, admin = client(9), client(1), client(10)
+
+    response = brand.post(
+        "/api/chatbot/support",
+        json={"message": "견적 화면에서 오류가 나요", "email": "brand@example.test"},
+    )
+    assert response.status_code == 200, response.text
+    inquiries = admin.get("/api/state").json()["inquiries"]
+    assert inquiries[0]["company"] == "모노 브랜드"
+    assert inquiries[0]["email"] == "brand@example.test"
+    assert "브랜드 고객센터" in inquiries[0]["message"]
+    assert "견적 화면에서 오류가 나요" in inquiries[0]["message"]
+
+    denied = studio.post(
+        "/api/chatbot/support",
+        json={"message": "문의", "email": "studio@example.test"},
+    )
+    assert denied.status_code == 403
+
+
+def test_support_retry_records_one_inquiry_and_rolls_back_failed_reservation(tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+    from backend import chatbot, core
+
+    client = _clients(tmp_path, monkeypatch)
+    brand, admin = client(9), client(10)
+    path = "/api/chatbot/support"
+    payload = {
+        "requestId": str(uuid4()),
+        "email": "brand@example.test",
+        "message": "견적 문의가 처리됐는지 확인해 주세요.",
+    }
+
+    def fail_limit(*args):
+        raise HTTPException(429, "테스트 접수 제한")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chatbot, "_check_rate_limit", fail_limit)
+        assert brand.post(path, json=payload).status_code == 429
+    with core.transaction() as db:
+        assert db.execute("SELECT count(*) AS n FROM support_request_receipts").fetchone()["n"] == 0
+    assert admin.get("/api/state").json()["inquiries"] == []
+
+    assert brand.post(path, json=payload).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(chatbot, "_check_rate_limit", fail_limit)
+        assert brand.post(path, json=payload).status_code == 200
+    assert brand.post(path, json={**payload, "message": "수정된 내용"}).status_code == 409
+    assert len(admin.get("/api/state").json()["inquiries"]) == 1
+
+    assert brand.post(path, json={**payload, "requestId": str(uuid4())}).status_code == 200
+    assert len(admin.get("/api/state").json()["inquiries"]) == 2
+
+
+def test_gemini_dotenv_and_payload(tmp_path, monkeypatch):
+    from backend import chatbot
+
+    (tmp_path / ".env").write_text(
+        "GEMINI_API_KEY=local-gemini-key\nPPA_GEMINI_MODEL=gemini-test\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "PPA_GEMINI_API_KEY",
+                 "PPA_GEMINI_MODEL", "PPA_CHATBOT_PROVIDER",
+                 "OPENAI_API_KEY", "PPA_OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    assert chatbot._gemini_api_key() == "local-gemini-key"
+    assert chatbot._gemini_model() == "gemini-test"
+    assert chatbot._provider() == "gemini"
+    payload = {"candidates": [{"content": {"parts": [
+        {"text": "생각", "thought": True}, {"text": " 답변 "}]}}]}
+    assert chatbot._extract_gemini_text(payload) == "답변"
+
+
+def test_muse_provider_priority(tmp_path, monkeypatch):
+    from backend import chatbot
+
+    (tmp_path / ".env").write_text(
+        "MODEL_API_KEY=local-muse-key\nGEMINI_API_KEY=local-gemini-key\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    for name in ("MODEL_API_KEY", "PPA_MUSE_API_KEY", "PPA_MUSE_MODEL",
+                 "GEMINI_API_KEY", "GOOGLE_API_KEY", "PPA_GEMINI_API_KEY",
+                 "PPA_CHATBOT_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+    assert chatbot._provider() == "muse"
+    assert chatbot._muse_model() == "muse-spark-1.3"
+    monkeypatch.setenv("PPA_CHATBOT_PROVIDER", "gemini")
+    assert chatbot._provider() == "gemini"
+
+
+def test_pinterest_references_fetch_images(monkeypatch):
+    from backend import chatbot
+
+    monkeypatch.setenv("PINTEREST_ACCESS_TOKEN", "test-token")
+    chatbot._pinterest_cache.clear()
+    calls = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"items": [
+                {"id": "1", "title": "무드 A", "media": {"images": {
+                    "600x": {"url": "https://i.pinimg.com/a.jpg"}}}},
+                {"id": "2", "title": "무드 B", "link": "https://example.test/pin",
+                 "media": {"images": {"originals": {"url": "https://i.pinimg.com/b.jpg"}}}},
+                {"id": "3", "title": "이미지 없음", "media": {"images": {}}},
+            ]}
+
+    def fake_get(url, headers, params, timeout):
+        calls.update(url=url, headers=headers, params=params)
+        return FakeResponse()
+
+    monkeypatch.setattr(chatbot.httpx, "get", fake_get)
+    refs = chatbot._pinterest_references("미니멀 화장품")
+    assert [r["image"] for r in refs] == [
+        "https://i.pinimg.com/a.jpg", "https://i.pinimg.com/b.jpg"]
+    assert refs[0]["link"] == "https://kr.pinterest.com/pin/1/"
+    assert calls["headers"]["Authorization"] == "Bearer test-token"
+    assert calls["params"]["term"] == "미니멀 화장품"
+    # second call is served from cache
+    calls.clear()
+    assert chatbot._pinterest_references("미니멀 화장품") == refs
+    assert calls == {}
+    monkeypatch.delenv("PINTEREST_ACCESS_TOKEN")
+    monkeypatch.setattr(chatbot, "_setting", lambda name, default="": "")
+    assert chatbot._pinterest_references("다른 검색") == []
+
+
+def test_matched_studios_cheap_and_own_quote():
+    from backend.chatbot import _matched_studios
+
+    studios = [
+        {"id": 1, "name": "가", "category": "뷰티", "city": "서울",
+         "startingPrice": 300, "services": []},
+        {"id": 2, "name": "나", "category": "패션", "city": "부산",
+         "startingPrice": 100, "services": []},
+    ]
+    assert [s["id"] for s in _matched_studios("싼 곳 추천해줘", studios)] == [2, 1]
+    assert _matched_studios("내 견적 얼마야?", studios) == []
+
+
+def test_matched_studios_rank_by_match_then_price():
+    from backend.chatbot import _matched_studios
+
+    studios = [
+        {"id": 1, "category": "뷰티", "city": "부산", "startingPrice": 300},
+        {"id": 2, "category": "뷰티", "city": "부산", "startingPrice": 100},
+        {"id": 3, "category": "뷰티", "city": "서울", "startingPrice": 500},
+        {"id": 4, "category": "뷰티", "city": "부산", "startingPrice": None},
+        {"id": 5, "category": "패션", "city": "부산", "startingPrice": 50},
+    ]
+    for studio in studios:
+        studio.update(name="촬영팀", services=[])
+
+    result = _matched_studios("서울 뷰티 스튜디오 추천해줘", studios)
+    assert [studio["id"] for studio in result] == [3, 2, 1]
+
+
+def test_reference_search_does_not_offer_unrelated_studios():
+    from urllib.parse import parse_qs, urlparse
+    from backend.chatbot import _actions
+
+    studio = {"id": 1, "name": "온도", "category": "뷰티", "city": "서울",
+              "startingPrice": 100, "services": []}
+    actions = _actions("아이보리 니트 촬영 레퍼런스를 찾을 검색어를 추천해줘", [], [studio])
+    assert not any(action.get("studioId") or action.get("page") == "explore" for action in actions)
+    query = parse_qs(urlparse(actions[0]["url"]).query)["q"][0]
+    assert query == "아이보리 니트 촬영"
+
+
+def test_reference_and_studio_request_both_offer_actions():
+    from backend.chatbot import _actions
+
+    studio = {"id": 1, "name": "온도", "category": "뷰티", "city": "서울",
+              "startingPrice": 100, "services": []}
+    actions = _actions("뷰티 레퍼런스와 스튜디오 추천해줘", [], [studio])
+    assert any(action.get("url") for action in actions)
+    assert any(action.get("studioId") == 1 for action in actions)
+
+
+def test_rate_limit_buckets_separate():
+    from backend import chatbot
+
+    chatbot._rate_hits.clear()
+
+
+@pytest.mark.parametrize("provider", ["openai", "gemini", "muse", "ollama"])
+def test_model_timeout_does_not_retry_or_block_quick_tools(tmp_path, monkeypatch, provider):
+    brand = _clients(tmp_path, monkeypatch)(9)
+    from collections import defaultdict, deque
+    from backend import chatbot
+
+    monkeypatch.setattr(chatbot, "_rate_hits", defaultdict(deque))
+    monkeypatch.setattr(chatbot, "_provider", lambda: provider)
+    for name in ("_api_key", "_gemini_api_key", "_muse_api_key"):
+        monkeypatch.setattr(chatbot, name, lambda: "mock-key")
+    monkeypatch.setenv("PPA_OLLAMA_MODEL", "mock-model")
+    calls = []
+
+    def timeout(*args, **kwargs):
+        calls.append(1)
+        raise chatbot.httpx.ReadTimeout("synthetic timeout")
+
+    monkeypatch.setattr(chatbot.httpx, "post", timeout)
+    failed = brand.post("/api/chatbot", json={"message": "모의 모델 시간 초과"})
+    assert failed.status_code == 504
+    assert "시간이 초과" in failed.json()["detail"]
+    for topic in ("project", "support"):
+        response = brand.post("/api/chatbot", json={
+            "quickAction": topic, "message": chatbot.QUICK_QUESTIONS[topic],
+        })
+        assert response.status_code == 200
+        assert response.json()["actions"]
+    support = brand.post("/api/chatbot/support", json={
+        "email": "mock@example.test", "message": "모델 시간 초과 후 문의 접수", "requestId": str(uuid4()),
+    })
+    assert support.status_code == 200
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("provider", "payload"),
+    [
+        ("openai", {"output": 1}),
+        ("muse", []),
+        ("gemini", {"candidates": [{"content": 1}]}),
+        ("ollama", {"message": {"content": 1}}),
+    ],
+)
+def test_invalid_provider_response_returns_recoverable_error(tmp_path, monkeypatch, provider, payload):
+    import httpx
+    from collections import defaultdict, deque
+
+    brand = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot
+
+    monkeypatch.setattr(chatbot, "_rate_hits", defaultdict(deque))
+    monkeypatch.setattr(chatbot, "_provider", lambda: provider)
+    for name in ("_api_key", "_gemini_api_key", "_muse_api_key"):
+        monkeypatch.setattr(chatbot, name, lambda: "mock-key")
+    monkeypatch.setenv("PPA_OLLAMA_MODEL", "mock-model")
+    calls = []
+
+    def malformed(url, **kwargs):
+        calls.append(1)
+        return httpx.Response(200, json=payload, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(chatbot.httpx, "post", malformed)
+    response = brand.post("/api/chatbot", json={"message": "모의 잘못된 모델 응답"})
+    assert response.status_code == 502
+    assert "다시 시도" in response.json()["detail"]
+    assert len(calls) == 2
+
+
+def test_ollama_chat_and_unavailable_server(tmp_path, monkeypatch):
+    from backend import chatbot
+
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    monkeypatch.setenv("PPA_CHATBOT_PROVIDER", "ollama")
+    monkeypatch.setenv("PPA_OLLAMA_MODEL", "local-test")
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "촬영 무드를 안내합니다."}}
+
+    def respond(url, json, timeout):
+        captured.update(url=url, body=json, timeout=timeout)
+        return Response()
+
+    monkeypatch.setattr(chatbot.httpx, "post", respond)
+    answer = chatbot._ask_llm("브랜드 도우미", [], "레퍼런스 찾아줘")
+    assert answer == "촬영 무드를 안내합니다."
+    assert captured["url"] == "http://127.0.0.1:11434/api/chat"
+    assert captured["body"]["model"] == "local-test"
+    assert captured["body"]["messages"][-1]["content"] == "레퍼런스 찾아줘"
+
+    def unavailable(*args, **kwargs):
+        raise chatbot.httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(chatbot.httpx, "post", unavailable)
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as error:
+        chatbot._ask_llm("브랜드 도우미", [], "안녕하세요")
+    assert error.value.status_code == 503
+    for _ in range(chatbot.RATE_LIMIT):
+        chatbot._check_rate_limit(777, "support")
+    chatbot._check_rate_limit(777, "chat")  # must not raise
+    chatbot._rate_hits.clear()
+
+
+def test_pinterest_link_hostname_allowlist(monkeypatch):
+    from backend import chatbot
+
+    payload = {"items": [{
+        "id": "123", "title": "t",
+        "link": "https://pinterest.com.evil.com/phish",
+        "media": {"images": {"600x": {"url": "https://i.pinimg.com/a.jpg"}}},
+    }]}
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return payload
+    monkeypatch.setattr(chatbot, "_setting", lambda name: "token")
+    monkeypatch.setattr(chatbot.httpx, "get", lambda *a, **k: Resp())
+    chatbot._pinterest_cache.clear()
+    refs = chatbot._pinterest_references("테스트 쿼리 유니크")
+    assert refs and refs[0]["link"] == "https://kr.pinterest.com/pin/123/"

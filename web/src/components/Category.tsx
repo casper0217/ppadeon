@@ -25,7 +25,13 @@ export const categories = groups.flatMap((group) =>
 );
 
 export default function Category({ name }: { name: string }) {
-  const [shape, details] = garments[name];
+  const [shape, details] =
+    name === "키즈"
+      ? [
+          "M11 4H17V13H31V4H37V19L41 25V43H27L24 32 21 43H7V25L11 19Z",
+          "M14 15H15M33 15H34M18 19H30V24Q24 30 18 24ZM8 38H21M27 38H40",
+        ]
+      : garments[name];
   return (
     <svg
       width="80"
@@ -35,7 +41,7 @@ export default function Category({ name }: { name: string }) {
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      <g transform="translate(4.8 4.8) scale(.8)">
+      <g transform="translate(6.72 6.72) scale(.72)">
         <path d={shape} fill="white" stroke="white" />
         <path d={details} fill="none" stroke="#485158" strokeWidth="1.6" />
       </g>
