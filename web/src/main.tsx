@@ -46,6 +46,7 @@ function App() {
       ? u.role
       : path;
   const job = jobs.find((j) => j.id == current);
+  const available = studios.filter(a => !!a.isQA === !!u?.isQA);
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
   const uploadRequestKeys = useRef(new WeakMap<File, string>());
@@ -154,7 +155,7 @@ function App() {
         !pick?.isFictional && (intent === "request" || pick?.cover) &&
         ["login", "company", "email"].includes(page)
       )
-        dialog("new", pick);
+        dialog("new", pick && !!pick.isQA === !!a.isQA ? pick : undefined);
     });
   function form(fn) {
     return (e) => {
@@ -203,6 +204,7 @@ function App() {
   }
   function request(st?: any) {
     if (st?.isFictional) return dialog("detail", st);
+    if (brand && st && !!st.isQA !== !!u.isQA) return dialog("detail", st);
     if (!brand) {
       if (!u) loginIntent.current = "request";
       as("brand");
@@ -526,14 +528,14 @@ function App() {
 
             {modal === "new" && brand && (
               <RequestWizard
-                studios={studios}
+                studios={available}
                 picked={pick}
                 templates={u.active ? jobs : []}
                 send={(b) => run(() => act("new", null, b))}
               />
             )}
             {modal === "detail" && (
-              <StudioDetail studio={pick} request={request} view={view} />
+                <StudioDetail studio={pick} request={request} view={view} viewer={u} />
             )}
             {modal == "alerts" && (
               <>
@@ -687,7 +689,7 @@ function App() {
           {error}　×
         </button>
       )}
-      {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={studios} request={request} initiallyOpen={openChatAfterLogin} />}
+        {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={available} request={request} initiallyOpen={openChatAfterLogin} />}
       {!u && ["", "brand", "explore", "saved"].includes(page) && (
         <button className="chatbotFab" onClick={() => {
           loginIntent.current = "chat";

@@ -100,10 +100,17 @@ export default function Admin({
 }) {
   const [query, search] = useState("");
   const [kind, filter] = useState("all");
+  const byId = new Map<number, any>(data.users.map((a) => [a.id, a]));
+  const account = (id) => (byId.get(id)?.name || "회원") + " #" + id;
+  const related = (a) =>
+    data.summary.filter((j) => j.brand === a.id || j.studio === a.id);
   const members = data.users.filter(
     (a) =>
       a.role !== "admin" &&
-      (kind === "all" || kind === a.role || (kind === "paused" && !a.active)) &&
+      (kind === "all" ||
+        kind === a.role ||
+        (kind === "qa" && a.isQA) ||
+        (kind === "paused" && !a.active)) &&
       (a.name + " #" + a.id).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
@@ -140,6 +147,7 @@ export default function Admin({
                 onChange={(e) => filter(e.target.value)}
               >
                 <option value="all">전체 회원</option>
+                <option value="qa">QA 계정</option>
                 <option value="brand">브랜드</option>
                 <option value="studio">스튜디오</option>
                 <option value="paused">구독 중지</option>
@@ -150,6 +158,35 @@ export default function Admin({
               <div className="line" key={a.id}>
                 <b>
                   #{a.id} · {a.name} · {channels[a.provider]}
+                  {a.role === "studio" && a.cover && (
+                    <button
+                      type="button"
+                      className="ops-profile"
+                      onClick={() => dialog("detail", a)}
+                    >
+                      <img src={a.cover} loading="lazy" alt="" />
+                      {a.review === "approved"
+                        ? a.active
+                          ? "공개"
+                          : "중지"
+                        : a.review === "pending"
+                          ? "심사 중"
+                          : "보완 요청"}
+                      {" · "}포트폴리오 보기
+                    </button>
+                  )}
+                  {related(a).length > 0 && (
+                    <details className="ops-links">
+                      <summary>연결된 의뢰 {related(a).length}건</summary>
+                      {related(a).map((j) => (
+                        <span key={j.id}>
+                          의뢰 #{j.id} ·{" "}
+                          {account(j.brand === a.id ? j.studio : j.brand)} ·{" "}
+                          {j.status}
+                        </span>
+                      ))}
+                    </details>
+                  )}
                   <small className="ops-meta">
                     가입 {stamp(a.joined)} · 최근 로그인 {stamp(a.lastLogin)}{" "}
                     (한국 시간)
@@ -219,7 +256,7 @@ export default function Admin({
           <div className="panel">
             {data.summary.map((j) => (
               <p key={j.id}>
-                의뢰 #{j.id} · 브랜드 #{j.brand} → 스튜디오 #{j.studio} ·{" "}
+                의뢰 #{j.id} · {account(j.brand)} → {account(j.studio)} ·{" "}
                 {j.status}
               </p>
             ))}

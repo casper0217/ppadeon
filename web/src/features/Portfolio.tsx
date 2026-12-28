@@ -342,7 +342,7 @@ function TrialQuote({ studio }) {
   );
 }
 
-export function StudioDetail({ studio, request, view }) {
+export function StudioDetail({ studio, request, view, viewer }) {
   const [current, pick] = useState<number>(studio.start || 0);
   const images = worksOf(studio).map((work) => work.src);
   return (
@@ -380,7 +380,9 @@ export function StudioDetail({ studio, request, view }) {
             " 제품의 특징을 살리는 스튜디오 촬영"}
       </p>
       <ServicePrices studio={studio} />
-      {studio.isFictional ? <TrialQuote studio={studio} /> : <div className="between">
+      {studio.isFictional ? <TrialQuote studio={studio} /> : viewer?.role === "admin" ? null :
+        (studio.isQA && !viewer?.isQA) ? <p className="sampleInfo">테스트 스튜디오입니다. QA 브랜드 계정으로만 의뢰할 수 있습니다.</p> :
+        (viewer?.isQA && !studio.isQA) ? <p className="sampleInfo">QA 계정은 테스트 스튜디오에만 의뢰할 수 있습니다.</p> : <div className="between">
         <h3>{startingPrice(studio)}</h3>
         <button className="primary" onClick={() => request(studio)}>
           촬영 의뢰하기 <ArrowRight size={15} />

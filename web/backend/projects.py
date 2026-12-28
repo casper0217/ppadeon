@@ -12,6 +12,7 @@ from .core import (
     check,
     decode,
     encode,
+    is_qa,
     locked,
     me,
     number,
@@ -278,6 +279,7 @@ def update_job(b, u, db, trace):
             studio and dict(studio).get("review_status", "approved") == "approved" and public(studio).get("cover"),
             "현재 의뢰할 수 없는 스튜디오입니다.",
         )
+        require(is_qa(u) == is_qa(studio), "테스트 계정은 테스트 계정끼리만 의뢰할 수 있습니다.")
         details = []
         if "products" in b:
             products = b["products"]

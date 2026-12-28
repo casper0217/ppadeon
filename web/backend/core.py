@@ -99,6 +99,7 @@ def init():
             db.execute("BEGIN IMMEDIATE")
             columns = {r["name"] for r in db.execute("PRAGMA table_info(users)")}
             for name, spec in (("joined_at", "REAL"), ("login_at", "REAL"),
+                               ("is_qa", "INTEGER NOT NULL DEFAULT 0"),
                                ("review_status", "TEXT DEFAULT 'approved'"),
                                ("review_reason", "TEXT DEFAULT ''"), ("review_version", "INTEGER DEFAULT 0")):
                 if name not in columns:
@@ -201,14 +202,21 @@ def me(req: Request, db=Depends(tx)):
     ).fetchone()
 
 
+def is_qa(u):
+    return "is_qa" in u.keys() and u["is_qa"] == 1
+
+
 def public(u):
-    return dict(
+    result = dict(
         id=u["id"],
         name=u["name"],
         role=u["role"],
         active=u["active"],
         **decode(u["profile"]),
     )
+    if is_qa(u):
+        result["isQA"] = True
+    return result
 
 
 def string(b, key, n=500):

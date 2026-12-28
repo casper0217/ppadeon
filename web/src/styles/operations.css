@@ -2,6 +2,39 @@
   margin: 20px 0;
   overflow-wrap: anywhere;
 }
+.line button.ops-profile {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 8px;
+  margin: 8px 0;
+  color: #254d92;
+  background: #eff5ff;
+  font-size: 13px;
+  border-radius: 10px;
+  white-space: normal;
+}
+.ops-profile img {
+  width: 48px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.ops-links {
+  margin: 8px 0;
+  font-size: 13px;
+  color: #37587b;
+  font-weight: 500;
+}
+.ops-links summary {
+  cursor: pointer;
+}
+.line .ops-links span {
+  display: block;
+  padding-top: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ops .panel {
   margin: 14px 0;
 }
