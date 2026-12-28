@@ -26,6 +26,9 @@ CONTACT = re.compile(
 
 
 def check(data):
+    from runpy import run_path
+    catalog = run_path(str(HERE.parents[1] / "web/backend/demo_catalog.py"))
+    demo_names = {uid: name for uid, name, *_ in catalog["STUDIOS"]}
     errors, ids, demo_ids, names = [], Counter(), Counter(), {}
     for s in data["studios"]:
         sid = s.get("id", "?")
@@ -38,6 +41,8 @@ def check(data):
         if set(s) != FIELDS:
             continue
         ids[sid] += 1
+        need(type(s["demoId"]) is int and demo_names.get(s["demoId"]) == s["name"],
+             "웹 시연 계정 번호와 활동명이 일치하지 않음")
         demo_ids[s["demoId"]] += 1
         need(s["isFictional"] is True, "가상 표시 누락")
         need(re.fullmatch(r"ppd-st-\d{4}", sid), "ID 형식")

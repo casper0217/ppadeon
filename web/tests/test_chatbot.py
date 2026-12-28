@@ -322,9 +322,9 @@ def test_history_delete_retry_returns_success_only_for_owner(tmp_path, monkeypat
     with history() as db:
         db.execute("""CREATE TABLE chat_turns (
             id INTEGER PRIMARY KEY, brand_id INTEGER, question TEXT, response TEXT,
-            created TEXT, deleted_at REAL)""")
+            created TEXT, deleted_at REAL, request_id TEXT)""")
         db.executemany(
-            "INSERT INTO chat_turns VALUES(?,?,?,?,?,NULL)",
+            "INSERT INTO chat_turns VALUES(?,?,?,?,?,NULL,NULL)",
             [(1, 9, "지울 대화", "답변", "now"), (2, 9, "남길 대화", "답변", "now"),
              (3, 20, "다른 계정", "답변", "now")],
         )

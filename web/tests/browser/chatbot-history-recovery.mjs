@@ -633,6 +633,8 @@ async function verifyLateFreeAnswers() {
 
     const pending = pendingPage.waitForResponse((result) => result.url().endsWith("/api/chatbot"), { timeout: 35000 });
     pending.catch(() => {});
+    // The first tab has not received its answer. A second question needs explicit opt-in.
+    await chatButton(pendingChat, "새 질문 보내기").click();
     await sendFreeQuestion(pendingChat, pendingQuestion);
     const started = join(modelFiles, "pending-model-started");
     await waitForTestCondition(() => existsSync(started), "The model must be generating when logout starts");

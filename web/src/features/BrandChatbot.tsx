@@ -87,19 +87,25 @@ export default function BrandChatbot({
 
   useEffect(() => {
     if (!open) return;
+    let expiryTimer: number | undefined;
     function readPending() {
+      window.clearTimeout(expiryTimer);
       try {
         const keys = Object.keys(localStorage).filter(key =>
           key === pendingKey || key.startsWith(`${pendingKey}:`),
         );
         const ids = new Set<string>();
+        let nextExpiry = Infinity;
         for (const key of keys) {
           const [timestamp, requestId] = (localStorage.getItem(key) ?? "").split(":");
           const age = Date.now() - Number(timestamp);
-          if (requestId && age >= 0 && age < 15 * 60_000) ids.add(requestId);
-          else localStorage.removeItem(key);
+          if (requestId && age >= 0 && age < 15 * 60_000) {
+            ids.add(requestId);
+            nextExpiry = Math.min(nextExpiry, 15 * 60_000 - age);
+          } else localStorage.removeItem(key);
         }
         setPendingRequests([...ids]);
+        if (ids.size) expiryTimer = window.setTimeout(readPending, nextExpiry);
       } catch {
         setPendingRequests([]);
       }
@@ -109,7 +115,10 @@ export default function BrandChatbot({
     }
     readPending();
     window.addEventListener("storage", syncPending);
-    return () => window.removeEventListener("storage", syncPending);
+    return () => {
+      window.clearTimeout(expiryTimer);
+      window.removeEventListener("storage", syncPending);
+    };
   }, [open, pendingKey]);
 
   function clearPending(requestId: string) {
@@ -179,7 +188,9 @@ export default function BrandChatbot({
     const retryKey = quickAction ?? "free";
     const previous = retryQuestions.current[retryKey];
     const retryId = previous?.message === message ? previous.id : undefined;
-    if (!quickAction && pendingRecovery && !allowNewQuestion && !retryId) return;
+    // While another response is pending, only retry this tab's matching request.
+    const retryPending = retryId && pendingRequests.includes(retryId);
+    if (!quickAction && pendingRecovery && !allowNewQuestion && !retryPending) return;
     const requestId = retryId ?? crypto.randomUUID();
     const pendingEntry = quickAction ? "" : requestId;
     if (pendingEntry) {
