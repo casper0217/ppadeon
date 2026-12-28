@@ -206,7 +206,7 @@
     {
       "id": "ppd-st-0009",
       "isFictional": true,
-      "demoId": 101,
+      "demoId": 133,
       "name": "룩앤핏 스튜디오",
       "region": "서울 중구",
       "categories": [
@@ -232,7 +232,7 @@
     {
       "id": "ppd-st-0010",
       "isFictional": true,
-      "demoId": 102,
+      "demoId": 134,
       "name": "프레임 서울",
       "region": "서울 종로구",
       "categories": [
@@ -257,7 +257,7 @@
     {
       "id": "ppd-st-0011",
       "isFictional": true,
-      "demoId": 103,
+      "demoId": 135,
       "name": "스튜디오 결",
       "region": "서울 서대문구",
       "categories": [
@@ -281,7 +281,7 @@
     {
       "id": "ppd-st-0012",
       "isFictional": true,
-      "demoId": 104,
+      "demoId": 136,
       "name": "어반 셔터",
       "region": "서울 영등포구",
       "categories": [
@@ -307,7 +307,7 @@
     {
       "id": "ppd-st-0013",
       "isFictional": true,
-      "demoId": 105,
+      "demoId": 137,
       "name": "모먼트 하우스",
       "region": "서울 송파구",
       "categories": [
@@ -333,7 +333,7 @@
     {
       "id": "ppd-st-0014",
       "isFictional": true,
-      "demoId": 106,
+      "demoId": 138,
       "name": "무브 스튜디오",
       "region": "인천 연수구",
       "categories": [

@@ -197,13 +197,13 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     with history_db() as db:
         db.execute("""CREATE TABLE chat_turns (
             id INTEGER PRIMARY KEY, brand_id INTEGER, question TEXT,
-            response TEXT, created TEXT, deleted_at TEXT)""")
+            response TEXT, created TEXT, deleted_at TEXT, request_id TEXT)""")
         db.executemany(
-            "INSERT INTO chat_turns VALUES(?,?,?,?,?,?)",
+            "INSERT INTO chat_turns VALUES(?,?,?,?,?,?,?)",
             [
-                (1, brand_ids[0], "담당자 A의 대화", "답변 A", today, None),
-                (2, brand_ids[1], "담당자 B의 대화", "답변 B", today, None),
-                (3, brand_ids[0], "삭제된 대화", None, today, today),
+                (1, brand_ids[0], "담당자 A의 대화", "답변 A", today, None, "req-a"),
+                (2, brand_ids[1], "담당자 B의 대화", "답변 B", today, None, "req-b"),
+                (3, brand_ids[0], "삭제된 대화", None, today, today, "deleted"),
             ],
         )
     monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
@@ -213,7 +213,7 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     monkeypatch.setattr(chatbot, "time", clock)
     own_history = "/api/chatbot/history"
     admin_history = f"/api/admin/chatbot/history?account_id={brand_ids[0]}"
-    assert [t["id"] for t in brand_a.get(own_history).json()["turns"]] == [1]
+    assert [(t["id"], t["requestId"]) for t in brand_a.get(own_history).json()["turns"]] == [(1, "req-a")]
     assert [
         t["id"]
         for t in brand_b.get(f"{own_history}?account_id={brand_ids[0]}").json()["turns"]

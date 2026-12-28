@@ -323,6 +323,28 @@ try {
   }
   console.log("PASS model 504/502: draft preserved across project and support, retry reused request ID");
 
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto("/brand");
+    const notice = chat.getByRole("button", { name: "대화 내역에서 확인" });
+    const brandId = await page.evaluate(async () => (await (await fetch("/api/state")).json()).user.id);
+    const prefix = `ppadeon:chat:pending:${brandId}:`;
+    await peer.evaluate(key => {
+      localStorage.setItem(key + "old", (Date.now() - 901000) + ":old");
+      localStorage.setItem(key + "first", Date.now() + ":first");
+      localStorage.setItem(key + "second", Date.now() + ":second");
+    }, prefix);
+    await notice.waitFor();
+    await peer.evaluate(key => localStorage.removeItem(key + "first"), prefix);
+    await page.waitForFunction(key => !localStorage.getItem(key + "old"), prefix);
+    assert.ok(await notice.isVisible());
+    await peer.evaluate(key => localStorage.removeItem(key + "second"), prefix);
+    await notice.waitFor({ state: "hidden" });
+    console.log("PASS pending request notices sync across tabs and expire independently");
+  } finally {
+    await peer.close();
+  }
+
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);
     const preview = page.frameLocator("iframe");
