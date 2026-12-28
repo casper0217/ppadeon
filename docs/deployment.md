@@ -13,6 +13,17 @@
 
 이메일·Google·카카오·네이버 로그인과 역할별 권한은 기존 FastAPI에서 관리합니다. Firebase Auth와 Supabase Auth는 설정하지 않습니다. 옷결과 로컬 납품 도구는 현재 촬영 PC에서만 사용합니다.
 
+## 배포 대상 설정
+
+저장소 루트에서 [환경 파일 예시](../.env.example)를 같은 폴더의 `.env`로 복사합니다. 기존 파일은 덮어쓰지 않습니다. Firebase 프로젝트 설정의 프로젝트 ID와 Supabase 프로젝트 URL에서 첫 번째 점 앞의 참조 ID를 입력합니다. 프로젝트 이름이나 숫자형 프로젝트 번호는 사용할 수 없습니다.
+
+```dotenv
+FIREBASE_PROJECT_ID=your-firebase-project
+SUPABASE_PROJECT_REF=abcdefghijklmnopqrst
+```
+
+자체 도메인을 연결했을 때만 `PPA_PUBLIC_URL`을 추가합니다. 명령줄 옵션이 파일보다 우선합니다. 이 파일은 배포 스크립트 전용이며 FastAPI와 프런트엔드에서 직접 읽지 않습니다. 1~3단계를 완료한 뒤 `.\deploy\firebase.ps1 -CheckCloud`로 점검하고 공개할 때만 `.\deploy\firebase.ps1 -Deploy`를 실행합니다. 비밀번호, DB URL, API 키는 이 파일에 넣지 않습니다.
+
 ## 1. 배포 전 준비
 
 - Python 3.13, Node.js 24와 npm, PowerShell 7을 사용합니다. [웹 설치 절차](../web/README.md#실행)에 따라 가상환경을 준비합니다. 로컬 서버를 실행할 필요는 없습니다.
@@ -21,6 +32,17 @@
 - 테스트와 운영 프로젝트를 분리합니다. Cloud Run 실행 시간, 빌드와 이미지 보관, 비밀키 사용, Supabase 저장량, 사진·ZIP 다운로드 전송량에 예산 알림을 설정합니다. 예산 알림이 지출을 강제로 막지는 않습니다.
 
 ## 2. Supabase 초기 설정
+
+**Windows에서 처음 연결하는 경우**　Google Cloud 로그인과 3단계의 Secret Manager 항목 3개를 먼저 준비합니다. 빈 Supabase 프로젝트에서 다음 도구를 실행하면 아래 수동 SQL 적용, 전용 계정 생성, 버킷 생성, 비밀 버전 등록을 한 번에 처리합니다. 기존 스키마나 전용 역할이 있으면 중단합니다. 이미 운영 중인 환경에는 실행하지 않습니다.
+
+```powershell
+.\web\.venv\Scripts\python.exe -m pip install -r web/requirements-cloud.txt
+.\web\.venv\Scripts\python.exe deploy/setup_supabase.py
+```
+
+Connect → Session pooler URI 전체와 DB 암호, 서버용 Secret key, 초기 빠던 관리자 암호를 로컬 창에 입력합니다. DB 관리자 암호는 접속에만 쓰고, 웹 실행용 DB 암호는 별도 생성합니다. 작업 도중 실패하면 적용된 버킷과 비밀 버전이 남을 수 있습니다. 재시도 전에 DB와 비밀 버전 상태를 확인합니다.
+
+**수동으로 설정하는 경우**
 
 1. 가급적 API와 가까운 리전에 빈 프로젝트를 만듭니다. SQL Editor에서 [초기 마이그레이션](../supabase/migrations/20261224000100_ppadeon.sql)을 한 번 적용합니다. 같은 이름의 역할이나 스키마가 있으면 소유자와 사용처부터 확인합니다. 기존 SQLite의 사용자와 사진은 복사되지 않습니다.
 2. 프로젝트의 관리자 계정으로 `psql`에 접속해 `\password ppadeon_api`로 별도 암호를 설정합니다. SQL 파일과 Git에는 암호를 기록하지 않습니다. `ppadeon`을 [Data API의 공개 스키마](https://supabase.com/docs/guides/api/using-custom-schemas)에 추가하지 않습니다.
@@ -55,6 +77,14 @@ Google Cloud에서 실행 전용 서비스 계정 `ppadeon-run@<프로젝트 ID>
 ```powershell
 firebase emulators:exec --only hosting --project demo-ppadeon "node web/tests/browser/hosting.cjs"
 ```
+
+실제 배포 전에는 다음 명령으로 Firebase 사이트 목록과 Google Cloud 결제 연결 여부, 실행 계정, 비밀 버전 메타데이터를 확인합니다. 배포 담당자에게 해당 설정의 조회 권한이 필요합니다. 이 명령은 리소스를 생성하지 않습니다. Supabase 접속과 버킷 상태는 API 서버 기동 시 확인합니다.
+
+```powershell
+.\deploy\firebase.ps1 -ProjectId "your-firebase-project" -SupabaseRef "abcdefghijklmnopqrst" -CheckCloud
+```
+
+초기에는 Supabase Free의 [파일 저장 한도](https://supabase.com/pricing) 1GB를 기준으로 운영합니다. 사용량 화면에서 저장량과 전송량을 별도로 확인합니다. 저장량이 800MB에 도달하면 수정본과 미사용 사진의 보관 기준을 검토하고 증설 여부를 결정합니다. 자동 삭제는 적용하지 않습니다.
 
 **아래 명령은 외부 공개 및 비용 발생이 가능한 실제 배포 명령입니다.** 예시 두 값을 교체합니다. 먼저 테스트 프로젝트를 사용합니다. Firebase **프로젝트 ID**와 Supabase **프로젝트 참조 ID**를 입력합니다. 비밀키는 인자로 받지 않습니다.
 
