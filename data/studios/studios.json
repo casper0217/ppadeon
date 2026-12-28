@@ -1,0 +1,839 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-28",
+  "studios": [
+    {
+      "id": "ppd-st-0001",
+      "name": "스튜디오CID",
+      "operator": null,
+      "region": "서울 송파구",
+      "website": "https://studiocid.co.kr/",
+      "itemsStated": [
+        "의류",
+        "후드",
+        "아우터",
+        "잡화"
+      ],
+      "categories": [
+        "아우터"
+      ],
+      "servicesStated": [
+        "바닥컷",
+        "옷걸이컷",
+        "고스트컷",
+        "연출컷",
+        "디테일컷"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷"
+      ],
+      "prices": [
+        {
+          "service": "바닥·옷걸이컷 5컷 구성",
+          "specialty": "의류누끼컷",
+          "amount": 35000,
+          "unit": "세트",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "앞, 뒤, 디테일 3컷. 후드와 아우터는 추가금",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        },
+        {
+          "service": "고스트컷",
+          "specialty": "고스트컷",
+          "amount": 40000,
+          "unit": "컷",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "촬영이 어려운 의류는 추가금",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        },
+        {
+          "service": "연출컷",
+          "specialty": null,
+          "amount": 60000,
+          "unit": "컷",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "기본 의류 기준",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        },
+        {
+          "service": "기본 메인컷",
+          "specialty": null,
+          "amount": 15000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        },
+        {
+          "service": "후드·아우터 메인컷",
+          "specialty": null,
+          "amount": 20000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        },
+        {
+          "service": "디테일컷",
+          "specialty": null,
+          "amount": 5000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "",
+          "sourceUrl": "https://studiocid.co.kr/19"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://studiocid.co.kr/19",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "개별 컷 단가의 부가세 포함 여부가 표기되지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0002",
+      "name": "FRAME STUDIO",
+      "operator": "(주)제이원 유니콘",
+      "region": "서울 중구",
+      "website": "https://frstudio.kr/",
+      "itemsStated": [
+        "의류",
+        "가방",
+        "신발",
+        "모자",
+        "주얼리"
+      ],
+      "categories": [
+        "신발",
+        "가방"
+      ],
+      "servicesStated": [
+        "평면 누끼 촬영",
+        "평면 자연광 촬영",
+        "고스트 촬영",
+        "패션 잡화 촬영"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷"
+      ],
+      "prices": [
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 14000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "1~10컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 13000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "11~40컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 12000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "41~80컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 11000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "81~120컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 자연광",
+          "specialty": null,
+          "amount": 13000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "1~10컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 자연광",
+          "specialty": null,
+          "amount": 12000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "11~40컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 자연광",
+          "specialty": null,
+          "amount": 11000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "41~80컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "평면 자연광",
+          "specialty": null,
+          "amount": 10000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "81~120컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "고스트",
+          "specialty": "고스트컷",
+          "amount": 23000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "1~10컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "고스트",
+          "specialty": "고스트컷",
+          "amount": 22000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "11~40컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "고스트",
+          "specialty": "고스트컷",
+          "amount": 21000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "41~80컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "고스트",
+          "specialty": "고스트컷",
+          "amount": 19000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "81~120컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "패션 잡화",
+          "specialty": null,
+          "amount": 14000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "1~10컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "패션 잡화",
+          "specialty": null,
+          "amount": 13000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "11~40컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "패션 잡화",
+          "specialty": null,
+          "amount": 12000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "41~80컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        },
+        {
+          "service": "패션 잡화",
+          "specialty": null,
+          "amount": 11000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "81~120컷",
+          "sourceUrl": "https://frstudio.kr/Price"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://frstudio.kr/Price",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "부가세 포함 여부가 표기되지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0003",
+      "name": "이미지픽 스튜디오",
+      "operator": null,
+      "region": "경기 안양시 동안구",
+      "website": "https://imgpick.co.kr/",
+      "itemsStated": [
+        "의류"
+      ],
+      "categories": [],
+      "servicesStated": [
+        "고스트컷",
+        "마네킹컷",
+        "바닥컷",
+        "누끼촬영",
+        "디테일컷"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷",
+        "마네킨컷"
+      ],
+      "prices": [
+        {
+          "service": "앞뒤 2컷 + 디테일 3컷",
+          "specialty": null,
+          "amount": 20000,
+          "unit": "세트",
+          "startingPrice": true,
+          "vat": "미표기",
+          "conditions": "",
+          "sourceUrl": "https://imgpick.co.kr/"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://imgpick.co.kr/",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "모바일 사이트의 다른 판에는 벌수별 컷당 단가표가 있어 현재 요금 확인 필요",
+        "부가세 포함 여부가 표기되지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0004",
+      "name": "나이스누끼",
+      "operator": "나엠 에이전시",
+      "region": "서울 강남구",
+      "website": "https://nicenukki.kr/",
+      "itemsStated": [
+        "신발",
+        "모자",
+        "가방",
+        "벨트",
+        "지갑"
+      ],
+      "categories": [
+        "신발",
+        "가방"
+      ],
+      "servicesStated": [
+        "평면 누끼 촬영",
+        "고스트컷 촬영",
+        "자연광 촬영",
+        "패션 잡화 촬영",
+        "제품 연출 촬영"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷"
+      ],
+      "prices": [],
+      "sources": [
+        {
+          "url": "https://nicenukki.kr/",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "고스트컷 15,000원 표기가 있으나 단위가 없고 할인 표시가 붙어 있어 가격으로 기록하지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0005",
+      "name": "공감스튜디오",
+      "operator": null,
+      "region": "서울 동대문구",
+      "website": "https://www.gonggam-studio.com/",
+      "itemsStated": [
+        "의류",
+        "제품"
+      ],
+      "categories": [],
+      "servicesStated": [
+        "누끼컷",
+        "디테일컷",
+        "고스트컷",
+        "대량촬영"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷"
+      ],
+      "prices": [],
+      "sources": [
+        {
+          "url": "https://www.gonggam-studio.com/",
+          "checkedAt": "2026-12-27"
+        }
+      ],
+      "lastCheckedAt": "2026-12-27",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "가격 비공개(견적 문의)"
+      ]
+    },
+    {
+      "id": "ppd-st-0006",
+      "name": "요스키스튜디오",
+      "operator": null,
+      "region": null,
+      "website": "https://yosukistudio.com/",
+      "itemsStated": [
+        "상의",
+        "니트",
+        "셔츠",
+        "하의",
+        "후드",
+        "아우터",
+        "가방",
+        "신발",
+        "액세서리"
+      ],
+      "categories": [
+        "상의",
+        "아우터",
+        "신발",
+        "가방"
+      ],
+      "servicesStated": [
+        "평면 누끼",
+        "고스트",
+        "잡화",
+        "컨셉컷",
+        "룩북"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷"
+      ],
+      "prices": [
+        {
+          "service": "평면컷 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 35000,
+          "unit": "제품",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "앞 1, 뒤 1, 디테일 3컷. 후드와 아우터는 추가금",
+          "sourceUrl": "https://yosukistudio.com/"
+        },
+        {
+          "service": "입체컷 고스트",
+          "specialty": "고스트컷",
+          "amount": 45000,
+          "unit": "제품",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "앞 1, 뒤 1, 디테일 3컷. 후드와 아우터는 추가금",
+          "sourceUrl": "https://yosukistudio.com/"
+        },
+        {
+          "service": "가방·신발·액세서리",
+          "specialty": null,
+          "amount": 55000,
+          "unit": "제품",
+          "startingPrice": false,
+          "vat": "미표기",
+          "conditions": "앞 1, 뒤 1, 디테일 3컷",
+          "sourceUrl": "https://yosukistudio.com/"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://yosukistudio.com/",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "지역이 표기되지 않음",
+        "'하의'가 팬츠인지 스커트인지 구분되지 않아 분류하지 않음",
+        "부가세 포함 여부가 표기되지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0007",
+      "name": "위아스튜디오",
+      "operator": null,
+      "region": "서울 강남구",
+      "website": "https://wearestudio.co.kr/",
+      "itemsStated": [
+        "의류"
+      ],
+      "categories": [],
+      "servicesStated": [
+        "패션 룩북",
+        "브랜드 캠페인",
+        "의류 상세페이지 사진·영상"
+      ],
+      "specialties": [
+        "모델컷"
+      ],
+      "prices": [],
+      "sources": [
+        {
+          "url": "https://wearestudio.co.kr/",
+          "checkedAt": "2026-12-28"
+        },
+        {
+          "url": "https://wearestudio.co.kr/contact",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "검색 결과에 남은 이전 판의 패키지 가격이 현재 페이지에 없고 금액도 서로 달라 기록하지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0008",
+      "name": "럭키스튜디오",
+      "operator": "러키포인트 주식회사",
+      "region": "인천 계양구",
+      "website": "https://luckystudio.co.kr/",
+      "itemsStated": [
+        "의류",
+        "잡화"
+      ],
+      "categories": [],
+      "servicesStated": [
+        "제품촬영",
+        "누끼촬영",
+        "룩북촬영",
+        "모델촬영",
+        "숏폼 촬영",
+        "출장 촬영"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "모델컷"
+      ],
+      "prices": [
+        {
+          "service": "제품촬영",
+          "specialty": null,
+          "amount": 390000,
+          "unit": "제품",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "제품 1종 20컷 기준. 색보정과 원본 포함",
+          "sourceUrl": "https://luckystudio.co.kr/product-photography"
+        },
+        {
+          "service": "촬영 + 상세페이지",
+          "specialty": null,
+          "amount": 490000,
+          "unit": "제품",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "제품 1종 20컷 포함",
+          "sourceUrl": "https://luckystudio.co.kr/product-photography"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://luckystudio.co.kr/product-photography",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인 필요",
+      "needsReview": [
+        "의류 룩북과 모델 촬영 가격은 표기되지 않음"
+      ]
+    },
+    {
+      "id": "ppd-st-0009",
+      "name": "스타일슛",
+      "operator": "(주)스페이스재형",
+      "region": "서울 강남구",
+      "website": "https://www.styleshoot.kr/",
+      "itemsStated": [
+        "가방",
+        "신발",
+        "벨트",
+        "스카프",
+        "모자",
+        "양말",
+        "장갑",
+        "모델 착장"
+      ],
+      "categories": [
+        "신발",
+        "가방"
+      ],
+      "servicesStated": [
+        "평면 누끼 촬영",
+        "바닥 누끼 촬영",
+        "고스트 마네킹 촬영",
+        "패션 잡화",
+        "모델 착장 촬영",
+        "리터칭"
+      ],
+      "specialties": [
+        "의류누끼컷",
+        "고스트컷",
+        "모델컷"
+      ],
+      "prices": [
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 15000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "40컷까지",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 14000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "41~80컷",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "평면 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 13000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "81컷 이상",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "바닥 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 16000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "50컷까지",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "바닥 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 15000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "51~90컷",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "바닥 누끼",
+          "specialty": "의류누끼컷",
+          "amount": 14000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "91컷 이상",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "고스트 마네킹",
+          "specialty": "고스트컷",
+          "amount": 22000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "50컷까지",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "고스트 마네킹",
+          "specialty": "고스트컷",
+          "amount": 20000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "51~90컷",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "고스트 마네킹",
+          "specialty": "고스트컷",
+          "amount": 18000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "91컷 이상",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 A(가방·신발·벨트·스카프)",
+          "specialty": null,
+          "amount": 15000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "50컷까지",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 A(가방·신발·벨트·스카프)",
+          "specialty": null,
+          "amount": 14000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "51~90컷",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 A(가방·신발·벨트·스카프)",
+          "specialty": null,
+          "amount": 13000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "91컷 이상",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 B(모자·양말·장갑 등)",
+          "specialty": null,
+          "amount": 11000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "50컷까지",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 B(모자·양말·장갑 등)",
+          "specialty": null,
+          "amount": 10000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "51~90컷",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "패션 잡화 B(모자·양말·장갑 등)",
+          "specialty": null,
+          "amount": 9000,
+          "unit": "컷",
+          "startingPrice": false,
+          "vat": "별도",
+          "conditions": "91컷 이상",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "모델 착장",
+          "specialty": "모델컷",
+          "amount": 80000,
+          "unit": "SKU",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "얼굴 비노출, 최소 5 SKU",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "모델 착장",
+          "specialty": "모델컷",
+          "amount": 100000,
+          "unit": "SKU",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "국내 모델, 최소 10 SKU",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        },
+        {
+          "service": "모델 착장",
+          "specialty": "모델컷",
+          "amount": 120000,
+          "unit": "SKU",
+          "startingPrice": true,
+          "vat": "별도",
+          "conditions": "해외 모델, 최소 10 SKU",
+          "sourceUrl": "https://www.styleshoot.kr/Price"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://www.styleshoot.kr/Price",
+          "checkedAt": "2026-12-28"
+        },
+        {
+          "url": "http://www.styleshoot.kr/shop_view/46",
+          "checkedAt": "2026-12-28"
+        }
+      ],
+      "lastCheckedAt": "2026-12-28",
+      "listingConsent": "미확인",
+      "status": "확인됨",
+      "needsReview": []
+    }
+  ]
+}
