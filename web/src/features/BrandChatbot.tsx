@@ -443,20 +443,22 @@ export default function BrandChatbot({
         )}
         {(historyView ? historyMessages : messages).map((message, index) => (
           <div key={index} className={`chatbotMessage ${message.role}${!historyView && index === 0 ? " greeting" : ""}`}>
-            {!historyView && index === 0 && <strong className="chatbotGreetingLabel">빠던 업무 도우미</strong>}
-            {message.role === "assistant" ? (
-              <div className="chatbotMarkdown">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-                  a: ({ href, children }) => {
-                    let safe = false;
-                    try {
-                      safe = new URL(href || "").protocol === "https:";
-                    } catch {}
-                    return safe ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>;
-                  },
-                }}>{message.content}</ReactMarkdown>
-              </div>
-            ) : <p>{message.content}</p>}
+            <div className="chatbotBubble">
+              {!historyView && index === 0 && <strong className="chatbotGreetingLabel">빠던 업무 도우미</strong>}
+              {message.role === "assistant" ? (
+                <div className="chatbotMarkdown">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                    a: ({ href, children }) => {
+                      let safe = false;
+                      try {
+                        safe = new URL(href || "").protocol === "https:";
+                      } catch {}
+                      return safe ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>;
+                    },
+                  }}>{message.content}</ReactMarkdown>
+                </div>
+              ) : <p>{message.content}</p>}
+            </div>
             {!!message.references?.length && (
               <div className="chatbotReferenceSection"><strong>촬영 레퍼런스</strong><div className="chatbotReferences">
                 {message.references.map((reference) => (
@@ -491,10 +493,11 @@ export default function BrandChatbot({
                 </div>
               </div>
             )}
-            {!!message.actions?.length && (
+            {(!!message.actions?.length || (message.role === "assistant" && message.turnId)) && (
               <div className="chatbotActions">
-                {message.actions.map((action) => (
+                {message.actions?.map((action) => (
                   <button
+                    className="chatbotAction"
                     key={`${action.label}-${action.studioId || action.jobId || action.url || ""}`}
                     onClick={() => runAction(action, message)}
                     disabled={busy || deletingId !== null}
@@ -502,19 +505,19 @@ export default function BrandChatbot({
                     {action.label}
                   </button>
                 ))}
+                {message.role === "assistant" && message.turnId && (
+                  <button className="chatbotDelete" type="button" disabled={busy || deletingId !== null}
+                    aria-label="이 질문과 답변 삭제" onClick={() => deleteTurn(message.turnId!)}>
+                    {deletingId === message.turnId ? "삭제 중…" : "대화 삭제"}
+                  </button>
+                )}
               </div>
-            )}
-            {message.role === "assistant" && message.turnId && (
-              <button className="chatbotDelete" type="button" disabled={busy || deletingId !== null}
-                aria-label="이 질문과 답변 삭제" onClick={() => deleteTurn(message.turnId!)}>
-                {deletingId === message.turnId ? "삭제 중…" : "대화 삭제"}
-              </button>
             )}
           </div>
         ))}
         {busy && (
           <div className="chatbotMessage assistant pending">
-            답변을 준비하고 있어요…
+            <div className="chatbotBubble">답변을 준비하고 있어요…</div>
           </div>
         )}
         {notice && <p className="chatbotNotice">{notice}</p>}

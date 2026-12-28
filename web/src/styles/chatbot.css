@@ -80,10 +80,15 @@
 }
 .chatbotMessage {
   max-width: 94%;
-  padding: 12px 14px;
-  border-radius: 16px;
+  min-width: 0;
   line-height: 1.55;
   font-size: 14.5px;
+}
+.chatbotBubble {
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
 }
 .chatbotMessage p {
   margin: 0;
@@ -113,12 +118,20 @@
 }
 .chatbotMessage.assistant {
   align-self: flex-start;
+}
+.chatbotMessage.assistant .chatbotBubble {
   background: white;
   border: 1px solid var(--line);
   border-bottom-left-radius: 4px;
 }
+.chatbotMessage.assistant p {
+  text-wrap: pretty;
+}
 .chatbotMessage.assistant.greeting {
   max-width: 100%;
+  width: 100%;
+}
+.chatbotMessage.assistant.greeting .chatbotBubble {
   width: 100%;
   padding: 18px 18px 20px;
   border: 1px solid #e0d9ce;
@@ -137,6 +150,8 @@
 }
 .chatbotMessage.user {
   align-self: flex-end;
+}
+.chatbotMessage.user .chatbotBubble {
   background: var(--blue);
   color: white;
   border-bottom-right-radius: 4px;
@@ -150,10 +165,11 @@
 .chatbotActions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 6px 10px;
   margin-top: 10px;
 }
-.chatbotActions button {
+.chatbotAction {
   border: 1px solid #c9d8ff;
   background: #eef4ff;
   color: var(--blue);
@@ -343,8 +359,8 @@
   font-size: 14px;
 }
 .chatbotDelete {
-  display: block;
-  margin-top: 9px;
+  margin-left: auto;
+  white-space: nowrap;
   padding: 3px 0;
   border: 0;
   background: transparent;
