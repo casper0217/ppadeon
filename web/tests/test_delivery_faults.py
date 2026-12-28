@@ -38,6 +38,40 @@ def media_logs(caplog):
     return for_request
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_storage_photo_read_closes_stream_without_caching_response_body(monkeypatch, interrupted):
+    from fastapi import HTTPException
+
+    from backend import storage
+
+    class PhotoStream(httpx.SyncByteStream):
+        closed = False
+
+        def __iter__(self):
+            yield b"photo "
+            if interrupted:
+                raise httpx.ReadError("synthetic read interruption")
+            yield b"body"
+
+        def close(self):
+            self.closed = True
+
+    photo = PhotoStream()
+    response = httpx.Response(200, headers={"Content-Type": "image/png"}, stream=photo)
+    monkeypatch.setattr(storage, "_connection", lambda: ("https://storage.example.test/", "synthetic"))
+    with httpx.Client(transport=httpx.MockTransport(lambda request: response)) as client:
+        monkeypatch.setattr(storage.httpx, "stream", client.stream)
+        if interrupted:
+            with pytest.raises(HTTPException) as error:
+                storage.get("a" * 36 + ".png")
+            assert error.value.status_code == 503
+        else:
+            assert storage.get("a" * 36 + ".png") == b"photo body"
+    assert photo.closed
+    with pytest.raises(httpx.ResponseNotRead):
+        _ = response.content
+
+
 @pytest.fixture
 def delivery(tmp_path, monkeypatch):
     monkeypatch.setenv("PPA_DATA", str(tmp_path))
@@ -75,7 +109,16 @@ def delivery(tmp_path, monkeypatch):
             headers={"content-type": storage.content_type(key)},
         )
 
+    @contextmanager
+    def storage_stream(method, url, **kwargs):
+        response = storage_request(method, url, **kwargs)
+        try:
+            yield response
+        finally:
+            response.close()
+
     monkeypatch.setattr(storage.httpx, "request", storage_request)
+    monkeypatch.setattr(storage.httpx, "stream", storage_stream)
     with (
         TestClient(server.app, headers={"x-ppadeon": "web"}) as brand,
         TestClient(server.app, headers={"x-ppadeon": "web"}) as studio,

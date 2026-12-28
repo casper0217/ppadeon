@@ -17,7 +17,7 @@ def bucket_name():
     return "ppadeon-demo-private" if cloud.DEMO_POSTGRES else BUCKET
 
 
-def _request(method, path, **kwargs):
+def _connection():
     if cloud.DEMO_POSTGRES:
         from .chatbot import _setting
 
@@ -27,11 +27,23 @@ def _request(method, path, **kwargs):
             raise RuntimeError("Configure the Supabase demo Storage connection")
     else:
         secret, url = os.environ["SUPABASE_SECRET_KEY"], os.environ["SUPABASE_URL"]
+    return url.rstrip("/") + "/storage/v1/", secret
+
+
+def _check_response(response):
+    if response.status_code == 404:
+        raise HTTPException(404, "사진을 찾을 수 없습니다.")
+    if not response.is_success:
+        raise HTTPException(502, "사진 저장소 요청이 실패했습니다.")
+
+
+def _request(method, path, **kwargs):
+    base_url, secret = _connection()
     headers = {"apikey": secret, **kwargs.pop("headers", {})}
     try:
         response = httpx.request(
             method,
-            url + "/storage/v1/" + path,
+            base_url + path,
             headers=headers,
             timeout=18.0,
             follow_redirects=False,
@@ -39,10 +51,7 @@ def _request(method, path, **kwargs):
         )
     except httpx.HTTPError:
         raise HTTPException(503, "사진 저장소에 연결할 수 없습니다.") from None
-    if response.status_code == 404:
-        raise HTTPException(404, "사진을 찾을 수 없습니다.")
-    if not response.is_success:
-        raise HTTPException(502, "사진 저장소 요청이 실패했습니다.")
+    _check_response(response)
     return response
 
 
@@ -120,10 +129,22 @@ def put_or_reuse(key, raw):
 
 def get(key):
     expected = content_type(key)
-    result = _request("GET", f"object/authenticated/{bucket_name()}/{key}")
-    if result.headers.get("content-type", "").split(";")[0] != expected:
-        raise HTTPException(502, "사진 형식을 확인할 수 없습니다.")
-    return result.content
+    base_url, secret = _connection()
+    try:
+        with httpx.stream(
+            "GET",
+            base_url + f"object/authenticated/{bucket_name()}/{key}",
+            headers={"apikey": secret},
+            timeout=18.0,
+            follow_redirects=False,
+        ) as response:
+            _check_response(response)
+            if response.headers.get("content-type", "").split(";")[0] != expected:
+                raise HTTPException(502, "사진 형식을 확인할 수 없습니다.")
+            # Keep the bytes with the caller, rather than caching them on the HTTP response.
+            return b"".join(response.iter_bytes())
+    except httpx.HTTPError:
+        raise HTTPException(503, "사진 저장소에 연결할 수 없습니다.") from None
 
 
 def delete(key):
