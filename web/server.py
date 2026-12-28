@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import accounts, auth, cloud, media, projects, report, social, storage
+from backend import accounts, auth, cloud, media, projects, questions, report, social, storage
 from backend.core import ROOT, init, require
 from backend.policy import WebPolicy
 
@@ -23,7 +23,7 @@ async def invalid_request(request, exc):
     )
 
 
-for module in (auth, accounts, media, projects, social):
+for module in (auth, accounts, media, projects, questions, social):
     app.include_router(module.router)
 
 
@@ -46,6 +46,8 @@ def local_routes():
                 "members",
                 "audit",
                 "explore",
+                "studios",
+                "product",
                 "projects",
                 "saved",
                 "login",

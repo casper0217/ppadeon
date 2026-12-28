@@ -1,6 +1,6 @@
 import PhotoExamples from "./PhotoExamples";
 import StudioWorks from "./StudioWorks";
-import { categoriesOf, worksOf } from "../components/studio";
+import { categoriesOf, inCategory, worksOf } from "../components/studio";
 import { useEffect, useRef, useState as state } from "react";
 import {
   Search,
@@ -8,12 +8,12 @@ import {
   ChevronRight,
   ChevronLeft,
   ArrowRight,
+  Tag,
 } from "lucide-react";
-import { startingPrice } from "../components/ServicePrices";
 import { photo } from "../components/fields";
-import Category from "../components/Category";
-import { api } from "../api";
-const normalize = (value: string) => value.toLowerCase().replace(/[.·\s]/g, "");
+import Category, { genders, groups } from "../components/Category";
+const normalize = (value: string) =>
+  value.toLowerCase().replace(/[.·#\s]/g, "");
 const slides = [
   [
     "브랜드의 첫인상,",
@@ -26,10 +26,10 @@ const slides = [
   [
     "우리 브랜드와 맞는",
     "스튜디오를 찾아보세요",
-    "스튜디오 찾기",
-    11,
+    "스튜디오 보기",
+    17,
     "explore",
-    "아우터 스트리트 룩북",
+    "행거에 걸린 아우터 촬영",
   ],
   [
     "샘플 테스트부터",
@@ -45,10 +45,8 @@ export default function Discover({
   page,
   studios,
   saved,
-  save,
-  brand,
-  run,
-  load,
+  bookmark,
+  openStudio,
   go,
   dialog,
   request,
@@ -71,8 +69,7 @@ export default function Discover({
     return () => window.clearTimeout(timer);
   }, [page, slide]);
 
-  const s = slides[slide],
-    key = "saved0";
+  const s = slides[slide];
   const shutterBusy = useRef(false);
 
   async function selectCategory(button: HTMLButtonElement, category: string) {
@@ -111,42 +108,30 @@ export default function Discover({
     const works = worksOf(a);
     const start = Math.max(
       0,
-      page ? works.findIndex((w) => w.category === cat) : 0,
+      page ? works.findIndex((w) => inCategory(w.category, cat)) : 0,
     );
     return (
       <article key={a.id}>
-        <button
-          className="card"
-          onClick={() => dialog("detail", { ...a, start })}
-        >
+        <button className="card" onClick={() => openStudio(a, start)}>
           <img src={works[start].src} alt={a.name + " 대표 촬영"} />
           <h3>{a.name}</h3>
-          <span>
-            {[...categoriesOf(a), a.city].filter(Boolean).join(" · ")}
-          </span>
-          {a.services?.length > 0 && (
-            <span className="specialtySummary">
-              {a.services.map((r) => r.specialty).join(" · ")}
-            </span>
-          )}
-          <strong>{startingPrice(a)}</strong>
+          <p>{a.bio}</p>
         </button>
+        {a.services?.length > 0 && (
+          <button
+            className="productCount"
+            aria-label={`${a.name} 상품 ${a.services.length}개 보기`}
+            onClick={() => openStudio(a, 0, "products")}
+          >
+            <Tag size={14} />
+            상품 <b>{a.services.length}</b>
+          </button>
+        )}
         <button
           className="bookmark"
           aria-label={a.name + " 북마크"}
           aria-pressed={marked}
-          onClick={() => {
-            const next = marked
-              ? saved.filter((i) => i != a.id)
-              : [...saved, a.id];
-            if (brand)
-              return run(async () => {
-                await api("bookmark", { id: a.id, saved: !marked });
-                await load();
-              });
-            save(next);
-            localStorage.setItem(key, JSON.stringify(next));
-          }}
+          onClick={() => bookmark(a.id)}
         >
           <Bookmark
             size={24}
@@ -162,13 +147,17 @@ export default function Discover({
     let arr = studios.filter(
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
-        (cat == "전체" || categoriesOf(a).includes(cat)) &&
+        (cat == "전체" || categoriesOf(a).some((c) => inCategory(c, cat))) &&
         normalize(
           [
             a.name,
             a.city,
             ...categoriesOf(a),
-            ...(a.services || []).map((r) => r.specialty),
+            a.bio,
+            ...(a.services || []).flatMap((r) => [
+              r.specialty,
+              ...(r.tags || []),
+            ]),
           ].join(" "),
         ).includes(normalize(query)),
     );
@@ -178,11 +167,7 @@ export default function Discover({
       <section>
         <div className="between">
           <h2>
-            {home
-              ? "추천 스튜디오"
-              : page == "saved"
-                ? "북마크"
-                : "스튜디오 찾기"}
+            {home ? "추천 스튜디오" : page == "saved" ? "북마크" : "스튜디오"}
           </h2>
           {home ? (
             <div className="row">
@@ -222,20 +207,25 @@ export default function Discover({
               <input
                 autoFocus
                 value={query}
-                placeholder="스튜디오명, 지역, 전문 분야 검색"
+                placeholder="스튜디오명, 지역, 컷 상품, 해시태그 검색"
                 onChange={(e) => search(e.target.value)}
               />
             </label>
-            <div className="tabs">
-              {cats.map((c) => (
-                <button
-                  className={cat == c ? "active" : ""}
-                  key={c}
-                  aria-pressed={cat === c}
-                  onClick={() => filter(cat === c ? "전체" : c)}
-                >
-                  {c}
-                </button>
+            <div className="groupTabs">
+              {groups.map((group) => (
+                <div key={group} role="group" aria-label={group}>
+                  {[group, ...genders.map((g) => `${group} ${g}`)].map((c) => (
+                    <button
+                      className={cat === c ? "active" : ""}
+                      key={c}
+                      aria-label={c}
+                      aria-pressed={cat === c}
+                      onClick={() => filter(cat === c ? "전체" : c)}
+                    >
+                      {c === group ? c : c.slice(group.length + 1)}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           </>
@@ -297,23 +287,19 @@ export default function Discover({
           </div>
         </div>
         <div className="shortcuts">
-          {cats.map((c) => (
+          {groups.map((group) => (
             <button
-              key={c}
-              onClick={(event) => selectCategory(event.currentTarget, c)}
+              key={group}
+              onClick={(event) => selectCategory(event.currentTarget, group)}
             >
-              <Category name={c} />
-              {c}
+              <Category name={group} />
+              {group}
             </button>
           ))}
         </div>
         {studios.length > 0 && list()}
         {studios.length ? (
-          <StudioWorks
-            studios={studios}
-            cats={cats}
-            openStudio={(a, start) => dialog("detail", { ...a, start })}
-          />
+          <StudioWorks studios={studios} cats={cats} openStudio={openStudio} />
         ) : (
           <PhotoExamples />
         )}
@@ -343,7 +329,8 @@ export default function Discover({
       {page === "explore" &&
         !query.trim() &&
         !studios.some(
-          (a) => cat === "전체" || categoriesOf(a).includes(cat),
+          (a) =>
+            cat === "전체" || categoriesOf(a).some((c) => inCategory(c, cat)),
         ) && <PhotoExamples key={cat} category={cat} />}
     </>
   ) : (

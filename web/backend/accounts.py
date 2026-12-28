@@ -7,6 +7,7 @@ from . import demo_catalog
 from .auth import limit
 from .core import (
     DEMO,
+    MAX_CUTS,
     PRICE_UNITS,
     SPECIALTIES,
     check,
@@ -30,6 +31,16 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     studios = [
         r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
     ]
+    counts = {
+        r["studio"]: r["n"]
+        for r in db.execute(
+            "SELECT studio,COUNT(*) AS n FROM bookmarks GROUP BY studio"
+        )
+    }
+    for r in studios:
+        r["savedCount"] = counts.get(r["id"], 0)
+        if DEMO:
+            r["savedCount"] += demo_catalog.sample_saves(r["id"])
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
@@ -42,6 +53,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         data["profileOptions"] = {
             "specialties": SPECIALTIES,
             "units": PRICE_UNITS,
+            "prices": demo_catalog.PRICES,
+            "maxCuts": MAX_CUTS,
             "activityName": u["name"]
             if not company or data["user"].get("services")
             else "",

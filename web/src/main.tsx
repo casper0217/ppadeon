@@ -1,7 +1,8 @@
 import { Business } from "./features/Business";
 import Access from "./features/Access";
 
-import { Profile, StudioDetail } from "./features/Portfolio";
+import { Profile } from "./features/Portfolio";
+import StudioPage from "./features/StudioPage";
 import { DemoButtons, AdminLogin } from "./features/Login";
 import { api, MAX_UPLOAD_BYTES } from "./api";
 import RequestWizard from "./features/RequestWizard";
@@ -16,14 +17,22 @@ import { Bell, Search, Bookmark, X, Menu } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
+import "./styles/studio.css";
 import Discover from "./features/Discover";
 
 import { categories as cats } from "./components/Category";
 import { Field } from "./components/fields";
+/** 주소에서 화면 이름과 번호를 읽는다. 상품 페이지는 스튜디오와 상품 번호를 함께 쓴다. */
+const here = () => {
+  const [id = 0, item = 0] = location.hash.slice(1).split("-").map(Number);
+  return { path: location.pathname.slice(1), id, item };
+};
+const visit = (path: string, id: number | string = 0) =>
+  history.pushState({}, "", "/" + path + (id ? "#" + id : ""));
 const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자" };
 function App() {
   const [data, set] = state<any>({ studios: [], jobs: [] }),
-    [path, route] = state(location.pathname.slice(1)),
+    [path, route] = state(here().path),
     [modal, show] = state(""),
     [pick, select] = state<any>(),
     [cat, filter] = state("전체"),
@@ -34,7 +43,8 @@ function App() {
     [enlarged, enlarge] = state(false),
     [zoom, view] = state(""),
     [saved, save] = state<number[]>([]),
-    [current, open] = state(Number(location.hash.slice(1))),
+    [current, open] = state(here().id),
+    [item, choose] = state(here().item),
     [expanded, expand] = state(false);
   const { user: u, studios, jobs, demo } = data,
     brand = u?.role == "brand",
@@ -48,6 +58,7 @@ function App() {
     key = "saved0";
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
+  const listScroll = useRef<number | null>(null);
   const load = async () => {
     const id = ++sequence.current;
     const next = await api("state");
@@ -78,11 +89,21 @@ function App() {
   useEffect(() => {
     load().catch((e) => err(e.message));
     const pop = () => {
-      route(location.pathname.slice(1));
-      open(Number(location.hash.slice(1)));
+      const next = here();
+      route(next.path);
+      open(next.id);
+      choose(next.item);
       load().catch((e) => err(e.message));
       show("");
       err("");
+      if (
+        !["studios", "product"].includes(next.path) &&
+        listScroll.current !== null
+      ) {
+        const top = listScroll.current;
+        listScroll.current = null;
+        requestAnimationFrame(() => window.scrollTo(0, top));
+      }
     };
     window.addEventListener("popstate", pop);
     const esc = (e) => {
@@ -105,7 +126,7 @@ function App() {
     );
   }, [brand, data.saved]);
   function go(p = "", id = 0) {
-    history.pushState({}, "", "/" + p + (id ? "#" + id : ""));
+    visit(p, id);
     route(p);
     open(id);
     show("");
@@ -115,6 +136,98 @@ function App() {
     filter("전체");
     window.scrollTo(0, 0);
     load().catch((e) => err(e.message));
+  }
+  // 목록의 검색어와 분야, 스크롤 위치를 남겨 두고 스튜디오 페이지로 이동한다.
+  function openStudio(st, start = 0, tab = "") {
+    listScroll.current = window.scrollY;
+    visit("studios", st.id);
+    select({ ...st, start, tab });
+    route("studios");
+    open(st.id);
+    show("");
+    err("");
+    expand(false);
+    window.scrollTo(0, 0);
+  }
+  const fromStudio = useRef(false);
+  /** 상품별 촬영 의뢰 페이지를 연다. 고르던 견적 조건은 이어서 쓴다. */
+  function openProduct(st, name: string, quote?) {
+    const next = Math.max(
+      1,
+      st.services.findIndex((r) => r.specialty === name) + 1,
+    );
+    const hash = `${st.id}-${next}`;
+    select({ ...st, start: 0, tab: "products", quote });
+    choose(next);
+    if (page === "product")
+      history.replaceState({}, "", location.href.replace(/[^-#]*$/, "" + next));
+    else {
+      fromStudio.current = page === "studios";
+      visit("product", hash);
+      route("product");
+      open(st.id);
+      window.scrollTo(0, 0);
+    }
+    show("");
+    err("");
+  }
+  function bookmark(id: number) {
+    const marked = saved.includes(id);
+    const next = marked ? saved.filter((i) => i != id) : [...saved, id];
+    if (brand)
+      return run(async () => {
+        await api("bookmark", { id, saved: !marked });
+        await load();
+      });
+    save(next);
+    localStorage.setItem(key, JSON.stringify(next));
+  }
+  function studioPage() {
+    const st = studios.find((a) => a.id === current);
+    if (!st)
+      return (
+        <div className="empty">
+          공개된 스튜디오를 찾을 수 없습니다.{" "}
+          <button onClick={() => go(u && !brand ? u.role : "explore")}>
+            돌아가기
+          </button>
+        </div>
+      );
+    return (
+      <StudioPage
+        key={page + st.id}
+        studio={st}
+        product={page === "product" ? st.services?.[item - 1]?.specialty : ""}
+        openProduct={(name, quote) => openProduct(st, name, quote)}
+        kept={pick?.id === st.id ? pick.quote : undefined}
+        studios={studios}
+        start={pick?.id === st.id ? pick.start : 0}
+        first={pick?.id === st.id ? pick.tab : ""}
+        sample={!!st.demo}
+        marked={saved.includes(st.id)}
+        savedCount={
+          (st.savedCount || 0) + (!u && saved.includes(st.id) ? 1 : 0)
+        }
+        canRequest={!u || brand}
+        u={u}
+        api={api}
+        open={(target) => openStudio(target)}
+        login={() => {
+          as("brand");
+          dialog("login");
+        }}
+        bookmark={() => bookmark(st.id)}
+        request={(target, quote) => request({ ...target, quote })}
+        toStudio={() =>
+          fromStudio.current ? history.back() : go("studios", st.id)
+        }
+        back={() =>
+          listScroll.current !== null
+            ? history.back()
+            : go(u && !brand ? u.role : "explore")
+        }
+      />
+    );
   }
   function dialog(m = "", st?: any) {
     err("");
@@ -206,12 +319,12 @@ function App() {
       : brand
         ? [
             ["brand", "촬영 관리"],
-            ["explore", "스튜디오 찾기"],
+            ["explore", "스튜디오"],
             ["new", "촬영 의뢰"],
             ["guide", "이용 가이드"],
           ]
         : [
-            ["explore", "스튜디오 찾기"],
+            ["explore", "스튜디오"],
             ["new", "촬영 의뢰"],
             ["projects", "내 프로젝트"],
             ["guide", "이용 가이드"],
@@ -224,6 +337,7 @@ function App() {
       photo: paths[0],
       gallery: paths.slice(1),
       workCategories: photos.map((p) => p.category),
+      workShots: photos.map((p) => p.shot),
     });
     go("studio");
   }
@@ -253,6 +367,7 @@ function App() {
           u={u}
           cats={cats}
           options={data.profileOptions}
+          preview={() => openStudio(u)}
           run={run}
           save={saveProfile}
           busy={busy}
@@ -437,10 +552,8 @@ function App() {
               page,
               studios,
               saved,
-              save,
-              brand,
-              run,
-              load,
+              bookmark,
+              openStudio,
               go,
               dialog,
               request,
@@ -452,6 +565,8 @@ function App() {
               search,
             }}
           />
+        ) : page === "studios" || page === "product" ? (
+          studioPage()
         ) : !admin && page == "guide" ? (
           guide
         ) : (
@@ -493,9 +608,6 @@ function App() {
                 templates={u.active ? jobs : []}
                 send={(b) => run(() => act("new", null, b))}
               />
-            )}
-            {modal === "detail" && (
-              <StudioDetail studio={pick} request={request} view={view} />
             )}
             {modal == "alerts" && (
               <>

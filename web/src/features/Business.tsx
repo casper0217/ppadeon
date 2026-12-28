@@ -25,7 +25,7 @@ export function Business({ u, go }) {
           <div className="bizLinks">
             <a href="#solution">촬영 솔루션</a>
             <a href="#workflow">진행 절차</a>
-            <button onClick={() => go("explore")}>스튜디오 찾기</button>
+            <button onClick={() => go("explore")}>스튜디오</button>
             <a href="#price">가격 안내</a>
             <a href="#guide">가입 가이드</a>
           </div>

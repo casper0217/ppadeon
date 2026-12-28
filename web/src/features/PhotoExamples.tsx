@@ -8,16 +8,16 @@ const examples: {
   title: string;
   focus?: string;
 }[] = [
-  { id: 11, category: "아우터", title: "재킷 · 야외 룩북", focus: "50% 32%" },
-  { id: 5, category: "신발", title: "운동화 · 컬러 배경" },
-  { id: 14, category: "신발", title: "운동화 · 단독 제품" },
+  { id: 17, category: "의류", title: "재킷 · 행거 연출" },
+  { id: 5, category: "잡화(ACC)", title: "운동화 · 컬러 배경" },
+  { id: 14, category: "잡화(ACC)", title: "운동화 · 단독 제품" },
 ];
 
 export default function PhotoExamples({ category = "전체" }) {
   const viewer = useRef<HTMLDialogElement>(null);
   const [index, pick] = useState(0);
   const items = examples.filter(
-    (item) => category === "전체" || item.category === category,
+    (item) => category === "전체" || category.startsWith(item.category),
   );
   const current = items[index] || items[0];
   const step = (amount: number) =>

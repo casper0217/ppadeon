@@ -223,13 +223,13 @@ h1 {
 }
 .shortcuts {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 34px 1% 52px;
 }
 .shortcuts button {
   color: #464e54;
   flex-direction: column;
-  font-size: 15px;
+  font-size: 17px;
   gap: 9px;
 }
 .shortcuts svg {
@@ -653,7 +653,7 @@ details {
 }
 @media (max-width: 1050px) {
   .shortcuts {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     row-gap: 19px;
   }
 }
@@ -725,7 +725,7 @@ details {
     height: 135%;
   }
   .shortcuts {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 19px 0;
     margin: 24px 0 36px;
   }
@@ -1024,8 +1024,9 @@ main section > small {
   display: block;
   min-width: 0;
 }
+.card img,
 .photoExamples .folio img {
-  aspect-ratio: 1.25;
+  aspect-ratio: 4 / 5;
 }
 .photoExamples .folio span {
   display: block;

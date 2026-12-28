@@ -8,7 +8,7 @@ from html import escape
 
 from fastapi import APIRouter, Request, Response
 
-from . import accounts, auth, media, projects, social
+from . import accounts, auth, media, projects, questions, social
 from .core import ROOT, connect, require
 
 router = APIRouter()
@@ -23,6 +23,7 @@ tables = {
     "jobs": "brand·studio → users.id · 의뢰, 견적, 상태와 검수 내역은 doc JSON",
     "photos": "owner → users.id · job → jobs.id · 공개 여부",
     "bookmarks": "브랜드 uid와 관심 스튜디오 → users.id",
+    "questions": "스튜디오 문의와 답변 · 비공개 여부",
     "logs": "운영 기록",
 }
 

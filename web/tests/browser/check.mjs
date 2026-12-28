@@ -28,8 +28,11 @@ try {
   await p.setViewportSize({ width: 390, height: 850 });
   await p.screenshot({ path: "data/mobile.png" });
   if (!studios.length) {
-    await p.locator(".shortcuts").getByText("신발", { exact: true }).click();
-    await p.getByRole("heading", { name: "신발 촬영 예시" }).waitFor();
+    await p
+      .locator(".shortcuts")
+      .getByText("잡화(ACC)", { exact: true })
+      .click();
+    await p.getByRole("heading", { name: "잡화(ACC) 촬영 예시" }).waitFor();
     if ((await p.locator(".photoExamples .folio").count()) !== 2)
       throw Error("Category mismatch");
     await p.locator(".logo").click();
