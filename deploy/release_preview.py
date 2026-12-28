@@ -73,6 +73,10 @@ def save_to_supabase(rows, ref):
                 raise ValueError("기존 체험관 DB인지 확인하세요.")
             # 같은 code는 수정하고, 새 code는 추가한다. 오류가 발생하면 자동 롤백한다.
             seed(db, rows)
+            hidden = {r[0] for r in db.execute(
+                "SELECT code FROM ppadeon.preview_visibility WHERE visible=0"
+            )}
+            return [row for row in rows if row["code"] not in hidden]
     except psycopg.Error as exc:
         raise RuntimeError(f"체험관 저장 실패 ({exc.sqlstate})") from None
 
@@ -123,7 +127,7 @@ def publish(*, full=False):
     origin = f"https://{project}.web.app"
     if full:
         deploy_web(project, ref, origin)
-    save_to_supabase(rows, ref)
+    rows = save_to_supabase(rows, ref)
     state = httpx.get(origin + "/api/state", timeout=45).raise_for_status().json()
     if state.get("demo") is not False or state.get("examples") != rows:
         raise RuntimeError("DB 반영 후 공개 API 결과가 다릅니다. 재실행 전 확인하세요.")

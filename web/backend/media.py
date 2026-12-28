@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps
-from . import cloud, core, storage
+from . import cloud, core, storage, operations
 from .core import (
     PRICE_UNITS,
     SPECIALTIES,
@@ -200,7 +200,12 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
                 for group in [doc["samples"], *doc["files"]]
                 for it in group
             )
-    require(f and (f["public"] or u and (u["id"] == f["owner"] or submitted)))
+    visible = f and f["public"]
+    if visible and not cloud.DEMO_POSTGRES:
+        owner = db.execute("SELECT review_status,active FROM users WHERE id=?", (f["owner"],)).fetchone()
+        visible = owner and ((owner["review_status"] == "approved" and owner["active"])
+                             or (u and u["role"] == "admin" and f["job"] == 0))
+    require(f and (visible or u and (u["id"] == f["owner"] or submitted)))
     media_type = storage.content_type(key)
     try:
         body = storage.get(key) if cloud.postgres() else (core.DATA / key).read_bytes()
@@ -402,6 +407,8 @@ def clothing_categories(b):
 @router.post("/api/profile")
 def profile(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "studio")
+    if operations.review_enabled():
+        u = db.execute(core.locked("SELECT * FROM users WHERE id=?"), (u["id"],)).fetchone()
     current = public(u)
 
     def owned_photo(path):
@@ -455,6 +462,7 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         [(p[11:], u["id"]) for p in paths if p.startswith("/api/photo/")],
     )
     db.execute(
-        "UPDATE users SET name=?,profile=? WHERE id=?",
+        ("UPDATE users SET name=?,profile=?,review_status='pending',review_reason='',review_version=review_version+1 WHERE id=?"
+         if operations.review_enabled() else "UPDATE users SET name=?,profile=? WHERE id=?"),
         (activity_name, encode(info), u["id"]),
     )

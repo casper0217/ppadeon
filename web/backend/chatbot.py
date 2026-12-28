@@ -902,7 +902,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
                 "SELECT * FROM users WHERE role='studio' AND active=1 ORDER BY id"
             ).fetchall()
             all_studios = [
-                _studio_summary(row) for row in studio_rows if public(row).get("cover")
+                _studio_summary(row) for row in studio_rows if dict(row).get("review_status", "approved") == "approved" and public(row).get("cover")
             ]
             brand_name = _clean(u["name"], 40)
 

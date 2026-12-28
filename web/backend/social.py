@@ -197,5 +197,5 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
     )
     if not cloud.CLOUD:
         res.delete_cookie(COOKIE)
-    issue(db, res, request, uid)
+    issue(db, res, request, uid, joined=True)
     return public(db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
