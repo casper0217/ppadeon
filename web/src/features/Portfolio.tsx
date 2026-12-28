@@ -55,7 +55,7 @@ export function Profile({ u, cats, options, save, run, busy }) {
   return (
     <section className="portfolio">
       <h2>{u.cover ? "입점 정보 관리" : "스튜디오 입점 등록"}</h2>
-      <p>저장하면 브랜드가 스튜디오를 검색하고 촬영을 의뢰할 수 있습니다.</p>
+      <p>{options.reviewEnabled ? "저장하면 심사를 요청합니다. 수정 시에도 승인 전까지 검색과 신규 의뢰가 중단됩니다." : "저장하면 브랜드가 스튜디오를 검색하고 촬영을 의뢰할 수 있습니다."}</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -301,7 +301,7 @@ export function Profile({ u, cats, options, save, run, busy }) {
             </p>
           )}
           <button className="primary" disabled={busy}>
-            {busy ? "저장 중…" : "저장하고 공개하기"}
+            {busy ? "저장 중…" : options.reviewEnabled ? "저장하고 심사 요청" : "저장하고 공개하기"}
           </button>{" "}
         </div>
       </form>

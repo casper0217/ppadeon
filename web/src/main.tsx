@@ -220,6 +220,8 @@ function App() {
     ? [
         ["admin", "운영 현황"],
         ["members", "회원 관리"],
+        ["reviews", "입점 심사"],
+        ["catalog", "체험 업체"],
         ["audit", "변경 이력"],
       ]
     : studio
@@ -267,7 +269,7 @@ function App() {
     if (
       page != u.role &&
       !(studio && page == "profile") &&
-      !(admin && ["members", "audit"].includes(page))
+      !(admin && ["members", "audit", "reviews", "catalog"].includes(page))
     )
       return (
         <div className="empty">
@@ -275,7 +277,7 @@ function App() {
           <button onClick={() => go(u.role)}>내 화면으로</button>
         </div>
       );
-    if (admin) return <Admin {...{ page, data, u, labels, dialog, go }} />;
+    if (admin) return <Admin {...{ page, data, u, labels, dialog, go, run, load, busy }} />;
     if (page == "profile")
       return (
         <Profile
@@ -462,6 +464,8 @@ function App() {
         </div>
       </header>
       <main className="wrap">
+        {studio && data.profileOptions?.review === "pending" && <p role="status">입점 심사 중입니다. 승인 후 검색에 공개됩니다.</p>}
+        {studio && data.profileOptions?.review === "returned" && <p role="status">입점 보완 요청 · {data.profileOptions.reason} — 입점 정보에서 수정 후 다시 신청하세요.</p>}
         {(admin || u?.role === "chat_viewer") && (
           <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
         )}

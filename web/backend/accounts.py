@@ -4,7 +4,7 @@ import os
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
-from . import cloud, demo_catalog
+from . import cloud, demo_catalog, operations
 from .auth import limit
 from .core import (
     DEMO,
@@ -27,20 +27,14 @@ router = APIRouter()
 @router.get("/api/state")
 def state(res: Response, u=Depends(me), db=Depends(tx)):
     res.headers["Cache-Control"] = "no-store"
-    people = [public(r) for r in db.execute("SELECT * FROM users")]
+    rows = list(db.execute("SELECT * FROM users"))
+    people = [public(r) for r in rows if dict(r).get("review_status", "approved") == "approved"]
     studios = [
         r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
     ]
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
-    if cloud.CLOUD and os.getenv("PPA_PREVIEW_CATALOG") == "1" and (not u or u["role"] == "brand"):
-        # Read-only examples have negative IDs. Never include them in users or order targets.
-        data["examples"] = [
-            row["profile"] for row in db.execute(
-                """SELECT profile FROM ppadeon_preview.studios
-                   WHERE profile @> '{"isFictional":true}' AND (profile->>'id')::int < 0
-                   ORDER BY position LIMIT 100"""
-            )
-        ]
+    if operations.catalog_enabled() and (not u or u["role"] in ("brand", "admin")):
+        data["examples"] = operations.examples(db, bool(u and u["role"] == "admin"))
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:
@@ -50,6 +44,9 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             "SELECT 1 FROM companies WHERE uid=?", (u["id"],)
         ).fetchone()
         data["profileOptions"] = {
+            "reviewEnabled": operations.review_enabled(),
+            "review": dict(u).get("review_status"),
+            "reason": dict(u).get("review_reason"),
             "specialties": SPECIALTIES,
             "units": PRICE_UNITS,
             "activityName": u["name"]
@@ -85,7 +82,7 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             inquiries.sort(key=lambda item: str(item["created"]), reverse=True)
             inquiries = inquiries[:100]
         data.update(
-            users=people,
+            users=operations.member_list(db, rows),
             inquiries=inquiries,
             companies={
                 row["uid"]: dict(row)
@@ -119,6 +116,16 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     return data
 
 
+@router.post("/api/admin/review")
+def review(b: dict, u=Depends(me), db=Depends(tx)):
+    return operations.decide(db, u, b)
+
+
+@router.post("/api/admin/visibility")
+def visibility(b: dict, u=Depends(me), db=Depends(tx)):
+    return operations.visibility(db, u, b)
+
+
 @router.post("/api/toggle")
 def toggle(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "admin")
@@ -149,7 +156,7 @@ def bookmark(b: dict, u=Depends(me), db=Depends(tx)):
         studio = db.execute(
             "SELECT * FROM users WHERE id=? AND role='studio' AND active=1", (sid,)
         ).fetchone()
-        check(studio and public(studio).get("cover"))
+        check(studio and dict(studio).get("review_status","approved") == "approved" and public(studio).get("cover"))
         db.execute(
             "INSERT INTO bookmarks VALUES(?,?) ON CONFLICT(uid,studio) DO NOTHING",
             (u["id"], sid),

@@ -95,6 +95,8 @@ def local_routes():
                 "admin",
                 "chat_viewer",
                 "members",
+                "reviews",
+                "catalog",
                 "audit",
                 "explore",
                 "projects",

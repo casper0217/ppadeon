@@ -275,7 +275,7 @@ def update_job(b, u, db, trace):
             (positive_id(b.get("studio")),),
         ).fetchone()
         check(
-            studio and public(studio).get("cover"),
+            studio and dict(studio).get("review_status", "approved") == "approved" and public(studio).get("cover"),
             "현재 의뢰할 수 없는 스튜디오입니다.",
         )
         details = []

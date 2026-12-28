@@ -102,7 +102,11 @@ def limit(req: Request):
     throttle(req)
 
 
-def issue(db, res, req, uid):
+def issue(db, res, req, uid, *, joined=False, login=True):
+    if login and not cloud.DEMO_POSTGRES:
+        now = time.time()
+        db.execute("UPDATE users SET login_at=?, joined_at=COALESCE(?,joined_at) WHERE id=?",
+                   (now, now if joined else None, uid))
     token = secrets.token_urlsafe(32)
     db.execute(
         "DELETE FROM sessions WHERE token=? OR expires<=?",
@@ -212,7 +216,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                     "UPDATE users SET salt='',pw=? WHERE id=?",
                     (hasher.hash(b.password), user["id"]),
                 )
-    issue(db, res, req, user["id"])
+    issue(db, res, req, user["id"], joined=b.mode == "join")
     return public(user)
 
 
@@ -230,4 +234,4 @@ def change_password(
         "UPDATE users SET pw=?,salt='' WHERE id=?", (hasher.hash(b.new), u["id"])
     )
     db.execute("DELETE FROM sessions WHERE uid=?", (u["id"],))
-    issue(db, res, req, u["id"])
+    issue(db, res, req, u["id"], login=False)

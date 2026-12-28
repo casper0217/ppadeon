@@ -1,0 +1,55 @@
+.ops {
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.ops .panel {
+  margin: 14px 0;
+}
+.ops h3 {
+  margin: 0;
+}
+.ops-tools,
+.ops-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0;
+}
+.ops-tools input {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+.ops-tools select {
+  width: auto;
+}
+.ops-bar {
+  display: grid;
+  grid-template-columns: 64px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.ops-bar progress {
+  width: 100%;
+  accent-color: #305be8;
+  height: 14px;
+}
+.ops-bar strong {
+  text-align: right;
+}
+.ops-photos img {
+  width: 88px;
+  height: 100px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f4f6fa;
+}
+.ops-meta {
+  display: block;
+  margin: 5px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #52617a;
+  font-weight: 400;
+}

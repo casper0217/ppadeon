@@ -97,6 +97,12 @@ def init():
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER, content_digest TEXT);
         """)
             db.execute("BEGIN IMMEDIATE")
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(users)")}
+            for name, spec in (("joined_at", "REAL"), ("login_at", "REAL"),
+                               ("review_status", "TEXT DEFAULT 'approved'"),
+                               ("review_reason", "TEXT DEFAULT ''"), ("review_version", "INTEGER DEFAULT 0")):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE users ADD COLUMN {name} {spec}")
             photo_columns = db.execute("PRAGMA table_info(photos)")
             if not any(row["name"] == "content_digest" for row in photo_columns):
                 db.execute("ALTER TABLE photos ADD COLUMN content_digest TEXT")
