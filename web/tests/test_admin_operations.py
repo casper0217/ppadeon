@@ -3,6 +3,28 @@ from PIL import Image
 from test_policy import env
 
 
+def test_qa_projects_link_only_matching_test_accounts(env):
+    core, client = env
+    brand, studio, admin = client(9), client(1), client(10)
+    payload = dict(action="new", title="QA", studio=1, cuts="Front,Back",
+                   budget="QA", criteria="Test", sample="2099-01-01",
+                   shoot="2099-01-02", due="2099-01-03")
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=1")
+    assert brand.post("/api/job", json={**payload, "isQA": True}).status_code == 403
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=9")
+    assert brand.post("/api/job", json={**payload, "studio": 2}).status_code == 403
+    assert brand.post("/api/job", json=payload).status_code == 200
+    a = brand.get("/api/state").json()
+    s = studio.get("/api/state").json()
+    assert a["user"]["isQA"] and s["user"]["isQA"]
+    assert a["jobs"][0]["id"] == s["jobs"][0]["id"]
+    assert a["jobs"][0]["sid"] == s["user"]["id"]
+    summary = admin.get("/api/state").json()["summary"]
+    assert (summary[0]["brand"], summary[0]["studio"]) == (9, 1)
+
+
 def test_review_is_private_until_approval(env, monkeypatch):
     monkeypatch.setenv("PPA_ADMIN_OPS", "1")
     _, client = env

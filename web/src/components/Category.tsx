@@ -41,7 +41,7 @@ const garments = {
   ],
 };
 
-export const categories = Object.keys(garments);
+export const categories = [...Object.keys(garments), "키즈"];
 
 export default function Category({ name }: { name: string }) {
   const [shape, details] =

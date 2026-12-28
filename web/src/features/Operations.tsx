@@ -25,7 +25,7 @@ const status = {
 
 export function Metrics({ users, go }) {
   const members = users.filter(
-    (u) => ["brand", "studio"].includes(u.role) && u.provider !== "demo",
+    (u) => ["brand", "studio"].includes(u.role) && u.provider !== "demo" && !u.isQA,
   );
   const recent = members.filter(
     (u) => u.joined && u.joined * 1000 >= Date.now() - 7 * 86400000,
@@ -40,7 +40,7 @@ export function Metrics({ users, go }) {
         </button>
       </div>
       <p>
-        최근 7일 가입 {recent.length}명 · 가입일 미기록{" "}
+        QA 계정 {users.filter(u => u.isQA).length}명 제외 · 최근 7일 가입 {recent.length}명 · 가입일 미기록{" "}
         {members.filter((u) => !u.joined).length}명
       </p>
       {Object.entries(channels)
