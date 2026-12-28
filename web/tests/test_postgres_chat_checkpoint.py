@@ -76,7 +76,9 @@ def test_chat_checkpoints_survive_worker_exit(monkeypatch):
                 )
 
             def request(server, key, question, cookie=token):
-                return post(server, "", {"requestId": str(key), "message": question}, cookie)
+                response = post(server, "", {"requestId": str(key), "message": question}, cookie)
+                assert response.headers["x-request-id"] == str(key)
+                return response
 
             def rows(key):
                 return db.execute(
@@ -114,8 +116,8 @@ def test_chat_checkpoints_survive_worker_exit(monkeypatch):
             )
 
             with (
-                web_process(app_data, "", "server-a", worker=__file__) as (a, first, _),
-                web_process(app_data, "", "server-b", worker=__file__) as (b, second, _),
+                web_process(app_data, "", "server-a", worker=__file__) as (a, first, a_log),
+                web_process(app_data, "", "server-b", worker=__file__) as (b, second, b_log),
                 ThreadPoolExecutor(max_workers=2) as pool,
             ):
                 assert first.pid != second.pid
@@ -221,6 +223,31 @@ def test_chat_checkpoints_survive_worker_exit(monkeypatch):
                         "SELECT count(*) FROM ppa_chat_checkpoint.answers WHERE request_id=%s", (key,),
                     ).fetchone()[0] == 0
                 print("Both databases online: HTTP 200 on both servers, same turn, model calls=1, history rows=1")
+
+                logs = a_log.read_text(encoding="utf-8") + b_log.read_text(encoding="utf-8")
+                events = [
+                    json.loads(line[line.index('{"event": "chatbot_'):])
+                    for line in logs.splitlines() if '{"event": "chatbot_' in line
+                ]
+                request_events = [event for event in events if event["request_id"] == str(key)]
+                stages = {(event["event"], event["stage"], event["status"]) for event in request_events}
+                assert {
+                    ("chatbot_db_attempt_failed", "history_write", 503),
+                    ("chatbot_db_attempt_failed", "checkpoint_read", 503),
+                    ("chatbot_request", "checkpoint_reused", 200),
+                    ("chatbot_request", "history_reused", 200),
+                } <= stages
+                assert all(
+                    set(event) <= {"event", "request_id", "stage", "status", "attempt", "will_retry", "error_type"}
+                    for event in request_events
+                )
+                for private_value in (question, question + " / call 1", dsn, stash_dsn, token, other_token):
+                    assert private_value not in logs
+                from psycopg.conninfo import conninfo_to_dict
+
+                for connection in (dsn, stash_dsn):
+                    assert conninfo_to_dict(connection)["password"] not in logs
+                print("Same request ID in response headers and all failure/reuse log stages; no private values logged")
     assert not root.exists()
 
 

@@ -15,13 +15,14 @@ import time
 from datetime import datetime, timezone
 from collections import defaultdict, deque
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal
 from urllib.parse import quote
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cloud
@@ -29,7 +30,7 @@ from .chatbot_checkpoint import AnswerCheckpoint
 from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.ppadeon.chatbot")
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -85,6 +86,20 @@ class DeleteTurnRequest(BaseModel):
     id: int = Field(gt=0, strict=True)
 
 
+@dataclass
+class ChatTrace:
+    request_id: str
+    stage: str = "request_validation"
+    reuse: str | None = None
+
+    def log(self, event, status, **fields):
+        stage = self.reuse if status < 400 and self.reuse else self.stage
+        logger.log(logging.WARNING if status >= 400 else logging.INFO, "%s", json.dumps({
+            "event": event, "request_id": self.request_id, "stage": stage,
+            "status": status, **fields,
+        }))
+
+
 def _history_enabled() -> bool:
     return cloud.postgres() or os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
 
@@ -112,8 +127,11 @@ def _discard_checkpoint(checkpoint):
 
     try:
         checkpoint.discard()
-    except psycopg.Error:
-        logger.warning("Chat answer checkpoint cleanup failed; expiration cleanup will retry")
+    except psycopg.Error as exc:
+        logger.warning("%s", json.dumps({
+            "event": "chatbot_checkpoint_cleanup_failed", "request_id": checkpoint.request_id,
+            "stage": "checkpoint_cleanup", "error_type": type(exc).__name__,
+        }))
 
 
 @contextmanager
@@ -831,7 +849,26 @@ def _ask_ollama(instructions: str, history: list[ChatMessage], message: str) -> 
 
 
 @router.post("/api/chatbot")
-def chatbot(body: ChatRequest, req: Request):
+def chatbot(body: ChatRequest, req: Request, response: Response):
+    trace = ChatTrace(body.requestId or str(uuid4()))
+    response.headers["X-Request-ID"] = trace.request_id
+    try:
+        result = _answer_chat(body, req, trace)
+    except HTTPException as exc:
+        exc.headers = {**(exc.headers or {}), "X-Request-ID": trace.request_id}
+        trace.log("chatbot_request", exc.status_code)
+        raise
+    except Exception as exc:
+        trace.log("chatbot_request", 500, error_type=type(exc).__name__)
+        raise HTTPException(
+            500, "챗봇 요청을 처리하지 못했습니다.",
+            headers={"X-Request-ID": trace.request_id},
+        ) from None
+    trace.log("chatbot_request", 200)
+    return result
+
+
+def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
     # Read everything in a short transaction, then release the DB before
     # the LLM call so a slow answer never blocks other writes.
     require(req.headers.get("x-ppadeon") == "web")
@@ -839,6 +876,7 @@ def chatbot(body: ChatRequest, req: Request):
     check(not body.quickAction or QUICK_QUESTIONS[body.quickAction] == body.message,
           "추천 질문이 올바르지 않습니다.")
     project_quick = body.quickAction == "project"
+    trace.stage = "context_read"
     with _chat_context_transaction() as db:
         u = db.execute(
             "SELECT users.* FROM users JOIN sessions ON users.id=uid"
@@ -908,6 +946,7 @@ def chatbot(body: ChatRequest, req: Request):
             return _project_answer(db, u["id"])
 
     if not _history_enabled():
+        trace.stage = "answer_generate"
         if project_quick:
             result = current_project()
         else:
@@ -915,6 +954,7 @@ def chatbot(body: ChatRequest, req: Request):
             with transaction() as db:
                 check_current_user(db)
         result["historyEnabled"] = False
+        trace.stage = "answer_delivered"
         return result
 
     import psycopg
@@ -924,6 +964,8 @@ def chatbot(body: ChatRequest, req: Request):
     question_digest = sha256(body.message.encode("utf-8")).hexdigest() if checkpoint else None
     generated = None
     for attempt in range(2):
+        trace.stage = "history_read"
+        trace.reuse = None
         try:
             # A transaction-scoped advisory lock works with transaction pooling and
             # serializes the same account/request across workers and servers. It is
@@ -945,22 +987,32 @@ def chatbot(body: ChatRequest, req: Request):
                         require(existing["question"] == body.message, "같은 요청 ID에 다른 질문을 사용할 수 없습니다.", 409)
                         result = current_project(db) if project_quick else existing["response"]
                         result.update(turnId=existing["id"], historyEnabled=True)
+                        trace.reuse = "history_reused" if not project_quick else None
                         return result
 
                 if project_quick:
                     generated = current_project(db)
                 elif checkpoint:
+                    trace.stage = "checkpoint_read"
                     saved = checkpoint.read(question_digest)
                     if saved is not None:
+                        trace.stage = "answer_prepare"
                         generated = generate_answer(saved_answer=saved["answer"])
+                        trace.reuse = "checkpoint_reused"
                     else:
                         def save_answer(answer):
+                            trace.stage = "history_write"
                             check_history_session(db)
+                            trace.stage = "checkpoint_write"
                             checkpoint.write(question_digest, {"answer": answer})
+                            trace.stage = "answer_prepare"
 
+                        trace.stage = "answer_generate"
                         generated = generate_answer(save_answer=save_answer)
                 elif generated is None:
+                    trace.stage = "answer_generate"
                     generated = generate_answer()
+                trace.stage = "history_write"
                 check_history_session(db)
                 if cloud.CLOUD:
                     current = db.execute(
@@ -975,12 +1027,17 @@ def chatbot(body: ChatRequest, req: Request):
                        VALUES (?, ?, ?, ?) RETURNING id""",
                     (u["id"], body.requestId, body.message, Jsonb(generated)),
                 ).fetchone()
-        except psycopg.Error:
+                trace.stage = "history_commit"
+        except psycopg.Error as exc:
             # Reopen the transaction and check the request ID before reusing the answer.
-            if attempt or generated is None or not body.requestId:
+            will_retry = attempt == 0 and generated is not None and body.requestId is not None
+            trace.log("chatbot_db_attempt_failed", 503, attempt=attempt + 1, will_retry=will_retry,
+                      error_type=type(exc).__name__)
+            if not will_retry:
                 require(False, "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
         else:
             _discard_checkpoint(checkpoint)
+            trace.stage = "history_saved"
             return {**generated, "turnId": inserted["id"], "historyEnabled": True}
 
 

@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from datetime import date
-from uuid import uuid4
+import json
+from uuid import UUID, uuid4
 import pytest
 
 
@@ -28,7 +29,7 @@ def _clients(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("committed", [False, True])
-def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, committed):
+def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, caplog, committed):
     psycopg = pytest.importorskip("psycopg")
     client = _clients(tmp_path, monkeypatch)(9)
     from backend import chatbot
@@ -71,12 +72,44 @@ def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, committed):
     monkeypatch.setattr(chatbot, "_history_enabled", lambda: True)
     monkeypatch.setattr(chatbot, "_history_transaction", history)
     monkeypatch.setattr(chatbot, "_ask_llm", answer)
+    caplog.set_level("INFO", logger=chatbot.logger.name)
     payload = {"message": "저장 재시도 검증", "requestId": str(uuid4())}
     for _ in range(2):
         response = client.post("/api/chatbot", json=payload)
         assert response.status_code == 200
         assert response.json()["turnId"] == 1
+        assert response.headers["x-request-id"] == payload["requestId"]
     assert len(calls) == len(rows) == 1
+    events = [json.loads(record.getMessage()) for record in caplog.records if record.name == chatbot.logger.name]
+    assert all(event["request_id"] == payload["requestId"] for event in events)
+    assert any(event["event"] == "chatbot_db_attempt_failed" and event["stage"] == "history_commit"
+               and event["will_retry"] for event in events)
+    assert any(event["stage"] == "history_reused" and event["status"] == 200 for event in events)
+    for private_text in (payload["message"], "검증용 답변", "simulated connection loss"):
+        assert private_text not in caplog.text
+
+
+def test_unexpected_chat_error_has_safe_log_and_generated_id(tmp_path, monkeypatch, caplog):
+    client = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot
+
+    private_value = "mock provider error with private credentials"
+
+    def fail(*args):
+        raise RuntimeError(private_value)
+
+    monkeypatch.setattr(chatbot, "_history_enabled", lambda: False)
+    monkeypatch.setattr(chatbot, "_ask_llm", fail)
+    response = client.post("/api/chatbot", json={"message": "private synthetic question"})
+    assert response.status_code == 500
+    request_id = str(UUID(response.headers["x-request-id"]))
+    events = [json.loads(record.getMessage()) for record in caplog.records if record.name == chatbot.logger.name]
+    assert events == [{
+        "event": "chatbot_request", "request_id": request_id, "stage": "answer_generate",
+        "status": 500, "error_type": "RuntimeError",
+    }]
+    assert private_value not in caplog.text + response.text
+    assert "private synthetic question" not in caplog.text
 
 
 def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
