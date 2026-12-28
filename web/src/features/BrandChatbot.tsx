@@ -63,7 +63,9 @@ export default function BrandChatbot({
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const pendingKey = `ppadeon:chat:pending:${brandId}`;
-  const [pendingRecovery, setPendingRecovery] = useState("");
+  const [pendingRequests, setPendingRequests] = useState<string[]>([]);
+  const [allowNewQuestion, setAllowNewQuestion] = useState(false);
+  const pendingRecovery = pendingRequests.length > 0;
   const [supportOpen, setSupportOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState("");
@@ -85,24 +87,40 @@ export default function BrandChatbot({
 
   useEffect(() => {
     if (!open) return;
-    try {
-      const entry = localStorage.getItem(pendingKey) ?? "";
-      const age = Date.now() - Number(entry.split(":")[0]);
-      setPendingRecovery(age >= 0 && age < 15 * 60_000 ? entry : "");
-      if (entry && age >= 15 * 60_000) localStorage.removeItem(pendingKey);
-    } catch {
-      setPendingRecovery("");
+    function readPending() {
+      try {
+        const keys = Object.keys(localStorage).filter(key =>
+          key === pendingKey || key.startsWith(`${pendingKey}:`),
+        );
+        const ids = new Set<string>();
+        for (const key of keys) {
+          const [timestamp, requestId] = (localStorage.getItem(key) ?? "").split(":");
+          const age = Date.now() - Number(timestamp);
+          if (requestId && age >= 0 && age < 15 * 60_000) ids.add(requestId);
+          else localStorage.removeItem(key);
+        }
+        setPendingRequests([...ids]);
+      } catch {
+        setPendingRequests([]);
+      }
     }
+    function syncPending(event: StorageEvent) {
+      if (event.key === null || event.key === pendingKey || event.key.startsWith(`${pendingKey}:`)) readPending();
+    }
+    readPending();
+    window.addEventListener("storage", syncPending);
+    return () => window.removeEventListener("storage", syncPending);
   }, [open, pendingKey]);
 
-  function clearPending(entry: string) {
-    if (!entry) return;
+  function clearPending(requestId: string) {
+    if (!requestId) return;
     try {
-      if (localStorage.getItem(pendingKey) === entry) localStorage.removeItem(pendingKey);
+      localStorage.removeItem(`${pendingKey}:${requestId}`);
+      if (localStorage.getItem(pendingKey)?.split(":")[1] === requestId) localStorage.removeItem(pendingKey);
     } catch {
       // Storage can be unavailable in restricted browser sessions.
     }
-    setPendingRecovery(current => current === entry ? "" : current);
+    setPendingRequests(current => current.filter(id => id !== requestId));
   }
 
   async function loadHistory() {
@@ -131,8 +149,9 @@ export default function BrandChatbot({
         });
       }
       setHistoryMessages(restored);
-      if (pendingRecovery && (data.turns || []).some(turn => turn.requestId === pendingRecovery.split(":")[1])) {
-        clearPending(pendingRecovery);
+      const savedIds = new Set((data.turns || []).map(turn => turn.requestId));
+      for (const requestId of pendingRequests) {
+        if (savedIds.has(requestId)) clearPending(requestId);
       }
     } catch (failure) {
       if (historyAccessDenied(failure)) setError(HISTORY_SIGN_IN_MESSAGE);
@@ -156,14 +175,15 @@ export default function BrandChatbot({
 
   async function send(text: string, quickAction?: QuickAction) {
     const message = text.trim();
-    if (!message || busy || sendingRef.current || (!quickAction && pendingRecovery)) return;
+    if (!message || busy || sendingRef.current || (!quickAction && pendingRecovery && !allowNewQuestion)) return;
     const retryKey = quickAction ?? "free";
     const previous = retryQuestions.current[retryKey];
     const requestId = previous?.message === message ? previous.id : crypto.randomUUID();
-    const pendingEntry = quickAction ? "" : `${Date.now()}:${requestId}`;
+    const pendingEntry = quickAction ? "" : requestId;
     if (pendingEntry) {
+      setAllowNewQuestion(false);
       try {
-        localStorage.setItem(pendingKey, pendingEntry);
+        localStorage.setItem(`${pendingKey}:${requestId}`, `${Date.now()}:${requestId}`);
       } catch {
         // The question can still be sent if storage is unavailable.
       }
@@ -485,13 +505,13 @@ export default function BrandChatbot({
           </div>
         )}
         {notice && <p className="chatbotNotice">{notice}</p>}
-        {pendingRecovery && !historyView && !supportOpen && (
+        {pendingRecovery && !allowNewQuestion && !historyView && !supportOpen && (
           <div className="chatbotNotice" role="status">
             <p>이전 질문의 응답을 확인하지 못했어요. 대화 내역에서 저장된 답변을 확인할 수 있어요.</p>
             <button type="button" onClick={() => showHistory(true)}>대화 내역에서 확인</button>
             <button type="button" onClick={() => {
               delete retryQuestions.current.free;
-              clearPending(pendingRecovery);
+              setAllowNewQuestion(true);
             }}>새 질문 보내기</button>
           </div>
         )}
