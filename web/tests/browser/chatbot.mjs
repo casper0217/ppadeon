@@ -312,6 +312,10 @@ try {
       assert.equal(await draftInput.inputValue(), draft);
     }
 
+    await button("챗봇 닫기").click();
+    await open.click();
+    await button("대화 내역에서 확인").waitFor();
+    assert.equal(await draftInput.inputValue(), draft);
     const waitingForRetry = nextFreeReply(question);
     await button("질문 보내기").click();
     const retry = await waitingForRetry;
