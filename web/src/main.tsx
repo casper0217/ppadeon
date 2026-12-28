@@ -151,7 +151,7 @@ function App() {
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
-        (intent === "request" || pick?.cover) &&
+        !pick?.isFictional && (intent === "request" || pick?.cover) &&
         ["login", "company", "email"].includes(page)
       )
         dialog("new", pick);
@@ -202,6 +202,7 @@ function App() {
     else window.scrollTo(0, 0);
   }
   function request(st?: any) {
+    if (st?.isFictional) return dialog("detail", st);
     if (!brand) {
       if (!u) loginIntent.current = "request";
       as("brand");
@@ -466,6 +467,7 @@ function App() {
         )}
         {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
           <Discover
+            examples={data.examples}
             page={!u && page === "brand" ? "" : page}
             {...{
               studios,

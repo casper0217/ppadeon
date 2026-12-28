@@ -4,7 +4,7 @@ import os
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
-from . import demo_catalog
+from . import cloud, demo_catalog
 from .auth import limit
 from .core import (
     DEMO,
@@ -32,6 +32,15 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
     ]
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    if cloud.CLOUD and os.getenv("PPA_PREVIEW_CATALOG") == "1" and (not u or u["role"] == "brand"):
+        # Read-only examples have negative IDs. Never include them in users or order targets.
+        data["examples"] = [
+            row["profile"] for row in db.execute(
+                """SELECT profile FROM ppadeon_preview.studios
+                   WHERE profile @> '{"isFictional":true}' AND (profile->>'id')::int < 0
+                   ORDER BY position LIMIT 100"""
+            )
+        ]
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:

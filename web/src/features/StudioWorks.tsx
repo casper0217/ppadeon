@@ -20,13 +20,13 @@ export default function StudioWorks({ studios, cats, openStudio }) {
     <section className="photoExamples" aria-label="촬영 예시">
       <h2>분야별 촬영 예시</h2>
       <p className="hint">
-        사진을 누르면 촬영한 스튜디오를 확인할 수 있습니다.
+        {current.studio.isFictional ? "시연용 참고 사진입니다. 사진을 눌러 가상 업체를 살펴보세요." : "사진을 누르면 촬영한 스튜디오를 확인할 수 있습니다."}
       </p>
       <div className="grid">
         {shown.map((work, i) => (
           <button
             type="button"
-            key={work.src}
+            key={work.studio.id + ":" + work.src}
             className="folio"
             onClick={() => {
               pick(i);
@@ -75,7 +75,7 @@ export default function StudioWorks({ studios, cats, openStudio }) {
             <ChevronLeft />
           </button>
           <div aria-live="polite">
-            <small>촬영 스튜디오</small>
+            <small>{current.studio.isFictional ? "가상 스튜디오" : "촬영 스튜디오"}</small>
             <button
               className="studioLink"
               onClick={() => {

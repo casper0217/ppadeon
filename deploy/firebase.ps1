@@ -5,6 +5,7 @@ param(
     [ValidatePattern('^[a-z0-9]{20}$')][string]$SupabaseRef,
     [ValidatePattern('^https://[a-z0-9.-]+$')][string]$Origin,
     [switch]$CheckCloud,
+    [ValidateSet("0","1")][string]$PreviewCatalog,
     [switch]$Deploy
 )
 
@@ -16,8 +17,17 @@ function Invoke-CheckedCommand {
     if ($LASTEXITCODE -ne 0) { throw "$Executable failed ($LASTEXITCODE)" }
 }
 
+$originalPath = $env:Path
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    # Firebase CLI and npm's build subprocesses both need node on PATH.
+    if ($env:OS -eq 'Windows_NT' -and (Test-Path -LiteralPath 'web/.tools/node/node.exe')) {
+        $nodeDir = (Resolve-Path -LiteralPath 'web/.tools/node').Path
+        $env:Path = "$nodeDir;$originalPath"
+    }
+    if (!(Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) {
+        throw "Install Node.js 24 and reopen PowerShell, or extract it to web/.tools/node."
+    }
     if (($Deploy -or $CheckCloud) -and (Test-Path -LiteralPath ".env")) {
         # Parse only public deployment identifiers. Never execute dotenv content.
         $settings = @{}
@@ -66,7 +76,10 @@ try {
     }
     Push-Location web
     try {
-        if (Get-Command npm -ErrorAction SilentlyContinue) {
+        if ($env:OS -eq 'Windows_NT' -and (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
+            $npmTool = "npm.cmd"
+            $npmArgs = @()
+        } elseif (Get-Command npm -ErrorAction SilentlyContinue) {
             $npmTool = "npm"
             $npmArgs = @()
         } elseif (Test-Path .tools/package/bin/npm-cli.js) {
@@ -87,7 +100,16 @@ try {
     }
 
     $bindings = @()
-    foreach ($pair in @("PPA_DATABASE_URL=ppadeon-db-url","SUPABASE_SECRET_KEY=ppadeon-storage-key","PPA_ADMIN_PASSWORD=ppadeon-admin-password")) {
+    $pairs = @("PPA_DATABASE_URL=ppadeon-db-url","SUPABASE_SECRET_KEY=ppadeon-storage-key","PPA_ADMIN_PASSWORD=ppadeon-admin-password")
+    if ($ProjectId -eq "seasac-86bb2") {
+        foreach ($provider in @("google","kakao","naver")) {
+            foreach ($field in @("id","secret")) {
+                $envName = "PPA_${provider}_CLIENT_${field}".ToUpperInvariant()
+                $pairs += "$envName=ppadeon-$provider-client-$field"
+            }
+        }
+    }
+    foreach ($pair in $pairs) {
         $name, $secret = $pair.Split("=")
         $version = Invoke-CheckedCommand $gcloudTool @("secrets","versions","describe","latest","--secret=$secret","--project=$ProjectId","--format=json(name,state)") | ConvertFrom-Json
         if ($version.state -ne "ENABLED") { throw "Disabled secret version for $secret" }
@@ -99,11 +121,13 @@ try {
         Write-Host "Hosting site list, billing, service account and secret version metadata checked. No deployment."
         return
     }
+    $runtimeEnv = "PPA_CLOUD=1,PPA_DEMO=0,PPA_PUBLIC_URL=$Origin,SUPABASE_URL=https://$SupabaseRef.supabase.co"
+    if ($PreviewCatalog) { $runtimeEnv += ",PPA_PREVIEW_CATALOG=$PreviewCatalog" }
     Invoke-CheckedCommand $gcloudTool @(
         "run","deploy",$run.serviceId,"--quiet","--source=web","--project=$ProjectId","--region=$($run.region)",
         "--service-account=$account","--allow-unauthenticated","--memory=2Gi","--cpu=1",
         "--concurrency=2","--max-instances=3","--min-instances=0","--timeout=60s",
-        "--update-env-vars=PPA_CLOUD=1,PPA_DEMO=0,PPA_PUBLIC_URL=$Origin,SUPABASE_URL=https://$SupabaseRef.supabase.co",
+        "--update-env-vars=$runtimeEnv",
         "--update-secrets=$($bindings -join ',')"
     )
     Invoke-CheckedCommand $firebaseTool ($firebaseArgs + @("deploy","--only","hosting","--project",$ProjectId,"--non-interactive"))
@@ -111,5 +135,12 @@ try {
     if (!$health.ok -or !$health.cloud) { throw "Cloud health check failed" }
     $state = Invoke-RestMethod -Uri "$Origin/api/state" -TimeoutSec 45
     if ($state.demo -ne $false -or $state.user) { throw "Unexpected production state" }
+    if ($ProjectId -eq "seasac-86bb2") {
+        $social = Invoke-RestMethod -Uri "$Origin/api/social/providers" -TimeoutSec 45
+        if (!$social.google -or !$social.kakao -or !$social.naver) { throw "Missing OAuth configuration" }
+    }
     Write-Host "Verified Hosting and API at $Origin"
-} finally { Pop-Location }
+} finally {
+    $env:Path = $originalPath
+    Pop-Location
+}
