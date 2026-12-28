@@ -10,7 +10,7 @@ import socket
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from io import BytesIO
 from pathlib import Path
 from tempfile import SpooledTemporaryFile, TemporaryDirectory
@@ -208,10 +208,12 @@ def test_five_socket_downloads_keep_limits_and_close_spools_after_cancel(monkeyp
                                 f'attachment; filename="project-{project}.zip"'
                             )
                             if project == 1:
-                                first = next(response.iter_raw())
-                                assert first.startswith(b"PK") and transport_paused.wait(timeout=4)
-                                assert spools[project]._rolled and not spools[project].closed
-                                return request_id, len(first), time.monotonic()
+                                with closing(response.iter_raw()) as chunks:
+                                    first = next(chunks)
+                                    assert first.startswith(b"PK") and transport_paused.wait(timeout=4)
+                                    assert spools[project]._rolled and not spools[project].closed
+                                    cancelled_at = time.monotonic()
+                                return request_id, len(first), cancelled_at
                             return request_id, response.read()
 
                 with ThreadPoolExecutor(max_workers=len(initial_projects)) as clients:
