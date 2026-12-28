@@ -195,6 +195,18 @@ def service_rates(raw):
     return rates
 
 
+def clothing_categories(b):
+    """1~3 kinds per studio. Older clients send a single `category`."""
+    raw = b.get("categories", [b.get("category")])
+    check(
+        isinstance(raw, list) and 1 <= len(raw) <= 3,
+        "촬영하는 의류를 1~3종 선택하세요.",
+    )
+    categories = [string({"category": item}, "category", 20) for item in raw]
+    check(len(set(categories)) == len(categories), "중복된 의류 종류입니다.")
+    return categories
+
+
 @router.post("/api/profile")
 def profile(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "studio")
@@ -226,11 +238,21 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
             "사업자명과 다른 입점 활동명을 입력하세요.",
         )
     rates = service_rates(b.get("services"))
+    categories = clothing_categories(b)
+    works = b.get("workCategories", [categories[0]] * len(paths))
+    check(
+        isinstance(works, list)
+        and len(works) == len(paths)
+        and all(item in categories for item in works),
+        "사진마다 의류 종류를 선택하세요.",
+    )
     info = {
         "cover": cover,
         "gallery": gallery,
         "city": string(b, "city", 40) if b.get("city") else "",
-        "category": string(b, "category", 20),
+        "category": categories[0],
+        "categories": categories,
+        "workCategories": works,
         "price": min(rate["price"] for rate in rates),
         "services": rates,
         "bio": string(b, "bio", 300),

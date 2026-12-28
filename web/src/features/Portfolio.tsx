@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { ArrowRight, ImagePlus, MapPin, X } from "lucide-react";
 import { ServicePrices, startingPrice } from "../components/ServicePrices";
 import { Field, won } from "../components/fields";
+import { categoriesOf, worksOf } from "../components/studio";
 
-type Item = { path?: string; file?: File };
+type Item = { path?: string; file?: File; category?: string };
+const MAX_CATEGORIES = 3;
 function Preview({ item }: { item: Item }) {
   const [url, setUrl] = useState(item.path);
   useEffect(() => {
@@ -22,8 +24,16 @@ type Rate = { specialty: string; price: string; unit: string };
 
 export function Profile({ u, cats, options, save, run, busy }) {
   const [photos, update] = useState<Item[]>(() =>
-    [u.cover, ...(u.gallery || [])].filter(Boolean).map((path) => ({ path })),
+    u.cover
+      ? worksOf(u).map(({ src, category }) => ({ path: src, category }))
+      : [],
   );
+  const [kinds, setKinds] = useState<string[]>(() =>
+    categoriesOf(u).filter((c) => cats.includes(c)),
+  );
+  // 선택에서 빠진 종류가 붙은 사진은 첫 번째 종류로 되돌린다.
+  const kindOf = (item: Item) =>
+    item.category && kinds.includes(item.category) ? item.category : kinds[0];
   const [error, message] = useState("");
   const [bio, setBio] = useState(u.bio || "");
   const [rates, setRates] = useState<Rate[]>(() =>
@@ -53,6 +63,8 @@ export function Profile({ u, cats, options, save, run, busy }) {
             return message("소개글은 300자 이내로 줄여 주세요.");
           if (!String(values.activityName).trim() || !bio.trim())
             return message("활동명과 소개글을 입력하세요.");
+          if (!kinds.length)
+            return message("촬영하는 의류를 한 가지 이상 선택하세요.");
           if (!rates.length)
             return message("전문 분야를 한 개 이상 선택하세요.");
           if (!photos.length)
@@ -60,8 +72,13 @@ export function Profile({ u, cats, options, save, run, busy }) {
           message("");
           run(() =>
             save(
-              { ...values, city: String(values.city).trim(), services: rates },
-              photos,
+              {
+                ...values,
+                city: String(values.city).trim(),
+                categories: kinds,
+                services: rates,
+              },
+              photos.map((item) => ({ ...item, category: kindOf(item) })),
             ),
           );
         }}
@@ -79,18 +96,39 @@ export function Profile({ u, cats, options, save, run, busy }) {
             placeholder="예) 스튜디오 온도"
           />
           <p>사업자명은 제외하고 브랜드에 공개할 이름만 입력하세요.</p>
-          <div className="studioMeta">
-            <label>
-              검색 카테고리
-              <select name="category" defaultValue={u.category || cats[0]}>
-                {u.category && !cats.includes(u.category) && (
-                  <option value={u.category} hidden>{u.category}</option>
-                )}
-                {cats.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
+          <h3>
+            촬영하는 의류{" "}
+            <span>
+              {kinds.length} / {MAX_CATEGORIES}종 선택
+            </span>
+          </h3>
+          <div
+            className="specialties clothing"
+            role="group"
+            aria-label="촬영하는 의류"
+          >
+            {cats.map((c) => (
+              <label key={c}>
+                <input
+                  type="checkbox"
+                  checked={kinds.includes(c)}
+                  disabled={
+                    !kinds.includes(c) && kinds.length >= MAX_CATEGORIES
+                  }
+                  onChange={(e) => {
+                    message("");
+                    setKinds(
+                      e.target.checked
+                        ? [...kinds, c]
+                        : kinds.filter((k) => k !== c),
+                    );
+                  }}
+                />
+                {c}
+              </label>
+            ))}
+          </div>
+          <div>
             <Field
               label="활동 지역 (선택)"
               name="city"
@@ -188,6 +226,23 @@ export function Profile({ u, cats, options, save, run, busy }) {
             {photos.map((item, i) => (
               <div key={i}>
                 <Preview item={item} />
+                {kinds.length > 1 && (
+                  <select
+                    aria-label={"사진 " + (i + 1) + " 의류 종류"}
+                    value={kindOf(item)}
+                    onChange={(e) =>
+                      update(
+                        photos.map((p, n) =>
+                          n === i ? { ...p, category: e.target.value } : p,
+                        ),
+                      )
+                    }
+                  >
+                    {kinds.map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                )}
                 <button
                   className="remove"
                   type="button"
@@ -254,8 +309,8 @@ export function Profile({ u, cats, options, save, run, busy }) {
 }
 
 export function StudioDetail({ studio, request, view }) {
-  const [current, pick] = useState(0);
-  const images = [studio.cover, ...(studio.gallery || [])];
+  const [current, pick] = useState<number>(studio.start || 0);
+  const images = worksOf(studio).map((work) => work.src);
   return (
     <>
       <h2>{studio.name}</h2>
@@ -282,10 +337,12 @@ export function StudioDetail({ studio, request, view }) {
       )}
       <p className="row">
         <MapPin size={16} />
-        {[studio.city, studio.category].filter(Boolean).join(" · ")}
+        {[studio.city, ...categoriesOf(studio)].filter(Boolean).join(" · ")}
       </p>
       <p className="studioBio">
-        {studio.bio || studio.category + " 제품의 특징을 살리는 스튜디오 촬영"}
+        {studio.bio ||
+          categoriesOf(studio).join(", ") +
+            " 제품의 특징을 살리는 스튜디오 촬영"}
       </p>
       <ServicePrices studio={studio} />
       <div className="between">

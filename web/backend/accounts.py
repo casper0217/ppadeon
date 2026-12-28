@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
+from . import demo_catalog
 from .auth import limit
 from .core import (
     DEMO,
@@ -30,6 +31,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
     ]
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    if DEMO:
+        data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:
         data["passwordEnabled"] = bool(u["pw"])
     if u and u["role"] == "studio":

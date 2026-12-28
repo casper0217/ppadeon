@@ -223,6 +223,7 @@ function App() {
       ...values,
       photo: paths[0],
       gallery: paths.slice(1),
+      workCategories: photos.map((p) => p.category),
     });
     go("studio");
   }
@@ -280,7 +281,7 @@ function App() {
                 구독이 중지되었습니다. 관리자에게 복구를 요청하세요.
               </p>
             )}
-            {studio && demo && u.id <= 8 && (
+            {studio && data.demoStudios?.includes(u.id) && (
               <label className="demo">
                 시연용 스튜디오 전환
                 <select
@@ -288,7 +289,7 @@ function App() {
                   onChange={(e) => auth({ mode: "demo", id: +e.target.value })}
                 >
                   {studios
-                    .filter((a) => a.id <= 8)
+                    .filter((a) => data.demoStudios.includes(a.id))
                     .map((a) => (
                       <option value={a.id} key={a.id}>
                         {a.name}

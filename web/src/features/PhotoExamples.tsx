@@ -2,15 +2,15 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { photo } from "../components/fields";
 
-const examples = [
-  { id: 1, category: "뷰티", title: "세럼 · 자연광 연출", focus: "50% 52%" },
-  { id: 11, category: "패션", title: "스트리트 룩북", focus: "50% 32%" },
-  { id: 9, category: "푸드", title: "샐러드 · 탑뷰" },
-  { id: 13, category: "리빙", title: "텀블러 · 단독 제품" },
-  { id: 12, category: "주얼리", title: "진주 목걸이 · 디테일" },
-  { id: 8, category: "디지털", title: "스마트워치 · 컬러 비교" },
-  { id: 5, category: "기타", title: "운동화 · 컬러 배경" },
-  { id: 2, category: "뷰티", title: "스킨케어 · 소품 연출", focus: "50% 40%" },
+const examples: {
+  id: number;
+  category: string;
+  title: string;
+  focus?: string;
+}[] = [
+  { id: 11, category: "아우터", title: "재킷 · 야외 룩북", focus: "50% 32%" },
+  { id: 5, category: "신발", title: "운동화 · 컬러 배경" },
+  { id: 14, category: "신발", title: "운동화 · 단독 제품" },
 ];
 
 export default function PhotoExamples({ category = "전체" }) {

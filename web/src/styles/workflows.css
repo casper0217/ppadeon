@@ -466,3 +466,16 @@ button:disabled {
 .adminsearch select {
   flex-shrink: 0;
 }
+.galleryEdit select {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  max-width: calc(100% - 48px);
+  padding: 6px 8px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.specialties label:has(:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
