@@ -1,10 +1,11 @@
 """Admin-only metadata and studio publication decisions."""
 
 import os
+import re
 from datetime import datetime, timezone
 
 from . import cloud
-from .core import DEMO, check, locked, positive_id, public, require, string
+from .core import DEMO, check, is_qa, locked, positive_id, public, require, string
 
 
 def review_enabled():
@@ -28,6 +29,16 @@ def examples(db, admin=False):
     return [r["profile"] for r in rows if r["visible"]]
 
 
+def qa_login(row):
+    if not is_qa(row) or not row["pw"]:
+        return None
+    patterns = {"studio": r"studio(0[1-9]|1[0-9]|20)", "brand": r"brand(0[1-9]|10)"}
+    prefix = patterns.get(row["role"])
+    if prefix and re.fullmatch(prefix + r"@qa\.ppadeon\.example", row["email"] or ""):
+        return row["email"]
+    return None
+
+
 def member_list(db, users):
     providers = {
         r["uid"]: r["provider"]
@@ -36,9 +47,11 @@ def member_list(db, users):
     result = []
     for row in users:
         meta = dict(row)
+        login = qa_login(row) if row["id"] not in providers else None
         result.append(
             dict(
                 public(row),
+                **({"qaLogin": login} if login else {}),
                 provider=providers.get(row["id"], "email" if row["email"] else "demo"),
                 joined=meta.get("joined_at"),
                 lastLogin=meta.get("login_at"),
