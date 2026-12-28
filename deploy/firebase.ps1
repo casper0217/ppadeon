@@ -4,6 +4,7 @@ param(
     [ValidatePattern('^[a-z][a-z0-9-]{4,28}[a-z0-9]$')][string]$ProjectId,
     [ValidatePattern('^[a-z0-9]{20}$')][string]$SupabaseRef,
     [ValidatePattern('^https://[a-z0-9.-]+$')][string]$Origin,
+    [switch]$CheckCloud,
     [switch]$Deploy
 )
 
@@ -22,10 +23,29 @@ try {
     if ($config.hosting.public -ne "web/build24" -or $config.hosting.rewrites[0].source -ne "/api/**") {
         throw "Check the Firebase Hosting root and rewrite order."
     }
-    if ($Deploy) {
+    if ($Deploy -or $CheckCloud) {
         if (!$ProjectId -or !$SupabaseRef) { throw "Specify -ProjectId and -SupabaseRef." }
         if (!$Origin) { $Origin = "https://$ProjectId.web.app" }
-        foreach ($cmd in @("firebase", "gcloud")) { Get-Command $cmd | Out-Null }
+        $firebaseTool = "firebase"
+        $firebaseArgs = @()
+        if (!(Get-Command firebase -ErrorAction SilentlyContinue) -and (Test-Path web/data/firebase-tools/node_modules/firebase-tools/lib/bin/firebase.js)) {
+            $firebaseTool = "node"
+            $firebaseArgs = @("web/data/firebase-tools/node_modules/firebase-tools/lib/bin/firebase.js")
+        }
+        $gcloudTool = "gcloud"
+        if (!(Get-Command gcloud -ErrorAction SilentlyContinue) -and (Test-Path web/.tools/google-cloud-sdk/bin/gcloud.cmd)) {
+            $gcloudTool = (Resolve-Path web/.tools/google-cloud-sdk/bin/gcloud.cmd).Path
+        }
+        $missing = @()
+        foreach ($cmd in @($firebaseTool, $gcloudTool)) {
+            if (!(Get-Command $cmd -ErrorAction SilentlyContinue)) { $missing += $cmd }
+        }
+        if ($missing.Count) { throw "Missing cloud tools: $($missing -join ', ')" }
+        Invoke-CheckedCommand $firebaseTool ($firebaseArgs + @("hosting:sites:list", "--project", $ProjectId, "--non-interactive"))
+        $billing = Invoke-CheckedCommand $gcloudTool @("billing","projects","describe",$ProjectId,"--format=value(billingEnabled)")
+        if ($billing -ne "True") { throw "Check billing for $ProjectId before Cloud Run deployment." }
+        $account = "ppadeon-run@$ProjectId.iam.gserviceaccount.com"
+        Invoke-CheckedCommand $gcloudTool @("iam","service-accounts","describe",$account,"--project=$ProjectId","--format=value(email)")
     }
     Push-Location web
     try {
@@ -44,28 +64,31 @@ try {
         Invoke-CheckedCommand $python @("-m", "pytest", "-q")
     } finally { Pop-Location }
 
-    if (!$Deploy) {
+    if (!$Deploy -and !$CheckCloud) {
         Write-Host "Local checks passed. No cloud changes."
         return
     }
 
-    $account = "ppadeon-run@$ProjectId.iam.gserviceaccount.com"
     $bindings = @()
     foreach ($pair in @("PPA_DATABASE_URL=ppadeon-db-url","SUPABASE_SECRET_KEY=ppadeon-storage-key","PPA_ADMIN_PASSWORD=ppadeon-admin-password")) {
         $name, $secret = $pair.Split("=")
-        $version = Invoke-CheckedCommand "gcloud" @("secrets","versions","describe","latest","--secret=$secret","--project=$ProjectId","--format=value(name)")
+        $version = Invoke-CheckedCommand $gcloudTool @("secrets","versions","describe","latest","--secret=$secret","--project=$ProjectId","--format=value(name)")
         $number = ($version -split "/")[-1]
         if ($number -notmatch '^\d+$') { throw "Missing version for $secret" }
         $bindings += "$name=$secret" + ":" + $number
     }
-    Invoke-CheckedCommand "gcloud" @(
+    if ($CheckCloud) {
+        Write-Host "Hosting site list, billing, service account and secret version metadata checked. No deployment."
+        return
+    }
+    Invoke-CheckedCommand $gcloudTool @(
         "run","deploy",$run.serviceId,"--source=web","--project=$ProjectId","--region=$($run.region)",
         "--service-account=$account","--allow-unauthenticated","--memory=2Gi","--cpu=1",
         "--concurrency=2","--max-instances=3","--min-instances=0","--timeout=60s",
         "--update-env-vars=PPA_CLOUD=1,PPA_DEMO=0,PPA_PUBLIC_URL=$Origin,SUPABASE_URL=https://$SupabaseRef.supabase.co",
         "--update-secrets=$($bindings -join ',')"
     )
-    Invoke-CheckedCommand "firebase" @("deploy","--only","hosting","--project",$ProjectId)
+    Invoke-CheckedCommand $firebaseTool ($firebaseArgs + @("deploy","--only","hosting","--project",$ProjectId,"--non-interactive"))
     $health = Invoke-RestMethod -Uri "$Origin/api/health" -TimeoutSec 45
     if (!$health.ok -or !$health.cloud) { throw "Cloud health check failed" }
     $state = Invoke-RestMethod -Uri "$Origin/api/state" -TimeoutSec 45

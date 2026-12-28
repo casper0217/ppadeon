@@ -56,6 +56,14 @@ Google Cloud에서 실행 전용 서비스 계정 `ppadeon-run@<프로젝트 ID>
 firebase emulators:exec --only hosting --project demo-ppadeon "node web/tests/browser/hosting.cjs"
 ```
 
+실제 배포 전에는 다음 명령으로 Firebase 사이트 목록과 Google Cloud 결제 연결 여부, 실행 계정, 비밀 버전 메타데이터를 확인합니다. 배포 담당자에게 해당 설정의 조회 권한이 필요합니다. 이 명령은 리소스를 생성하지 않습니다. Supabase 접속과 버킷 상태는 API 서버 기동 시 확인합니다.
+
+```powershell
+.\deploy\firebase.ps1 -ProjectId "your-firebase-project" -SupabaseRef "abcdefghijklmnopqrst" -CheckCloud
+```
+
+초기에는 Supabase Free의 [파일 저장 한도](https://supabase.com/pricing) 1GB를 기준으로 운영합니다. 사용량 화면에서 저장량과 전송량을 별도로 확인합니다. 저장량이 800MB에 도달하면 수정본과 미사용 사진의 보관 기준을 검토하고 증설 여부를 결정합니다. 자동 삭제는 적용하지 않습니다.
+
 **아래 명령은 외부 공개 및 비용 발생이 가능한 실제 배포 명령입니다.** 예시 두 값을 교체합니다. 먼저 테스트 프로젝트를 사용합니다. Firebase **프로젝트 ID**와 Supabase **프로젝트 참조 ID**를 입력합니다. 비밀키는 인자로 받지 않습니다.
 
 ```powershell
