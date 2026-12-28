@@ -7,4 +7,5 @@
 !backend/
 backend/*
 !backend/*.py
+!backend/fashion-groups.json
 !backend/prod-ca-2021.crt

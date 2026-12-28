@@ -28,6 +28,57 @@ def _clients(tmp_path, monkeypatch):
     return client
 
 
+def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkeypatch):
+    brand = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot, core
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Category cards should not call an external provider")
+
+    monkeypatch.setattr(chatbot, "_ask_llm", unexpected_call)
+    monkeypatch.setattr(chatbot, "_pinterest_references", unexpected_call)
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=0 WHERE role='studio'")
+        for sid, name, profile in (
+            (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/2.webp", "price": 20000}),
+            (902, "가상 의류 스튜디오", {"categories": ["상의"], "cover": "/photos/3.webp", "price": 1}),
+        ):
+            db.execute("INSERT INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
+                       (sid, name, core.encode(profile)))
+
+    response = brand.post("/api/chatbot", json={
+        "quickAction": "studio", "category": "잡화 (ACC)", "message": "잡화 (ACC) 촬영 스튜디오 추천해줘",
+    })
+    assert response.status_code == 200
+    assert response.json()["actions"] == [
+        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
+        {"label": "잡화 (ACC) 스튜디오 찾기", "page": "explore", "category": "잡화 (ACC)"},
+    ]
+
+    response = brand.post("/api/chatbot", json={
+        "quickAction": "studio", "category": "키즈", "message": "키즈 촬영 스튜디오 추천해줘",
+    })
+    assert response.status_code == 200
+    assert "아직 없어요" in response.json()["answer"]
+    assert response.json()["actions"] == [
+        {"label": "키즈 스튜디오 찾기", "page": "explore", "category": "키즈"},
+    ]
+
+    response = brand.post("/api/chatbot", json={
+        "quickAction": "reference", "category": "아웃도어", "message": "아웃도어 촬영 레퍼런스 찾아줘",
+    })
+    assert response.status_code == 200
+    assert response.json()["actions"][0]["category"] == "아웃도어"
+    assert response.json()["actions"][0]["url"].startswith("https://kr.pinterest.com/search/pins/?q=")
+    assert response.json()["references"][0]["image"] == "/photos/samples/outer-6.webp"
+
+    for category in ("임의 분류", "키즈"):
+        response = brand.post("/api/chatbot", json={
+            "quickAction": "studio", "category": category, "message": "아웃도어 촬영 스튜디오 추천해줘",
+        })
+        assert response.status_code == 400
+
+
 @pytest.mark.parametrize("committed", [False, True])
 def test_save_retry_reuses_model_answer(tmp_path, monkeypatch, caplog, committed):
     psycopg = pytest.importorskip("psycopg")

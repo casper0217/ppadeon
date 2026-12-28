@@ -22,21 +22,27 @@ import Discover from "./features/Discover";
 import BrandChatbot from "./features/BrandChatbot";
 
 import { categories as cats } from "./components/Category";
+import { groupFor } from "./components/FashionGroups";
 import { Field } from "./components/fields";
 /** 주소에서 화면 이름과 번호를 읽는다. 상품 페이지는 스튜디오와 상품 번호를 함께 쓴다. */
 const here = () => {
   const [id = 0, item = 0] = location.hash.slice(1).split("-").map(Number);
   return { path: location.pathname.slice(1), id, item };
 };
-const visit = (path: string, id: number | string = 0) =>
-  history.pushState({}, "", "/" + path + (id ? "#" + id : ""));
+const visit = (path: string, id: number | string = 0, query = "") =>
+  history.pushState({}, "", "/" + path + query + (id ? "#" + id : ""));
 const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자", chat_viewer: "대화 열람자" };
+
+function categoryFromLocation() {
+  const category = new URLSearchParams(location.search).get("category");
+  return location.pathname === "/explore" && category && groupFor(category) ? category : "전체";
+}
 function App() {
   const [data, set] = state<any>({ studios: [], jobs: [] }),
     [path, route] = state(here().path),
     [modal, show] = state(""),
     [pick, select] = state<any>(),
-    [cat, filter] = state("전체"),
+    [cat, filter] = state(categoryFromLocation),
     [query, search] = state(""),
     [role, as] = state("brand"),
     [busy, wait] = state(false),
@@ -97,6 +103,7 @@ function App() {
       route(next.path);
       open(next.id);
       choose(next.item);
+      filter(categoryFromLocation());
       load().catch((e) => err(e.message));
       show("");
       err("");
@@ -127,18 +134,29 @@ function App() {
   useEffect(() => {
     save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
-  function go(p = "", id = 0) {
+  function go(p = "", id = 0, category?: string) {
     if (!["login", "email", "company", "signup"].includes(p)) loginIntent.current = null;
-    visit(p, id);
+    const chosenCategory = p === "explore" && category && groupFor(category) ? category : "";
+    const query = chosenCategory ? "?" + new URLSearchParams({ category: chosenCategory }) : "";
+    visit(p, id, query);
     route(p);
     open(id);
     show("");
     err("");
     expand(false);
     search("");
-    filter("전체");
+    filter(chosenCategory || "전체");
     window.scrollTo(0, 0);
     load().catch((e) => err(e.message));
+  }
+  function filterExplore(category: string) {
+    filter(category);
+    if (location.pathname === "/explore") {
+      const url = new URL(location.href);
+      if (category === "전체") url.searchParams.delete("category");
+      else url.searchParams.set("category", category);
+      history.replaceState(history.state, "", url);
+    }
   }
   // 목록의 검색어와 분야, 스크롤 위치를 남겨 두고 스튜디오 페이지로 이동한다.
   function openStudio(st, start = 0, tab = "") {
@@ -600,7 +618,7 @@ function App() {
               as,
               cats,
               cat,
-              filter,
+              filter: filterExplore,
               query,
               search,
             }}

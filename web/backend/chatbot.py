@@ -42,6 +42,10 @@ MAX_HISTORY = 10
 RATE_LIMIT = 20
 RATE_WINDOW_SECONDS = 300
 MODEL_TIMEOUT_MESSAGE = "모델 응답 시간이 초과됐습니다. 잠시 후 다시 시도해 주세요."
+FASHION_GROUPS = {
+    group["name"]: group
+    for group in json.loads((ROOT / "backend/fashion-groups.json").read_text(encoding="utf-8"))
+}
 
 _rate_lock = threading.Lock()
 _rate_hits: dict[int, deque[float]] = defaultdict(deque)
@@ -59,6 +63,7 @@ class ChatRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list, max_length=MAX_HISTORY)
     requestId: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
     quickAction: Literal["reference", "studio", "project", "support"] | None = None
+    category: str | None = Field(default=None, min_length=1, max_length=40)
 
     @field_validator("requestId")
     @classmethod
@@ -615,6 +620,62 @@ QUICK_QUESTIONS = {
     "support": "운영사 고객센터에 문의하고 싶어",
 }
 
+CATEGORY_QUESTIONS = {
+    "reference": "{category} 촬영 레퍼런스 찾아줘",
+    "studio": "{category} 촬영 스튜디오 추천해줘",
+}
+
+
+def _studio_in_group(studio, group):
+    categories = studio.get("categories")
+    if not isinstance(categories, list):
+        categories = [studio.get("category")]
+    name = group["name"]
+    allowed = (*group["items"], name, f"{name}/MEN", f"{name}/WOMEN")
+    def matches(item):
+        if not isinstance(item, str):
+            return False
+        match = re.fullmatch(r"(.+) (MEN|WOMEN)", item)
+        if match:
+            return re.sub(r"\s*\(", " (", match[1], count=1) == name
+        return item in allowed
+
+    return any(matches(item) for item in categories) or (
+        studio.get("category") == "패션"
+        and bool(group.get("legacyCover"))
+        and studio.get("cover") == group["legacyCover"]
+    )
+
+
+def _category_quick_answer(action, group, studios):
+    category = group["name"]
+    if action == "reference":
+        url = "https://kr.pinterest.com/search/pins/?q=" + quote(f"{category} 촬영 스타일")
+        examples = group.get("ACC") or group.get("WOMEN") or group.get("MEN") or []
+        return {
+            "answer": f"{category} 분야의 촬영 레퍼런스를 찾아볼 수 있어요.",
+            "actions": [{"label": "핀터레스트에서 레퍼런스 보기", "url": url, "category": category}],
+            "references": [
+                {"title": f"{category} 촬영 예시 {index}", "image": f"/photos/samples/{file}.webp", "link": url}
+                for index, file in enumerate(examples[:2], start=1)
+            ],
+        }
+
+    def price(studio):
+        return studio["startingPrice"] if studio["startingPrice"] is not None else float("inf")
+
+    candidates = sorted(studios, key=price)[:3]
+    actions = [
+        {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
+        for studio in candidates
+    ]
+    actions.append({"label": f"{category} 스튜디오 찾기", "page": "explore", "category": category})
+    answer = (
+        f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
+        if candidates else f"{category} 분야에 맞는 스튜디오가 아직 없어요. 탐색 화면에서 다른 분야도 찾아볼 수 있어요."
+    )
+    return {"answer": answer, "actions": actions, "references": []}
+
 
 def _quick_answer(action, message, jobs, studios):
     actions = _actions(message, jobs, studios)
@@ -893,8 +954,14 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
     # the LLM call so a slow answer never blocks other writes.
     require(req.headers.get("x-ppadeon") == "web")
     check(bool(body.message.strip()), "질문을 입력해 주세요.")
-    check(not body.quickAction or QUICK_QUESTIONS[body.quickAction] == body.message,
-          "추천 질문이 올바르지 않습니다.")
+    group = None
+    if body.category is not None:
+        group = FASHION_GROUPS.get(body.category)
+        check(group and body.quickAction in CATEGORY_QUESTIONS, "촬영 분야를 다시 선택해 주세요.")
+        check(CATEGORY_QUESTIONS[body.quickAction].format(category=body.category) == body.message,
+              "추천 질문이 올바르지 않습니다.")
+    elif body.quickAction:
+        check(QUICK_QUESTIONS[body.quickAction] == body.message, "추천 질문이 올바르지 않습니다.")
     project_quick = body.quickAction == "project"
     trace.stage = "context_read"
     with _chat_context_transaction() as db:
@@ -923,6 +990,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
                 if dict(row).get("review_status", "approved") == "approved"
                 and dict(row).get("is_qa", 0) == dict(u).get("is_qa", 0)
                 and public(row).get("cover")
+                and (group is None or _studio_in_group(public(row), group))
             ]
             brand_name = _clean(u["name"], 40)
 
@@ -935,6 +1003,8 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
         require(current, "브랜드 계정으로 다시 로그인해 주세요.")
 
     def generate_answer(saved_answer=None, save_answer=None):
+        if group is not None:
+            return _category_quick_answer(body.quickAction, group, all_studios)
         matched = _matched_studios(body.message, all_studios)
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:

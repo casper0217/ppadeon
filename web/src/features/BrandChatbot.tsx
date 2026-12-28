@@ -3,6 +3,7 @@ import { Headset, History, MessageCircle, Send, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, ApiError } from "../api";
+import fashionGroups from "../components/FashionGroups";
 import ChatbotVoiceInput from "./ChatbotVoiceInput";
 import "../styles/chatbot.css";
 
@@ -14,6 +15,7 @@ type ChatAction = {
   studioId?: number;
   url?: string;
   support?: boolean;
+  category?: string;
 };
 type Reference = { title: string; image: string; link: string };
 type Message = {
@@ -25,9 +27,13 @@ type Message = {
   turnId?: number;
 };
 
+const CATEGORY_QUESTIONS = {
+  reference: "촬영 레퍼런스 찾아줘",
+  studio: "촬영 스튜디오 추천해줘",
+};
 const QUICK_QUESTIONS = [
-  { action: "reference", label: "촬영 레퍼런스", question: "미니멀한 화장품 컷 무드 레퍼런스 찾아줘" },
-  { action: "studio", label: "스튜디오 추천", question: "패션 의류 촬영 스튜디오 추천해줘" },
+  { action: "reference", label: "촬영 레퍼런스", question: CATEGORY_QUESTIONS.reference },
+  { action: "studio", label: "스튜디오 추천", question: CATEGORY_QUESTIONS.studio },
   { action: "project", label: "내 프로젝트", question: "지금 내가 처리해야 할 일이 뭐야?" },
   { action: "support", label: "고객센터", question: "운영사 고객센터에 문의하고 싶어" },
 ] as const;
@@ -56,12 +62,13 @@ export default function BrandChatbot({
   initiallyOpen = false,
 }: {
   brandId: number;
-  go: (page: string, id?: number) => void;
+  go: (page: string, id?: number, category?: string) => void;
   studios: any[];
   request: (studio?: any) => void;
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const [categoryAction, setCategoryAction] = useState<"reference" | "studio" | null>(null);
   const pendingKey = `ppadeon:chat:pending:${brandId}`;
   const [pendingRequests, setPendingRequests] = useState<string[]>([]);
   const [allowNewQuestion, setAllowNewQuestion] = useState(false);
@@ -153,7 +160,7 @@ export default function BrandChatbot({
             : [],
           references: response.references,
           referenceSearch: response.actions?.find((action: ChatAction) =>
-            action.url?.startsWith("https://kr.pinterest.com/search/pins/")
+            !action.category && action.url?.startsWith("https://kr.pinterest.com/search/pins/")
           )?.url,
         });
       }
@@ -182,7 +189,7 @@ export default function BrandChatbot({
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, historyMessages, historyView, busy, open, supportOpen]);
 
-  async function send(text: string, quickAction?: QuickAction) {
+  async function send(text: string, quickAction?: QuickAction, category?: string) {
     const message = text.trim();
     if (!message || busy || sendingRef.current) return;
     const retryKey = quickAction ?? "free";
@@ -212,7 +219,7 @@ export default function BrandChatbot({
     setBusy(true);
     let answerSaved = false;
     try {
-      const result = await api("chatbot", { message, history, requestId, quickAction });
+      const result = await api("chatbot", { message, history, requestId, quickAction, category });
       if (Number.isInteger(result.turnId)) {
         answerSaved = true;
         await api(`chatbot/history/${result.turnId}/status`);
@@ -232,7 +239,7 @@ export default function BrandChatbot({
           actions: Array.isArray(result.actions) ? result.actions : [],
           references: Array.isArray(result.references) ? result.references : [],
           referenceSearch: result.actions?.find((action: ChatAction) =>
-            action.url?.startsWith("https://kr.pinterest.com/search/pins/")
+            !action.category && action.url?.startsWith("https://kr.pinterest.com/search/pins/")
           )?.url,
         },
       ]);
@@ -333,7 +340,7 @@ export default function BrandChatbot({
     }
     if (action.page) {
       setOpen(false);
-      go(action.page, action.jobId || 0);
+      go(action.page, action.jobId || 0, action.category);
     }
   }
 
@@ -384,6 +391,7 @@ export default function BrandChatbot({
         aria-label="업무 도우미 챗봇 열기"
         onClick={() => {
           setMessages([GREETING]); setHistoryView(false); setSupportOpen(false);
+          setCategoryAction(null);
           setError(""); setNotice("");
           retryQuestions.current = { free: retryQuestions.current.free };
           setOpen(true);
@@ -463,7 +471,7 @@ export default function BrandChatbot({
               <div className="chatbotReferenceSection"><strong>촬영 레퍼런스</strong><div className="chatbotReferences">
                 {message.references.map((reference) => (
                   <a
-                    key={reference.link}
+                    key={`${reference.image}-${reference.link}`}
                     href={reference.link}
                     target="_blank"
                     rel="noreferrer"
@@ -575,18 +583,43 @@ export default function BrandChatbot({
         </form>
       ) : (
         <>
-          <div className="chatbotQuick">
-            {QUICK_QUESTIONS.map(({ action, label, question }) => (
-              <button
-                type="button"
-                key={question}
-                disabled={busy}
-                onClick={() => send(question, action)}
-              >
-                {label}<span aria-hidden="true">↗</span>
-              </button>
-            ))}
-          </div>
+          {categoryAction ? (
+            <div className="chatbotQuick chatbotCategories" role="group" aria-label="촬영 분야 선택">
+              <div className="chatbotCategoryHeader">
+                <strong>{categoryAction === "reference" ? "촬영 레퍼런스 분야" : "스튜디오 추천 분야"}</strong>
+                <button type="button" onClick={() => setCategoryAction(null)}>돌아가기</button>
+              </div>
+              {fashionGroups.map(({ name }) => (
+                <button
+                  type="button"
+                  key={name}
+                  disabled={busy}
+                  onClick={() => {
+                    setCategoryAction(null);
+                    void send(`${name} ${CATEGORY_QUESTIONS[categoryAction]}`, categoryAction, name);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="chatbotQuick">
+              {QUICK_QUESTIONS.map(({ action, label, question }) => (
+                <button
+                  type="button"
+                  key={action}
+                  disabled={busy}
+                  onClick={() => {
+                    if (action === "reference" || action === "studio") setCategoryAction(action);
+                    else void send(question, action);
+                  }}
+                >
+                  {label}<span aria-hidden="true">↗</span>
+                </button>
+              ))}
+            </div>
+          )}
           <form
             className="chatbotForm"
             onSubmit={(event) => {
