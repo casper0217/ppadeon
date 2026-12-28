@@ -84,6 +84,14 @@ npm run build
 - 모델을 사용하려면 서버에 `PPA_CHATBOT_PROVIDER=openai`, `OPENAI_API_KEY`와 필요에 따라 `PPA_OPENAI_MODEL`을 설정하세요. 기본 OpenAI 모델 설정명은 `gpt-6.2-sol`입니다.
 - 로컬 시연에서 Supabase 테스트용 대화와 문의를 연결하려면 `requirements-cloud.txt`를 설치하고 `PPA_DEMO=1`, `PPA_SUPPORT_SUPABASE_TEST=1`, 테스트 DB의 `PPA_DATABASE_URL`을 설정합니다. 테스트 스키마에는 `ppadeon_chatbot_test.chat_turns`와 `ppadeon_chatbot_test.inquiries`가 필요합니다. 공유 테스트 DB에는 가상 데이터만 사용합니다.
 - 클라우드 배포 전에 `supabase/migrations/20261225000100_chat_history.sql`을 배포 담당자와 검토하고 기존 마이그레이션 다음에 적용합니다. 팀의 외부 이미지 제한에 따라 기본 시연은 로컬 예시 이미지와 Pinterest 검색 링크를 사용합니다. 실제 외부 이미지 검색은 제공사 연동 및 표시 정책 확인이 필요합니다.
+
+### 챗봇 임시 답변 복구
+
+프로세스 종료 후 답변 복구를 활성화하려면 대화 DB와 독립된 PostgreSQL에 [임시 답변 스키마](../supabase/chatbot-recovery/001_answer_checkpoints.sql)를 적용합니다. 환경별로 별도 DB를 사용하고 모든 웹 서버에 같은 전용 로그인 DSN을 `PPA_CHAT_CHECKPOINT_DSN`으로 설정합니다. 인증서 검증이 가능한 호스트와 CA를 설정해야 합니다. 전용 로그인에는 스키마 사용 권한과 임시 답변 테이블의 조회·추가·수정·삭제 권한만 부여합니다.
+
+활성화 전에 해당 DB에서 [만료 행 정리 SQL](../supabase/chatbot-recovery/cleanup_expired.sql)을 매분 실행하고 실패를 감시하도록 예약합니다. 답변은 생성 후 최대 15분 동안만 복구에 사용됩니다. 만료 행의 물리 삭제는 예약 작업에서 수행합니다. 백업이나 복제에도 같은 데이터 보관 정책을 적용합니다.
+
+저장이 켜진 자유 질문 중 요청 ID가 있는 경우에만 답변 본문을 임시 저장합니다. 최종 저장 후에는 임시 행을 정리하고 저장된 대화나 삭제 표식을 우선합니다. 임시 저장소 조회에 실패하면 503으로 재시도를 요청합니다. 이 설정을 비워 두면 기존 서버 내 저장 재시도 동작을 사용합니다.
 - 모의 AI로 챗봇 화면을 확인하려면 `web`에서 `node tests/browser/chatbot.mjs`를 실행합니다. 필요하면 `PYTHON` 환경 변수로 가상환경의 Python을 지정합니다.
 
 ## v2.4 기업 서비스 및 소셜 로그인

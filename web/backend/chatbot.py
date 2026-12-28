@@ -7,6 +7,7 @@ must never be committed; ``.env`` files are git-ignored.
 """
 
 import json
+import logging
 import os
 import re
 import threading
@@ -24,9 +25,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cloud
+from .chatbot_checkpoint import AnswerCheckpoint
 from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -84,6 +87,17 @@ class DeleteTurnRequest(BaseModel):
 
 def _history_enabled() -> bool:
     return cloud.postgres() or os.getenv("PPA_SUPPORT_SUPABASE_TEST") == "1"
+
+
+def _discard_checkpoint(checkpoint):
+    if checkpoint is None:
+        return
+    import psycopg
+
+    try:
+        checkpoint.discard()
+    except psycopg.Error:
+        logger.warning("Chat answer checkpoint cleanup failed; expiration cleanup will retry")
 
 
 @contextmanager
@@ -843,7 +857,7 @@ def chatbot(body: ChatRequest, req: Request):
         ).fetchone()
         require(current, "브랜드 계정으로 다시 로그인해 주세요.")
 
-    def generate_answer():
+    def generate_answer(saved_answer=None, save_answer=None):
         matched = _matched_studios(body.message, all_studios)
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:
@@ -852,7 +866,11 @@ def chatbot(body: ChatRequest, req: Request):
             ChatMessage(role=m.role, content=m.content[:2000])
             for m in body.history[-MAX_HISTORY:]
         ]
-        answer = _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
+        answer = saved_answer
+        if answer is None:
+            answer = _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
+            if save_answer is not None:
+                save_answer(answer)
         references = []
         if any(word in body.message.lower() for word in REFERENCE_WORDS):
             references = _pinterest_references(_reference_query(body.message))
@@ -886,6 +904,8 @@ def chatbot(body: ChatRequest, req: Request):
     import psycopg
     from psycopg.types.json import Jsonb
 
+    checkpoint = None if body.quickAction else AnswerCheckpoint.for_request(u["id"], body.requestId)
+    question_digest = sha256(body.message.encode("utf-8")).hexdigest() if checkpoint else None
     generated = None
     for attempt in range(2):
         try:
@@ -904,6 +924,7 @@ def chatbot(body: ChatRequest, req: Request):
                         (u["id"], body.requestId),
                     ).fetchone()
                     if existing:
+                        _discard_checkpoint(checkpoint)
                         require(not existing["deleted_at"], "삭제된 대화입니다. 새로운 질문을 입력해 주세요.", 410)
                         require(existing["question"] == body.message, "같은 요청 ID에 다른 질문을 사용할 수 없습니다.", 409)
                         result = current_project(db) if project_quick else existing["response"]
@@ -912,6 +933,16 @@ def chatbot(body: ChatRequest, req: Request):
 
                 if project_quick:
                     generated = current_project(db)
+                elif checkpoint:
+                    saved = checkpoint.read(question_digest)
+                    if saved is not None:
+                        generated = generate_answer(saved_answer=saved["answer"])
+                    else:
+                        def save_answer(answer):
+                            check_history_session(db)
+                            checkpoint.write(question_digest, {"answer": answer})
+
+                        generated = generate_answer(save_answer=save_answer)
                 elif generated is None:
                     generated = generate_answer()
                 check_history_session(db)
@@ -928,11 +959,13 @@ def chatbot(body: ChatRequest, req: Request):
                        VALUES (?, ?, ?, ?) RETURNING id""",
                     (u["id"], body.requestId, body.message, Jsonb(generated)),
                 ).fetchone()
-                return {**generated, "turnId": inserted["id"], "historyEnabled": True}
         except psycopg.Error:
             # Reopen the transaction and check the request ID before reusing the answer.
             if attempt or generated is None or not body.requestId:
                 require(False, "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+        else:
+            _discard_checkpoint(checkpoint)
+            return {**generated, "turnId": inserted["id"], "historyEnabled": True}
 
 
 
@@ -1023,8 +1056,18 @@ def delete_chat_turn(body: DeleteTurnRequest, req: Request, u=Depends(me)):
     require(_history_enabled(), "저장된 대화를 사용할 수 없습니다.", 404)
     import psycopg
 
+    checkpoint = None
     try:
         with _history_transaction() as db:
+            if os.getenv("PPA_CHAT_CHECKPOINT_DSN", "").strip():
+                turn = db.execute(
+                    "SELECT request_id FROM chat_turns WHERE id=? AND brand_id=?",
+                    (body.id, u["id"]),
+                ).fetchone()
+                checkpoint = AnswerCheckpoint.for_request(u["id"], turn["request_id"]) if turn else None
+                if checkpoint:
+                    db.execute("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))",
+                               (str(u["id"]), checkpoint.request_id))
             if cloud.CLOUD:
                 current = db.execute(
                     """SELECT users.id FROM users JOIN sessions ON users.id=uid
@@ -1046,6 +1089,7 @@ def delete_chat_turn(body: DeleteTurnRequest, req: Request, u=Depends(me)):
                 require(already_deleted, "대화를 찾을 수 없습니다.", 404)
     except psycopg.Error:
         require(False, "대화를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.", 503)
+    _discard_checkpoint(checkpoint)
     return {"ok": True}
 
 
