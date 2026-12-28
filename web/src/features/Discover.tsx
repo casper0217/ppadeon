@@ -1,3 +1,9 @@
+import groups, {
+  GroupLooks,
+  groupFor,
+  matchesItem,
+  matchesGroup,
+} from "../components/FashionGroups";
 import { Options, Compare, Editorial } from "./Magazine";
 import PhotoExamples from "./PhotoExamples";
 import StudioWorks from "./StudioWorks";
@@ -76,6 +82,7 @@ export default function Discover({
     return () => window.clearTimeout(timer);
   }, [page, slide]);
 
+  const activeGroup = groupFor(cat)?.name;
   const s = slides[slide];
   const shutterBusy = useRef(false);
 
@@ -115,7 +122,7 @@ export default function Discover({
     const works = worksOf(a);
     const start = Math.max(
       0,
-      page ? works.findIndex((w) => w.category === cat) : 0,
+      page ? works.findIndex((w) => matchesItem(cat, w.category)) : 0,
     );
     return (
       <article key={a.id}>
@@ -173,7 +180,7 @@ export default function Discover({
     let arr = studios.filter(
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
-        (cat == "전체" || categoriesOf(a).includes(cat)) &&
+        matchesGroup(cat, a) &&
         normalize(
           [
             a.name,
@@ -246,22 +253,24 @@ export default function Discover({
               />
             </label>
             <div className="tabs">
-              {cats.map((c) => (
+              {groups.map(({ name: c }) => (
                 <button
-                  className={cat == c ? "active" : ""}
+                  className={activeGroup === c ? "active" : ""}
                   key={c}
-                  aria-pressed={cat === c}
-                  onClick={() => filter(cat === c ? "전체" : c)}
+                  aria-pressed={activeGroup === c}
+                  onClick={() => filter(activeGroup === c ? "전체" : c)}
                 >
                   {c}
                 </button>
               ))}
             </div>
+            <GroupLooks selection={cat} select={filter} />
           </>
         )}
         {!home && arr.length > 0 && (
           <p className="hint" aria-live="polite">
-            {cat === "전체" ? "" : cat + " 촬영 "}스튜디오 {arr.length}곳
+            {cat === "전체" ? "" : activeGroup + " 촬영 "}스튜디오 {arr.length}
+            곳
           </p>
         )}
         <div className="grid">
@@ -276,7 +285,7 @@ export default function Discover({
               ? "마음에 드는 스튜디오를 북마크해 보세요."
               : query.trim()
                 ? "검색 조건과 일치하는 스튜디오가 없습니다."
-                : "아직 공개된 스튜디오가 없습니다."}
+                : "해당 품목에 등록된 스튜디오가 없습니다."}
           </p>
         )}
       </section>
@@ -348,13 +357,13 @@ export default function Discover({
             </div>
           </div>
           <div className="shortcuts">
-            {cats.map((c) => (
+            {groups.map(({ name: c, icon }) => (
               <button
                 key={c}
                 onClick={(event) => selectCategory(event.currentTarget, c)}
               >
                 <span className="optic">
-                  <Category name={c} />
+                  <Category name={icon} />
                 </span>
                 {c}
               </button>
@@ -399,9 +408,9 @@ export default function Discover({
       {list()}
       {page === "explore" &&
         !query.trim() &&
-        !studios.some(
-          (a) => cat === "전체" || categoriesOf(a).includes(cat),
-        ) && <PhotoExamples key={cat} category={cat} />}
+        !studios.some((a) => matchesGroup(cat, a)) && (
+          <PhotoExamples key={cat} category={cat} />
+        )}
     </>
   ) : (
     homepage()
