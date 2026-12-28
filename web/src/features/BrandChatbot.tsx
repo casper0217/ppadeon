@@ -49,17 +49,23 @@ function historyAccessDenied(error: unknown) {
 }
 
 export default function BrandChatbot({
+  brandId,
   go,
   studios,
   request,
   initiallyOpen = false,
 }: {
+  brandId: number;
   go: (page: string, id?: number) => void;
   studios: any[];
   request: (studio?: any) => void;
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const pendingKey = `ppadeon:chat:pending:${brandId}`;
+  const [pendingRequests, setPendingRequests] = useState<string[]>([]);
+  const [allowNewQuestion, setAllowNewQuestion] = useState(false);
+  const pendingRecovery = pendingRequests.length > 0;
   const [supportOpen, setSupportOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState("");
@@ -78,6 +84,44 @@ export default function BrandChatbot({
   const retryQuestions = useRef<Partial<Record<QuickAction | "free", QuestionRetry>>>({});
   const supportRetryRef = useRef<{ message: string; email: string; id: string } | null>(null);
   const sendingRef = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    function readPending() {
+      try {
+        const keys = Object.keys(localStorage).filter(key =>
+          key === pendingKey || key.startsWith(`${pendingKey}:`),
+        );
+        const ids = new Set<string>();
+        for (const key of keys) {
+          const [timestamp, requestId] = (localStorage.getItem(key) ?? "").split(":");
+          const age = Date.now() - Number(timestamp);
+          if (requestId && age >= 0 && age < 15 * 60_000) ids.add(requestId);
+          else localStorage.removeItem(key);
+        }
+        setPendingRequests([...ids]);
+      } catch {
+        setPendingRequests([]);
+      }
+    }
+    function syncPending(event: StorageEvent) {
+      if (event.key === null || event.key === pendingKey || event.key.startsWith(`${pendingKey}:`)) readPending();
+    }
+    readPending();
+    window.addEventListener("storage", syncPending);
+    return () => window.removeEventListener("storage", syncPending);
+  }, [open, pendingKey]);
+
+  function clearPending(requestId: string) {
+    if (!requestId) return;
+    try {
+      localStorage.removeItem(`${pendingKey}:${requestId}`);
+      if (localStorage.getItem(pendingKey)?.split(":")[1] === requestId) localStorage.removeItem(pendingKey);
+    } catch {
+      // Storage can be unavailable in restricted browser sessions.
+    }
+    setPendingRequests(current => current.filter(id => id !== requestId));
+  }
 
   async function loadHistory() {
     setHistoryLoading(true);
@@ -105,6 +149,10 @@ export default function BrandChatbot({
         });
       }
       setHistoryMessages(restored);
+      const savedIds = new Set((data.turns || []).map(turn => turn.requestId));
+      for (const requestId of pendingRequests) {
+        if (savedIds.has(requestId)) clearPending(requestId);
+      }
     } catch (failure) {
       if (historyAccessDenied(failure)) setError(HISTORY_SIGN_IN_MESSAGE);
       else setHistoryFailed(true);
@@ -127,10 +175,19 @@ export default function BrandChatbot({
 
   async function send(text: string, quickAction?: QuickAction) {
     const message = text.trim();
-    if (!message || busy || sendingRef.current) return;
+    if (!message || busy || sendingRef.current || (!quickAction && pendingRecovery && !allowNewQuestion)) return;
     const retryKey = quickAction ?? "free";
     const previous = retryQuestions.current[retryKey];
     const requestId = previous?.message === message ? previous.id : crypto.randomUUID();
+    const pendingEntry = quickAction ? "" : requestId;
+    if (pendingEntry) {
+      setAllowNewQuestion(false);
+      try {
+        localStorage.setItem(`${pendingKey}:${requestId}`, `${Date.now()}:${requestId}`);
+      } catch {
+        // The question can still be sent if storage is unavailable.
+      }
+    }
     sendingRef.current = true;
     retryQuestions.current[retryKey] = { message, id: requestId };
     const history = messages
@@ -148,6 +205,7 @@ export default function BrandChatbot({
         await api(`chatbot/history/${result.turnId}/status`);
       }
       delete retryQuestions.current[retryKey];
+      clearPending(pendingEntry);
       if (!quickAction) setInput((draft) => draft === text ? "" : draft);
       setMessages((prev) => [
         ...prev.slice(0, -1).map((entry) => quickAction === "project"
@@ -168,6 +226,7 @@ export default function BrandChatbot({
     } catch (failure) {
       setMessages((prev) => prev.slice(0, -1));
       const temporaryFailure = failure instanceof TypeError || (failure instanceof ApiError && failure.status >= 500);
+      if (!temporaryFailure) clearPending(pendingEntry);
       if (failure instanceof ApiError && failure.status === 410) {
         delete retryQuestions.current[retryKey];
         if (!quickAction) setInput((draft) => draft === text ? "" : draft);
@@ -359,7 +418,16 @@ export default function BrandChatbot({
         {historyView && historyLoading && <p>이전 대화를 불러오고 있어요…</p>}
         {historyView && historyFailed && <div className="chatbotError">이전 대화를 불러오지 못했습니다. <button onClick={loadHistory}>다시 불러오기</button></div>}
         {historyView && historyUnavailable && <p className="chatbotError">현재 대화 저장 기능을 사용할 수 없습니다.</p>}
-        {historyView && !historyLoading && !historyFailed && !historyUnavailable && !error && historyMessages.length === 0 && <p>저장된 대화가 없습니다.</p>}
+        {historyView && !historyLoading && !historyFailed && !historyUnavailable && !error && (
+          pendingRecovery ? (
+            <div className="chatbotNotice" role="status">
+              <p>{historyMessages.length === 0
+                ? "저장된 대화가 아직 없어요. 이전 질문이 처리 중일 수 있어요."
+                : "이전 질문이 아직 내역에 없어요. 처리 중일 수 있어요."}</p>
+              <button type="button" onClick={loadHistory}>다시 불러오기</button>
+            </div>
+          ) : historyMessages.length === 0 && <p>저장된 대화가 없습니다.</p>
+        )}
         {(historyView ? historyMessages : messages).map((message, index) => (
           <div key={index} className={`chatbotMessage ${message.role}${!historyView && index === 0 ? " greeting" : ""}`}>
             {!historyView && index === 0 && <strong className="chatbotGreetingLabel">빠던 업무 도우미</strong>}
@@ -437,6 +505,16 @@ export default function BrandChatbot({
           </div>
         )}
         {notice && <p className="chatbotNotice">{notice}</p>}
+        {pendingRecovery && !allowNewQuestion && !historyView && !supportOpen && (
+          <div className="chatbotNotice" role="status">
+            <p>이전 질문의 응답을 확인하지 못했어요. 대화 내역에서 저장된 답변을 확인할 수 있어요.</p>
+            <button type="button" onClick={() => showHistory(true)}>대화 내역에서 확인</button>
+            <button type="button" onClick={() => {
+              delete retryQuestions.current.free;
+              setAllowNewQuestion(true);
+            }}>새 질문 보내기</button>
+          </div>
+        )}
         {error && (typeof error === "string" ? (
           <p className="chatbotError">{error}</p>
         ) : (
