@@ -1,5 +1,5 @@
 .businessButton {
-  border: 1px solid #dde1e9;
+  border: 1px solid #d6dee7;
   border-radius: 10px;
   background: white;
   font-size: 14px;
@@ -20,7 +20,7 @@
     right: 0;
     background: white;
     padding: 20px;
-    box-shadow: 0 10px 20px #0001;
+    box-shadow: 0 10px 20px #34496211;
   }
 }
 @media (max-width: 650px) {
@@ -39,7 +39,7 @@
     font-size: 19px;
     gap: 3px;
   }
-  .bar:has(.businessMenu) .logo svg {
+  .bar:has(.businessMenu) .logo img {
     width: 21px;
   }
 }
@@ -54,7 +54,6 @@
     font-size: 12px;
     padding: 7px 6px;
   }
-  .bar:has(.businessMenu) .logo svg,
   .businessButton svg {
     display: none;
   }
@@ -70,12 +69,12 @@ header .bar button {
 
 .businessPage,
 .access {
-  --accent: #0667ff;
+  --accent: #435f7d;
   letter-spacing: -0.035em;
-  color: #15161a;
+  color: #394f68;
 }
 .businessPage header {
-  background: rgba(245, 249, 255, 0.78);
+  background: rgba(247, 248, 248, 0.78);
   backdrop-filter: blur(20px);
   border: 0;
 }
@@ -131,7 +130,7 @@ header .bar button {
   align-items: center;
   border-radius: 11px;
   background: #fff;
-  color: #151619;
+  color: #394f68;
   font-weight: 680;
   font-size: 13px;
   padding: 0 14px;
@@ -146,12 +145,12 @@ header .bar button {
   color: white;
 }
 .bizActions .dark {
-  background: #101116;
+  background: #394f68;
   color: white;
 }
 .bizActions > *:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 24px #1e427526;
+  box-shadow: 0 6px 24px #39526d26;
 }
 .bizHero {
   min-height: max(640px, 100svh);
@@ -163,7 +162,7 @@ header .bar button {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #c6d5e8;
+  background: #d5d8da;
   padding: 160px 20px max(6vh, 44px);
 }
 .bizHero:before,
@@ -175,8 +174,8 @@ header .bar button {
 }
 .bizHero:before {
   background:
-    linear-gradient(41deg, #fdfcf9 18%, #faf9f8 46%, transparent 47%),
-    linear-gradient(115deg, #d6e3f6, #b1c2da 69%, #c2d0e2);
+    linear-gradient(41deg, #ffffff 18%, #fafafa 46%, transparent 47%),
+    linear-gradient(115deg, #e9ebec, #bfc3c5 69%, #d2d5d6);
   filter: blur(12px);
 }
 .bizHero:after {
@@ -184,12 +183,12 @@ header .bar button {
     linear-gradient(
       88deg,
       transparent 19%,
-      #869fc34d 19.5%,
-      #829bbb5c 20.9%,
+      #777c804d 19.5%,
+      #777c805c 20.9%,
       transparent 21.5%,
       transparent 37%,
-      #7991b533 37.5%,
-      #a0b1cf4a 38.2%,
+      #777c8033 37.5%,
+      #969b9e4a 38.2%,
       transparent 39%
     ),
     linear-gradient(175deg, transparent 55%, #fff6);
@@ -205,11 +204,11 @@ header .bar button {
   margin: 17px 0 22px;
   font-weight: 810;
   line-height: 1.29;
-  color: #06080d;
+  color: #394f68;
 }
 .bizHero p {
   font-size: clamp(16px, 1.3vw, 20px);
-  color: #27282b;
+  color: #394f68;
   line-height: 1.6;
   font-weight: 520;
 }
@@ -230,7 +229,7 @@ header .bar button {
 .bizBody section {
   margin: 0;
   padding: 80px 0;
-  border-bottom: 1px solid #e8ebef;
+  border-bottom: 1px solid #e2e8ef;
   scroll-margin-top: 58px;
 }
 .bizBody small,
@@ -253,7 +252,7 @@ header .bar button {
   grid-template-columns: repeat(3, 1fr);
 }
 .bizSteps article {
-  background: #f5f8ff;
+  background: #eaf0f6;
   border-radius: 20px;
   padding: 30px;
 }
@@ -317,7 +316,7 @@ header .bar button {
   margin: 0 0 18px;
 }
 .chooser .accessCard > p {
-  color: #85878c;
+  color: #5e6e81;
   font-weight: 540;
   line-height: 1.55;
   margin: 0 0 48px;
@@ -332,7 +331,7 @@ header .bar button {
 .companyButtons button,
 .continue,
 .typeSelect button {
-  border: 1px solid #e0e2e6;
+  border: 1px solid #d6dee7;
   border-radius: 14px;
   height: 48px;
   font-weight: 620;
@@ -374,7 +373,7 @@ header .bar button {
 }
 .accessLinks button,
 .backLink {
-  color: #82868e;
+  color: #5e6e81;
   font-size: 14px;
   padding: 0 18px;
   font-weight: 560;
@@ -391,7 +390,7 @@ header .bar button {
 }
 .accessCard form {
   text-align: left;
-  border-top: 2px solid #e0e1e4;
+  border-top: 2px solid #d6dee7;
   padding-top: 30px;
   margin: 0;
   gap: 23px;
@@ -401,7 +400,7 @@ header .bar button {
 }
 .accessCard label {
   font-weight: 480;
-  color: #494d55;
+  color: #50647b;
   line-height: 1.5;
 }
 .accessCard input:not([type="checkbox"]),
@@ -411,10 +410,10 @@ header .bar button {
   min-height: 48px;
   padding: 0 15px;
   margin-top: 8px;
-  border: 1px solid #e0e2e7;
+  border: 1px solid #d6dee7;
 }
 .accessCard input:disabled {
-  background: #f5f6f8;
+  background: #f5f8fb;
 }
 .accessCard input[type="checkbox"] {
   vertical-align: middle;
@@ -426,7 +425,7 @@ header .bar button {
 .accessCard select:invalid,
 .companyForm small,
 .accessCard input::placeholder {
-  color: #8a8e95;
+  color: #5e6e81;
 }
 .companyForm small {
   display: block;
@@ -447,14 +446,14 @@ header .bar button {
   grid-template-columns: 1fr 1fr;
 }
 .typeSelect button[aria-pressed="true"] {
-  background: #eef5ff;
-  color: #086aff;
-  border-color: #086aff;
+  background: #eaf0f6;
+  color: #435f7d;
+  border-color: #435f7d;
 }
 .companyButtons button:disabled {
-  background: #f4f4f5;
+  background: #eff3f8;
   border: none;
-  color: #c3c6cc;
+  color: #b9bdbe;
   cursor: not-allowed;
 }
 .accessCard .accessError {

@@ -11,22 +11,14 @@ import Workspace from "./features/Workspace";
 import Project from "./features/Project";
 import { useRef, useEffect, useState as state } from "react";
 import { createRoot } from "react-dom/client";
-import { Bell, Aperture, Search, Bookmark, X, Menu } from "lucide-react";
+import lens from "./components/lens.svg";
+import { Bell, Search, Bookmark, X, Menu } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
 import Discover from "./features/Discover";
 
-const cats = [
-  "전체",
-  "뷰티",
-  "패션",
-  "푸드",
-  "리빙",
-  "주얼리",
-  "디지털",
-  "기타",
-];
+import { categories as cats } from "./components/Category";
 import { Field } from "./components/fields";
 const labels = { brand: "브랜드", studio: "스튜디오", admin: "관리자" };
 function App() {
@@ -363,7 +355,7 @@ function App() {
       <header>
         <div className="wrap bar">
           <button className="logo" onClick={() => go(u?.role || "")}>
-            <Aperture strokeWidth={2.7} />
+            <img src={lens} alt="" />
             ppadeon
           </button>
           <nav className={expanded ? "expanded" : ""}>

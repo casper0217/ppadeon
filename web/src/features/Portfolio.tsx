@@ -82,8 +82,11 @@ export function Profile({ u, cats, options, save, run, busy }) {
           <div className="studioMeta">
             <label>
               검색 카테고리
-              <select name="category" defaultValue={u.category || "패션"}>
-                {cats.slice(1).map((c) => (
+              <select name="category" defaultValue={u.category || cats[0]}>
+                {u.category && !cats.includes(u.category) && (
+                  <option value={u.category} hidden>{u.category}</option>
+                )}
+                {cats.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>

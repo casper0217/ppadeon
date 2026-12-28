@@ -1,106 +1,80 @@
-export default function Category({ i }) {
-  const colors = [
-    ["#82b2ff", "#2758f8"],
-    ["#ffadd4", "#f14987"],
-    ["#c4a8ff", "#8151e6"],
-    ["#ffd95e", "#ff8628"],
-    ["#7ce3cb", "#10af96"],
-    ["#94e2ff", "#3289fb"],
-    ["#9ca7c5", "#364461"],
-    ["#abb6ce", "#65738d"],
-  ][i];
-  const fill = "url(#c" + i + ")";
+const garments = {
+  상의: [
+    "M17 6 6 11 2 23 11 27 14 21V43H34V21L37 27 46 23 42 11 31 6Q24 17 17 6Z",
+    "M16 7Q24 22 32 7M16 39H32",
+  ],
+  아우터: [
+    "M19 4 9 10 3 37 10 40 15 23 13 44H35L33 23 38 40 45 37 39 10 29 4Z",
+    "M19 5 15 13 20 14 17 17 24 25 31 17 28 14 33 13 29 5M24 25V43M16 34 20 31M32 34 28 31",
+  ],
+  팬츠: [
+    "M11 4H37L40 44H27L24 19 21 44H8Z",
+    "M12 10H36M24 10V16M17 10Q16 16 11 17M31 10Q32 16 37 17",
+  ],
+  스커트: [
+    "M13 8H35L36 14 45 39Q24 45 3 39L12 14Z",
+    "M12 14H36M18 15 13 40M24 15V41M30 15 35 40",
+  ],
+  원피스: [
+    "M17 3 11 7 17 20 5 42Q24 48 43 42L31 20 37 7 31 3 24 12Z",
+    "M17 20H31M21 25 17 40M27 25 31 40",
+  ],
+  "투피스/세트": [
+    "M18 3 9 7 6 16 13 18 15 14V22H33V14L35 18 42 16 39 7 30 3Q24 12 18 3ZM15 26H33L40 43Q24 47 8 43Z",
+    "M16 18H32M15 30H33M23 31 20 43",
+  ],
+  트레이닝: [
+    "M14 4H34L37 20 33 40V45H23V40L24 22 17 41 15 45 6 42 8 37 11 19Z",
+    "M14 9H34M30 10 32 20 29 39M17 10 15 23 11 37M9 37 17 40M24 40H33M24 9 21 15M24 9 26 14",
+  ],
+  "이너웨어/잠옷": [
+    "M16 4 7 10 2 38 9 40 14 21 12 43H36L34 21 39 40 46 38 41 10 32 4Z",
+    "M16 5 24 19 32 5M24 19V42M15 6 12 14 24 19 36 14 33 6M28 23H33V29H28ZM20 25H21M20 33H21",
+  ],
+  신발: [
+    "M4 15Q12 21 18 12L23 10Q30 24 42 26Q47 27 46 37Q25 40 2 37Z",
+    "M3 32Q26 35 45 32M25 15 20 19M29 20 24 23M33 23 29 27M5 22Q11 22 13 31",
+  ],
+  가방: [
+    "M7 16H41L45 42Q24 46 3 42ZM15 16V12A9 9 0 0 1 33 12V16H29V12A5 5 0 0 0 19 12V16Z",
+    "M8 20 15 28H33L40 20M22 26H26V31H22Z",
+  ],
+};
+
+export const categories = Object.keys(garments);
+
+export default function Category({ name }: { name: string }) {
+  const [shape, details] = garments[name];
   return (
     <svg
-      width="54"
-      height="54"
-      viewBox="0 0 60 60"
-      fill={fill}
+      width="80"
+      height="80"
+      viewBox="-18 -18 84 84"
       aria-hidden="true"
+      strokeLinejoin="round"
+      strokeLinecap="round"
     >
-      <defs>
-        <linearGradient id={"c" + i} x1="0" x2=".5" y2="1">
-          <stop stopColor={colors[0]} />
-          <stop offset="1" stopColor={colors[1]} />
-        </linearGradient>
-      </defs>
-      {
-        [
-          <g>
-            {[10, 32].flatMap((x) =>
-              [10, 32].map((y) => (
-                <rect
-                  key={x + "-" + y}
-                  x={x}
-                  y={y}
-                  width="18"
-                  height="18"
-                  rx="6"
-                />
-              )),
-            )}
-          </g>,
-          <g transform="rotate(13 30 30)">
-            <rect x="17" y="24" width="26" height="30" rx="7" />
-            <rect x="22" y="13" width="16" height="13" rx="3" fill="#de4b89" />
-            <rect x="25" y="5" width="10" height="12" rx="5" fill="#fda9ce" />
-            <rect x="21" y="32" width="18" height="11" rx="3" fill="#fff9" />
-          </g>,
-          <g transform="rotate(-9 30 30)">
-            <path d="M21 10Q30 18 39 10L53 19Q56 21 54 24L49 32L43 29V47Q43 51 39 51H20Q16 51 16 47V29L10 32L5 23Q4 20 8 18Z" />
-            <path
-              d="M21 11Q30 27 39 11"
-              fill="none"
-              stroke="#fff9"
-              strokeWidth="3"
-            />
-          </g>,
-          <g>
-            <path d="M8 35Q10 15 30 15Q50 15 52 35Z" />
-            <rect x="5" y="36" width="50" height="6" rx="3" />
-            <path d="M15 45H45L41 50H19Z" fill="#ffab41" />
-            <circle cx="30" cy="12" r="4" />
-            <path
-              d="M15 30Q16 24 23 21"
-              fill="none"
-              stroke="#fff9"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </g>,
-          <g>
-            <rect x="13" y="10" width="34" height="33" rx="10" />
-            <rect x="12" y="42" width="5" height="10" rx="2" fill="#41827b" />
-            <rect x="43" y="42" width="5" height="10" rx="2" fill="#41827b" />
-            <path d="M6 29Q6 21 15 24Q19 25 19 34H41Q41 22 49 24Q54 24 54 30V39Q54 47 46 47H14Q6 47 6 39Z" />
-            <rect x="19" y="31" width="22" height="6" rx="3" fill="#b0f4de" />
-          </g>,
-          <g>
-            <path d="M6 24L18 10H42L54 24L30 52Z" />
-            <path
-              d="M18 10L22 24L30 10L39 24L42 10M22 24L30 52L39 24"
-              fill="#ffffff70"
-            />
-            <path d="M6 24H54L39 24L30 52L22 24Z" fill="#fff5" />
-          </g>,
-          <g transform="rotate(12 30 30)">
-            <path
-              d="M11 37V29A19 19 0 0 1 49 29V37"
-              fill="none"
-              stroke={fill}
-              strokeWidth="7"
-            />
-            <rect x="7" y="29" width="15" height="22" rx="7" />
-            <rect x="38" y="29" width="15" height="22" rx="7" />
-          </g>,
-          <g>
-            <rect x="7" y="12" width="46" height="37" rx="11" />
-            {[18, 30, 42].map((x) => (
-              <circle key={x} cx={x} cy="31" r="3.3" fill="white" />
-            ))}
-          </g>,
-        ][i]
-      }
+      <g transform="translate(4.8 4.8) scale(.8)">
+        <path d={shape} fill="white" stroke="white" />
+        <path d={details} fill="none" stroke="#485158" strokeWidth="1.6" />
+      </g>
+      <circle
+        className="iris"
+        cx="24"
+        cy="24"
+        r="29"
+        fill="none"
+        stroke="#394249"
+        strokeWidth="0"
+      />
+      <circle
+        className="flash"
+        cx="24"
+        cy="24"
+        r="41"
+        fill="white"
+        opacity="0"
+      />
     </svg>
   );
 }
