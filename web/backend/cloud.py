@@ -98,6 +98,7 @@ def check_support_schema(db, *, legacy=False):
 
 def check_schema(db):
     if CLOUD:
+        require_migration(db, "20261228000200_qa_members.sql", "SELECT is_qa FROM users LIMIT 0")
         require_migration(db, "20261228000100_admin_operations.sql",
             "SELECT joined_at, login_at, review_status, review_reason, review_version, visible FROM users, preview_visibility LIMIT 0")
     require_migration(db, "20261224000100_ppadeon.sql", "SELECT id FROM users LIMIT 0")

@@ -102,6 +102,7 @@ try {
     $bindings = @()
     $pairs = @("PPA_DATABASE_URL=ppadeon-db-url","SUPABASE_SECRET_KEY=ppadeon-storage-key","PPA_ADMIN_PASSWORD=ppadeon-admin-password")
     if ($ProjectId -eq "seasac-86bb2") {
+        $pairs += "/etc/ppadeon-qa/logins.json=ppadeon-qa-logins"
         foreach ($provider in @("google","kakao","naver")) {
             foreach ($field in @("id","secret")) {
                 $envName = "PPA_${provider}_CLIENT_${field}".ToUpperInvariant()

@@ -3,6 +3,28 @@ from PIL import Image
 from test_policy import env
 
 
+def test_qa_projects_link_only_matching_test_accounts(env):
+    core, client = env
+    brand, studio, admin = client(9), client(1), client(10)
+    payload = dict(action="new", title="QA", studio=1, cuts="Front,Back",
+                   budget="QA", criteria="Test", sample="2099-01-01",
+                   shoot="2099-01-02", due="2099-01-03")
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=1")
+    assert brand.post("/api/job", json={**payload, "isQA": True}).status_code == 403
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=9")
+    assert brand.post("/api/job", json={**payload, "studio": 2}).status_code == 403
+    assert brand.post("/api/job", json=payload).status_code == 200
+    a = brand.get("/api/state").json()
+    s = studio.get("/api/state").json()
+    assert a["user"]["isQA"] and s["user"]["isQA"]
+    assert a["jobs"][0]["id"] == s["jobs"][0]["id"]
+    assert a["jobs"][0]["sid"] == s["user"]["id"]
+    summary = admin.get("/api/state").json()["summary"]
+    assert (summary[0]["brand"], summary[0]["studio"]) == (9, 1)
+
+
 def test_review_is_private_until_approval(env, monkeypatch):
     monkeypatch.setenv("PPA_ADMIN_OPS", "1")
     _, client = env
@@ -65,3 +87,59 @@ def test_account_metadata_is_admin_only(env):
     assert not {"email", "pw", "subject"} & member.keys()
     state = b.get("/api/state").json()
     assert "users" not in state and "lastLogin" not in state["user"]
+
+
+def test_qa_login_requires_admin_reauth_and_current_password(env, monkeypatch, tmp_path):
+    import json
+    from backend import accounts, cloud
+
+    core, client = env
+    admin, studio, guest = client(10), client(1), client()
+    login = "studio01@qa.ppadeon.example"
+    password = "only-for-this-test"
+    admin_password = "only-for-test-admin"
+    vault = tmp_path / "logins.json"
+    vault.write_text(json.dumps({login: password, "other": "not-returned"}))
+    monkeypatch.setattr(accounts, "QA_LOGINS", vault)
+    with core.transaction() as db:
+        db.execute("UPDATE users SET pw=? WHERE id=10", (core.hasher.hash(admin_password),))
+        db.execute("UPDATE users SET is_qa=1, email=?, pw=? WHERE id=1",
+                   (login, core.hasher.hash(password)))
+    state = admin.get("/api/state")
+    members = state.json()["users"]
+    assert [u["qaLogin"] for u in members if "qaLogin" in u] == [login]
+    assert password not in state.text and login not in guest.get("/api/state").text
+    assert login not in studio.get("/api/state").text
+    route = "/api/admin/qa-login/1"
+    body = {"password": admin_password}
+    assert admin.post(route, json=body).status_code == 403
+    # Simulate Cloud policy but keep the isolated SQLite fixture.
+    monkeypatch.setattr(cloud, "postgres", lambda: False)
+    monkeypatch.setattr(cloud, "CLOUD", True)
+    monkeypatch.setattr(cloud, "ORIGIN", "https://test.invalid")
+    attempts = []
+    monkeypatch.setattr(accounts, "throttle", lambda req, key: attempts.append(key))
+    for c in (guest, studio, admin):
+        c.headers["Origin"] = cloud.ORIGIN
+    for c in (guest, studio):
+        assert c.post(route, json=body).status_code == 403
+    assert admin.post(route, json={"password": "wrong"}).status_code == 403
+    assert admin.post("/api/admin/qa-login/2", json=body).status_code == 403
+    result = admin.post(route, json=body)
+    assert result.json() == {"password": password}
+    assert result.headers["cache-control"] == "no-store"
+    assert attempts == ["qa-login:10"] * 3
+    with core.transaction() as db:
+        logs = db.execute("SELECT msg FROM logs").fetchall()
+        assert len(logs) == 1 and "#1" in logs[0]["msg"]
+        assert all(v not in logs[0]["msg"] for v in [password, admin_password, login])
+        db.execute("UPDATE users SET active=0 WHERE id=1")
+    assert admin.post(route, json=body).status_code == 403
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=1, is_qa=0 WHERE id=1")
+    assert admin.post(route, json=body).status_code == 403
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1, pw=? WHERE id=1", (core.hasher.hash("changed"),))
+    assert admin.post(route, json=body).status_code == 409
+    vault.unlink()
+    assert admin.post(route, json=body).status_code == 409

@@ -19,10 +19,11 @@ const garments = {
 
 export const groups = Object.keys(garments);
 export const genders = ["MEN", "WOMEN"];
-/** 의류 MEN, 의류 WOMEN처럼 분류와 성별을 함께 쓴다. */
-export const categories = groups.flatMap((group) =>
-  genders.map((gender) => `${group} ${gender}`),
-);
+/** 의류 MEN, 의류 WOMEN처럼 분류와 성별을 함께 쓴다. 키즈는 나누지 않는다. */
+export const categories = [
+  ...groups.flatMap((group) => genders.map((gender) => `${group} ${gender}`)),
+  "키즈",
+];
 
 export default function Category({ name }: { name: string }) {
   const [shape, details] =

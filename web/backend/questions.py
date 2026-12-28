@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Response
 
 from . import core, demo_catalog
-from .core import check, me, positive_id, public, require, string, tx
+from .core import check, is_qa, me, positive_id, public, require, string, tx
 
 router = APIRouter()
 STUDIO = "SELECT * FROM users WHERE id=? AND role='studio' AND active=1 AND review_status='approved'"
@@ -54,6 +54,7 @@ def ask(b: dict, u=Depends(me), db=Depends(tx)):
     sid = positive_id(b.get("studio"))
     studio = db.execute(STUDIO, (sid,)).fetchone()
     check(studio and public(studio).get("cover"))
+    require(is_qa(u) == is_qa(studio), "테스트 계정은 테스트 스튜디오에만 문의할 수 있습니다.")
     check(type(b.get("private")) is bool)
     waiting = db.execute(
         "SELECT COUNT(*) AS n FROM questions WHERE brand=? AND studio=? AND answer IS NULL",

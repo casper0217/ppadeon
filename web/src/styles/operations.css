@@ -1,5 +1,87 @@
+.line .qa-id, .qa-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.qa-id code, .qa-value code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  letter-spacing: 0;
+}
+.qa-id button, .qa-value button {
+  color: #204b90;
+  background: #edf4ff;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.qa-login {
+  width: min(440px, 92vw);
+  border: 0;
+  border-radius: 20px;
+  padding: 24px;
+  color: inherit;
+  box-shadow: 0 12px 48px #10243c24;
+  overflow-wrap: anywhere;
+}
+.qa-login::backdrop { background: #10243c66; }
+.qa-login h3 { margin: 0; }
+.qa-login form { margin-top: 20px; }
+.qa-login input { margin-top: 6px; }
+.qa-login form button { width: 100%; }
+.qa-login p, .qa-login [role="status"] {
+  font-size: 13px;
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.qa-login [role="status"]:empty { display: none; }
+.qa-value {
+  background: #f6f8fb;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 18px;
+  justify-content: space-between;
+  font-size: 14px;
+}
 .ops {
   margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.line button.ops-profile {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 8px;
+  margin: 8px 0;
+  color: #254d92;
+  background: #eff5ff;
+  font-size: 13px;
+  border-radius: 10px;
+  white-space: normal;
+}
+.ops-profile img {
+  width: 48px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.ops-links {
+  margin: 8px 0;
+  font-size: 13px;
+  color: #37587b;
+  font-weight: 500;
+}
+.ops-links summary {
+  cursor: pointer;
+}
+.line .ops-links span {
+  display: block;
+  padding-top: 6px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .ops .panel {

@@ -128,15 +128,16 @@ export default function Discover({
           {!page ? (
             <div className="exposure">
               {" "}
-              <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+              <img loading="lazy" src={works[start].src} alt={a.name + " 대표 촬영"} />
               <span aria-hidden="true">
                 ＋<small>F 2.8　 ISO 100　 1/250</small>
               </span>
             </div>
           ) : (
-            <img src={works[start].src} alt={a.name + " 대표 촬영"} />
+            <img loading="lazy" src={works[start].src} alt={a.name + " 대표 촬영"} />
           )}{" "}
-          <h3>{a.name} {a.isFictional && <small className="sampleBadge">가상</small>}</h3>
+          <h3>{a.name} {a.isFictional && <small className="sampleBadge">가상</small>}
+            {a.isQA && <small className="sampleBadge">테스트</small>}</h3>
           <p>{a.bio}</p>
         </button>
         {a.services?.length > 0 && (
@@ -184,6 +185,7 @@ export default function Discover({
         ).includes(normalize(query)),
     );
     if (home && !arr.length && !examples.length) return null;
+    if (!preview) arr.sort((a,b) => Number(!!a.isQA) - Number(!!b.isQA));
     if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
     return (
       <section>
@@ -228,7 +230,7 @@ export default function Discover({
         </div>
         {page !== "saved" && examples.length > 0 && (
           <div className="sampleInfo">
-            <span>{preview ? "가상 업체와 예시 사진으로 견적을 계산해 보세요. 실제 예약은 접수되지 않습니다." : "가상 스튜디오에서 견적 계산을 체험할 수 있습니다."}</span>
+            <span>{preview ? "가상 업체와 예시 사진으로 견적을 계산해 보세요. 실제 예약은 접수되지 않습니다." : members.some(a => a.isQA) ? "테스트 스튜디오는 QA 브랜드만 의뢰할 수 있습니다. 체험관에서는 로그인 없이 견적을 계산할 수 있습니다." : "가상 스튜디오에서 견적 계산을 체험할 수 있습니다."}</span>
             {members.length > 0 && <button onClick={() => { toggleExamples(!preview); shift(0); }}>
               {preview ? "입점 업체 보기" : "체험관 보기"}
             </button>}
