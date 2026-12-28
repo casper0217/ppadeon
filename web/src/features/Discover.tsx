@@ -1,5 +1,5 @@
 import PhotoExamples from "./PhotoExamples";
-import { useState as state } from "react";
+import { useEffect, useRef, useState as state } from "react";
 import {
   Search,
   Bookmark,
@@ -13,16 +13,31 @@ import Category from "../components/Category";
 import { api } from "../api";
 const normalize = (value: string) => value.toLowerCase().replace(/[.·\s]/g, "");
 const slides = [
-  ["브랜드의 첫인상,", "제품 촬영부터 다르게", "촬영 의뢰하기", 14, ""],
+  [
+    "브랜드의 첫인상,",
+    "제품 촬영부터 다르게",
+    "촬영 의뢰하기",
+    14,
+    "",
+    "스니커즈 제품 촬영",
+  ],
   [
     "우리 브랜드와 맞는",
     "스튜디오를 찾아보세요",
     "스튜디오 찾기",
-    16,
+    11,
     "explore",
+    "아우터 스트리트 룩북",
   ],
-  ["샘플 테스트부터", "컷별 검수까지 한곳에서", "이용방법 보기", 2, "guide"],
-];
+  [
+    "샘플 테스트부터",
+    "컷별 검수까지 한곳에서",
+    "이용방법 보기",
+    12,
+    "guide",
+    "진주 목걸이 제품 촬영",
+  ],
+] as const;
 
 export default function Discover({
   page,
@@ -44,7 +59,64 @@ export default function Discover({
   const [slide, move] = state(0),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
+  useEffect(() => {
+    if (page) return;
+    const timer = window.setTimeout(
+      () => move((slide + 1) % slides.length),
+      7_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [page, slide]);
+
   const s = slides[slide];
+  // The original demo labels both the outerwear and sneaker covers as 패션.
+  function matchesShortcut(studio) {
+    return (
+      cats.includes(studio.category) ||
+      (studio.category === "패션" &&
+        ((studio.cover === photo(11) && cats.includes("아우터")) ||
+          (studio.cover === photo(5) && cats.includes("신발"))))
+    );
+  }
+  const portfolio = studios.slice(4, 8).filter(matchesShortcut);
+  const recommendations = studios.filter(matchesShortcut);
+  // Keep portfolio cards out of the first recommendation row.
+  const featured = recommendations.filter(
+    (studio) => !portfolio.includes(studio),
+  );
+
+  const shutterBusy = useRef(false);
+
+  async function selectCategory(button: HTMLButtonElement, category: string) {
+    if (shutterBusy.current) return;
+    const iris = button.querySelector(".iris");
+    const flash = button.querySelector(".flash");
+    if (
+      iris &&
+      flash &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      shutterBusy.current = true;
+      const shutter = iris.animate(
+        [
+          { r: "29px", strokeWidth: 0 },
+          { r: "14.5px", strokeWidth: 29, offset: 0.32 },
+          { r: "29px", strokeWidth: 0 },
+        ],
+        250,
+      );
+      const light = flash.animate(
+        [{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 0 }],
+        { delay: 65, duration: 185, easing: "ease-out" },
+      );
+      await Promise.allSettled([shutter.finished, light.finished]);
+      shutterBusy.current = false;
+      if (!button.isConnected) return;
+    }
+    go("explore");
+    filter(category);
+  }
+
   function card(a) {
     const marked = saved.includes(a.id);
     return (
@@ -76,7 +148,7 @@ export default function Discover({
         >
           <Bookmark
             size={24}
-            fill={marked ? "#3366ff" : "#0002"}
+            fill={marked ? "#435f7d" : "#34496222"}
             color="white"
           />
         </button>
@@ -85,7 +157,7 @@ export default function Discover({
   }
   function list() {
     const home = !page;
-    let arr = studios.filter(
+    let arr = (home ? featured : studios).filter(
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
         (cat == "전체" || a.category == cat) &&
@@ -98,6 +170,7 @@ export default function Discover({
           ].join(" "),
         ).includes(normalize(query)),
     );
+    if (home && !arr.length) return null;
     if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
     return (
       <section>
@@ -156,7 +229,8 @@ export default function Discover({
                 <button
                   className={cat == c ? "active" : ""}
                   key={c}
-                  onClick={() => filter(c)}
+                  aria-pressed={cat === c}
+                  onClick={() => filter(cat === c ? "전체" : c)}
                 >
                   {c}
                 </button>
@@ -186,11 +260,7 @@ export default function Discover({
     return (
       <>
         <div className={"hero slide" + slide}>
-          <img
-            className="heroimg"
-            src={photo(s[3])}
-            alt="제품 촬영 포트폴리오"
-          />
+          <img className="heroimg" src={photo(s[3])} alt={s[5]} />
           <div className="copy">
             <small>PPADEON STUDIO</small>
             <h1>
@@ -206,40 +276,36 @@ export default function Discover({
           <div className="slider">
             <button
               aria-label="이전 배너"
-              onClick={() => move((slide + 2) % 3)}
+              onClick={() => move((slide + slides.length - 1) % slides.length)}
             >
               <ChevronLeft size={17} />
             </button>
-            {slide + 1} <span>/ 3</span>
+            {slide + 1} <span>/ {slides.length}</span>
             <button
               aria-label="다음 배너"
-              onClick={() => move((slide + 1) % 3)}
+              onClick={() => move((slide + 1) % slides.length)}
             >
               <ChevronRight size={17} />
             </button>
           </div>
         </div>
         <div className="shortcuts">
-          {cats.map((c, i) => (
+          {cats.map((c) => (
             <button
               key={c}
-              onClick={() => {
-                go("explore");
-                filter(c);
-              }}
+              onClick={(event) => selectCategory(event.currentTarget, c)}
             >
-              <Category i={i} />
-              {i ? c : "전체보기"}
+              <Category name={c} />
+              {c}
             </button>
           ))}
         </div>
         {studios.length > 0 && list()}
-        {studios.length <= 4 && <PhotoExamples />}
-        {studios.length > 4 ? (
+        {portfolio.length > 0 && (
           <section>
             <h2>촬영 포트폴리오</h2>
             <div className="grid">
-              {studios.slice(4, 8).map((a) => (
+              {portfolio.map((a) => (
                 <button
                   className="folio"
                   key={a.id}
@@ -253,7 +319,8 @@ export default function Discover({
               ))}
             </div>
           </section>
-        ) : (
+        )}
+        {studios.length <= 4 && (
           <section className="panel">
             <h3>스튜디오로 참여하기</h3>
             <p>

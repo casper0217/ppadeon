@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-42 -42 84 84">
+  <defs>
+    <linearGradient id="metal" x2=".7" y2="1">
+      <stop stop-color="#85888a"/>
+      <stop offset=".22" stop-color="#36383a"/>
+      <stop offset=".54" stop-color="#101113"/>
+      <stop offset=".84" stop-color="#505255"/>
+      <stop offset="1" stop-color="#1c1e20"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".63" cy=".75" r=".8">
+      <stop stop-color="#69757c"/>
+      <stop offset=".5" stop-color="#465058"/>
+      <stop offset=".83" stop-color="#59656d"/>
+      <stop offset="1" stop-color="#929da3"/>
+    </radialGradient>
+  </defs>
+  <circle r="41" fill="url(#metal)" stroke="#151618"/>
+  <circle r="39" fill="#202123" stroke="#0b0c0e" stroke-width="3"/>
+  <circle r="39" fill="none" stroke="#595c5e" stroke-width="2.6" pathLength="160" stroke-dasharray=".85 1.15"/>
+  <circle r="36" fill="none" stroke="#454749" stroke-width=".7"/>
+  <circle r="31.5" fill="#0b0c0e" stroke="url(#metal)" stroke-width="2"/>
+  <g fill="#e9ebed">
+    <path d="M-2.5-35.5h5L0-32Z"/>
+    <circle cy="34" r="1.1"/>
+  </g>
+  <circle r="28.5" fill="url(#glass)" stroke="#849096"/>
+</svg>

@@ -126,7 +126,9 @@ def transaction(*, history=False, read_only=False):
             ca.write_bytes(certificate.read_bytes())
             schemas = "ppadeon_chatbot_test, ppadeon_demo_app" if history else "ppadeon_demo_app"
         else:
-            dsn, ca, schemas = os.environ["PPA_DATABASE_URL"], "system", "ppadeon"
+            dsn = os.environ["PPA_DATABASE_URL"]
+            ca = Path(__file__).with_name("prod-ca-2021.crt")
+            schemas = "ppadeon"
         # Supavisor transaction pooling cannot retain session settings or prepared statements.
         with psycopg.connect(
             dsn,

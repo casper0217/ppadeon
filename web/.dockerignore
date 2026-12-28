@@ -7,3 +7,4 @@
 !backend/
 backend/*
 !backend/*.py
+!backend/prod-ca-2021.crt

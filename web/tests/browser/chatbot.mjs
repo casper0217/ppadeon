@@ -56,6 +56,13 @@ try {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/brand");
   await open.waitFor();
+  await page.getByRole("heading", { name: /제품 촬영부터 다르게/ }).waitFor();
+  await page.getByRole("heading", { name: /우리 브랜드와 맞는/ }).waitFor({ timeout: 10000 });
+  await page.locator(".shortcuts").getByRole("button", { name: "아우터", exact: true }).click();
+  await page.waitForURL(url => url.pathname === "/explore");
+  await page.getByRole("button", { name: "아우터", exact: true, pressed: true }).waitFor();
+  console.log("PASS team discover UI: automatic banner and category shortcut");
+  await page.goto("/explore");
   const bookmark = page.getByRole("button", { name: "스튜디오 온도 북마크" });
   await bookmark.click();
   await page.waitForURL(url => url.pathname === "/login");

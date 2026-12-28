@@ -4,7 +4,7 @@
 
 브랜드와 스튜디오가 **어떤 제품을 언제, 얼마에, 어떤 기준으로 촬영할지** 합의하고 결과물을 검수하는 웹 플랫폼입니다. 브랜드가 승인한 샘플을 본 촬영의 기준으로 삼고, 반려된 컷만 다시 제출해 최종 승인본을 내려받습니다.
 
-[웹 설치와 시연](web/README.md) · [스튜디오 작업 안내](docs/integration.md) · [Firebase·Supabase 배포](docs/deployment.md) · [데이터 이전](docs/postgresql.md) · [예시 사진 출처](web/PHOTOS.md)
+[팀 Git 작업 순서](docs/team-git.md) · [웹 설치와 시연](web/README.md) · [스튜디오 작업 안내](docs/integration.md) · [Firebase·Supabase 배포](docs/deployment.md) · [데이터 이전](docs/postgresql.md) · [예시 사진 출처](web/PHOTOS.md)
 
 > **현재 단계**　내부망에서는 SQLite와 로컬 사진 폴더를 사용합니다. 클라우드 배포용 설정과 코드는 준비했으며 실제 공개 서버와 연결하려면 프로젝트 설정과 검증이 필요합니다.
 
