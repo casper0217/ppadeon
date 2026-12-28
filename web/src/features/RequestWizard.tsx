@@ -14,6 +14,8 @@ import {
   type StudioPrices,
 } from "../components/ServicePrices";
 
+import { categoriesOf } from "../components/studio";
+
 type View = { label: string; count: number };
 type Product = { name: string; views: View[] };
 type Studio = StudioPrices & {
@@ -21,6 +23,7 @@ type Studio = StudioPrices & {
   name: string;
   cover: string;
   category: string;
+  categories?: string[];
   city: string;
 };
 type Props = {
@@ -144,7 +147,7 @@ export default function RequestWizard({
                 <option value="">스튜디오 선택</option>
                 {studios.map((s) => (
                   <option value={s.id} key={s.id}>
-                    {s.name} · {s.category} · {startingPrice(s)}
+                    {s.name} · {categoriesOf(s).join(", ")} · {startingPrice(s)}
                   </option>
                 ))}
               </select>
@@ -339,7 +342,9 @@ export default function RequestWizard({
               <div>
                 <b>{chosen.name}</b>
                 <p>
-                  {chosen.category} · {chosen.city}
+                  {[...categoriesOf(chosen), chosen.city]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
             </div>

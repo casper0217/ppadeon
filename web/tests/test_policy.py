@@ -698,3 +698,58 @@ def test_report_metadata_only(env):
     ):
         assert text in content
     assert "버전 확인 필요" not in content
+
+
+def test_demo_catalog_and_multiple_categories(env):
+    from collections import Counter
+
+    from backend.demo_catalog import CATEGORIES
+
+    core, client = env
+    studios = client().get("/api/state").json()["studios"]
+    ids = {s["id"] for s in studios}
+    assert ids.isdisjoint(range(101, 107))
+    for uid in (107, 138):
+        assert uid in ids
+        account = client()
+        assert account.post("/api/auth", json={"mode": "demo", "id": uid}).status_code == 200
+        user = account.get("/api/state").json()["user"]
+        assert user["id"] == uid and user["role"] == "studio"
+    counts = Counter(c for row in studios for c in row["categories"])
+    assert set(counts) == set(CATEGORIES)
+    assert all(8 <= n <= 10 for n in counts.values())
+    public = core.ROOT / "public"
+    for row in studios:
+        photos = [row["cover"], *row["gallery"]]
+        assert 1 <= len(row["categories"]) <= 3
+        assert len(photos) == len(row["workCategories"]) == len(row["workShots"])
+        offered = {rate["specialty"] for rate in row["services"]}
+        assert "모델컷" not in row["workShots"] or "모델컷" in offered
+        assert all((public / p.lstrip("/")).is_file() for p in photos)
+
+    s = client(1)
+    mine = s.get("/api/state").json()["user"]
+    body = {
+        "activityName": "스튜디오 온도",
+        "bio": "소개",
+        "services": mine["services"],
+        "photo": mine["cover"],
+        "gallery": mine["gallery"],
+        "categories": ["상의", "가방"],
+        "workCategories": ["상의", "가방", "가방"],
+    }
+    for invalid in [
+        {"categories": []},
+        {"categories": ["상의", "상의"]},
+        {"categories": ["상의", "가방", "신발", "팬츠"]},
+        {"categories": "상의"},
+        {"workCategories": ["상의"]},
+        {"workCategories": ["상의", "가방", "신발"]},
+    ]:
+        assert s.post("/api/profile", json={**body, **invalid}).status_code == 400
+    assert s.post("/api/profile", json=body).status_code == 200
+    saved = s.get("/api/state").json()["user"]
+    assert saved["category"] == "상의" and saved["categories"] == ["상의", "가방"]
+    assert saved["workCategories"] == body["workCategories"]
+    core.init()  # Restart keeps a tester's edits.
+    assert s.get("/api/state").json()["user"]["categories"] == ["상의", "가방"]

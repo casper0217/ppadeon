@@ -158,8 +158,8 @@ try {
   }
   console.log("PASS two-column recommendation cards send the original four questions");
 
-  const studios = await ask("뷰티 촬영 스튜디오 추천해줘");
-  assert.deepEqual(studios.actions.filter((action) => action.studioId).map((action) => action.studioId), [1, 8]);
+  const studios = await ask("원피스 촬영 스튜디오 추천해줘");
+  assert.deepEqual(studios.actions.filter((action) => action.studioId).map((action) => action.studioId), [122, 1, 129]);
   await button("스튜디오 온도에 견적 문의하기").waitFor();
   await mkdir("../evidence", { recursive: true });
   await page.screenshot({ path: "../evidence/brand-chatbot.png" });

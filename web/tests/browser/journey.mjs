@@ -54,7 +54,11 @@ try {
     extraHTTPHeaders: { "x-ppadeon": "web" },
   });
   assert.equal(
-    (await adminSession.request.post("/api/auth", { data: { mode: "demo", id: 10 } })).status(),
+    (
+      await adminSession.request.post("/api/auth", {
+        data: { mode: "demo", id: 10 },
+      })
+    ).status(),
     200,
   );
   const toggleBrand = async (active) => {
@@ -193,8 +197,18 @@ try {
   await switchTo("브랜드");
   await toggleBrand(1);
   await p.getByText("구독 복구 후 샘플을 검수할 수 있습니다.").waitFor();
-  assert.equal(await p.getByRole("button", { name: "샘플 승인", exact: true }).isDisabled(), true);
-  assert.equal(await p.getByRole("button", { name: "샘플 수정 요청", exact: true }).isDisabled(), true);
+  assert.equal(
+    await p
+      .getByRole("button", { name: "샘플 승인", exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert.equal(
+    await p
+      .getByRole("button", { name: "샘플 수정 요청", exact: true })
+      .isDisabled(),
+    true,
+  );
   await toggleBrand(0);
   await click("샘플 승인");
   await switchTo("스튜디오");
@@ -328,8 +342,16 @@ try {
   }
   await toggleBrand(1);
   await p.getByText("구독 복구 후 이 컷을 검수할 수 있습니다.").waitFor();
-  assert.equal(await p.getByRole("button", { name: "이 컷 승인", exact: true }).isDisabled(), true);
-  assert.equal(await p.getByRole("button", { name: "반려", exact: true }).isDisabled(), true);
+  assert.equal(
+    await p
+      .getByRole("button", { name: "이 컷 승인", exact: true })
+      .isDisabled(),
+    true,
+  );
+  assert.equal(
+    await p.getByRole("button", { name: "반려", exact: true }).isDisabled(),
+    true,
+  );
   await toggleBrand(0);
   await click("이 컷 승인");
   await wait();
@@ -469,6 +491,10 @@ try {
   assert.equal(await p.locator("[name=activityName]").inputValue(), "");
   await fill("activityName", "테스트 촬영실");
   await fill("city", "경기 성남시");
+  await p.getByLabel("상의", { exact: true }).check();
+  await p.getByLabel("팬츠", { exact: true }).check();
+  await p.getByLabel("가방", { exact: true }).check();
+  assert.ok(await p.getByLabel("신발", { exact: true }).isDisabled());
   await p.getByLabel("고스트컷", { exact: true }).check();
   await p.getByLabel("영상촬영·기획", { exact: true }).check();
   await p.getByLabel("고스트컷 판매 금액").fill("18000");
@@ -494,6 +520,7 @@ try {
         fullPage: true,
       });
   }
+  await p.getByLabel("사진 2 의류 종류").selectOption("가방");
   await click("저장하고 공개하기");
   await p.waitForURL("**/studio");
   await click("입점 정보 관리");
@@ -516,6 +543,19 @@ try {
       .evaluate((el) => el.complete && el.naturalWidth > 0),
     true,
   );
+  await p.locator(".modal .close").click();
+  await p.locator(".logo").click();
+  for (const category of ["상의", "팬츠", "가방"]) {
+    await p.locator(".shortcuts").getByText(category, { exact: true }).click();
+    await p.locator(".card").filter({ hasText: "테스트 촬영실" }).waitFor();
+    assert.ok((await p.locator(".card").count()) >= 9);
+    await p.locator(".logo").click();
+  }
+  await p.locator(".photoExamples .folio").nth(2).click();
+  const maker = await p.locator(".studioLink").innerText();
+  await p.locator(".studioLink").click();
+  await p.locator(".modal").getByRole("heading", { name: maker }).waitFor();
+  await p.locator(".modal").getByText("촬영 의뢰하기").waitFor();
   console.log(
     "PASS: quote, sample, delivery, partial revision, approved downloads",
   );

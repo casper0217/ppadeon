@@ -1,4 +1,6 @@
 import PhotoExamples from "./PhotoExamples";
+import StudioWorks from "./StudioWorks";
+import { categoriesOf, worksOf } from "../components/studio";
 import { useEffect, useRef, useState as state } from "react";
 import {
   Search,
@@ -69,22 +71,6 @@ export default function Discover({
   }, [page, slide]);
 
   const s = slides[slide];
-  // The original demo labels both the outerwear and sneaker covers as 패션.
-  function matchesShortcut(studio) {
-    return (
-      cats.includes(studio.category) ||
-      (studio.category === "패션" &&
-        ((studio.cover === photo(11) && cats.includes("아우터")) ||
-          (studio.cover === photo(5) && cats.includes("신발"))))
-    );
-  }
-  const portfolio = studios.slice(4, 8).filter(matchesShortcut);
-  const recommendations = studios.filter(matchesShortcut);
-  // Keep portfolio cards out of the first recommendation row.
-  const featured = recommendations.filter(
-    (studio) => !portfolio.includes(studio),
-  );
-
   const shutterBusy = useRef(false);
 
   async function selectCategory(button: HTMLButtonElement, category: string) {
@@ -119,12 +105,23 @@ export default function Discover({
 
   function card(a) {
     const marked = saved.includes(a.id);
+    // 분야를 고르면 그 분야의 작업 사진을 보여 준다.
+    const works = worksOf(a);
+    const start = Math.max(
+      0,
+      page ? works.findIndex((w) => w.category === cat) : 0,
+    );
     return (
       <article key={a.id}>
-        <button className="card" onClick={() => dialog("detail", a)}>
-          <img src={a.cover} alt={a.name + " 대표 촬영"} />
+        <button
+          className="card"
+          onClick={() => dialog("detail", { ...a, start })}
+        >
+          <img src={works[start].src} alt={a.name + " 대표 촬영"} />
           <h3>{a.name}</h3>
-          <span>{[a.category, a.city].filter(Boolean).join(" · ")}</span>
+          <span>
+            {[...categoriesOf(a), a.city].filter(Boolean).join(" · ")}
+          </span>
           {a.services?.length > 0 && (
             <span className="specialtySummary">
               {a.services.map((r) => r.specialty).join(" · ")}
@@ -157,15 +154,15 @@ export default function Discover({
   }
   function list() {
     const home = !page;
-    let arr = (home ? featured : studios).filter(
+    let arr = studios.filter(
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
-        (cat == "전체" || a.category == cat) &&
+        (cat == "전체" || categoriesOf(a).includes(cat)) &&
         normalize(
           [
             a.name,
             a.city,
-            a.category,
+            ...categoriesOf(a),
             ...(a.services || []).map((r) => r.specialty),
           ].join(" "),
         ).includes(normalize(query)),
@@ -238,6 +235,11 @@ export default function Discover({
             </div>
           </>
         )}
+        {!home && arr.length > 0 && (
+          <p className="hint" aria-live="polite">
+            {cat === "전체" ? "" : cat + " 촬영 "}스튜디오 {arr.length}곳
+          </p>
+        )}
         <div className="grid">
           {(home
             ? [...arr.slice(row), ...arr.slice(0, row)].slice(0, 4)
@@ -301,24 +303,14 @@ export default function Discover({
           ))}
         </div>
         {studios.length > 0 && list()}
-        {portfolio.length > 0 && (
-          <section>
-            <h2>촬영 포트폴리오</h2>
-            <div className="grid">
-              {portfolio.map((a) => (
-                <button
-                  className="folio"
-                  key={a.id}
-                  onClick={() => dialog("detail", a)}
-                >
-                  <img src={a.cover} />
-                  <b>
-                    {a.category} 촬영 · {a.name}
-                  </b>
-                </button>
-              ))}
-            </div>
-          </section>
+        {studios.length ? (
+          <StudioWorks
+            studios={studios}
+            cats={cats}
+            openStudio={(a, start) => dialog("detail", { ...a, start })}
+          />
+        ) : (
+          <PhotoExamples />
         )}
         {studios.length <= 4 && (
           <section className="panel">
@@ -345,9 +337,9 @@ export default function Discover({
       {list()}
       {page === "explore" &&
         !query.trim() &&
-        !studios.some((a) => cat === "전체" || cat === a.category) && (
-          <PhotoExamples key={cat} category={cat} />
-        )}
+        !studios.some(
+          (a) => cat === "전체" || categoriesOf(a).includes(cat),
+        ) && <PhotoExamples key={cat} category={cat} />}
     </>
   ) : (
     homepage()

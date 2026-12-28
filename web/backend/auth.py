@@ -9,7 +9,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cloud
+from . import cloud, demo_catalog
 from .core import (
     COOKIE,
     DEMO,
@@ -59,7 +59,7 @@ class Login(BaseModel):
     role: Literal["brand", "studio"] | None = None
     name: str | None = Field(None, max_length=40)
     agree: bool = False
-    id: int | None = Field(None, ge=1, le=106)
+    id: int | None = Field(None, ge=1, le=max(demo_catalog.STUDIO_IDS))
 
 
 class PasswordChange(BaseModel):
@@ -135,12 +135,14 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
         res.delete_cookie(COOKIE)
         return
     if b.mode == "demo":
-        require(DEMO)
+        require(DEMO and not cloud.postgres())
+        # IDs 101-106 are reserved for password-protected chat viewers.
+        role = "studio" if b.id in demo_catalog.STUDIO_IDS else {9: "brand", 10: "admin"}.get(b.id)
+        require(role is not None)
         user = db.execute(
-            """SELECT * FROM users WHERE id=? AND id BETWEEN 1 AND 10
-               AND role IN ('brand','studio','admin') AND email IS NULL
+            """SELECT * FROM users WHERE id=? AND role=? AND email IS NULL
                AND NOT EXISTS(SELECT 1 FROM social_accounts WHERE uid=users.id)""",
-            (b.id,),
+            (b.id, role),
         ).fetchone()
         require(user)
     elif b.mode == "demo_viewer":

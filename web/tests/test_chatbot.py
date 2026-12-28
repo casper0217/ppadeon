@@ -455,7 +455,7 @@ def test_chatbot_essential_feature_actions(tmp_path, monkeypatch):
 
     studio = brand.post(
         "/api/chatbot",
-        json={"message": "뷰티 스튜디오 추천하고 견적 문의 연결해줘"},
+        json={"message": "원피스 스튜디오 추천하고 견적 문의 연결해줘"},
     )
     assert studio.status_code == 200, studio.text
     assert "스튜디오 온도" in captured["instructions"]

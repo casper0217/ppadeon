@@ -342,6 +342,8 @@ def _studio_summary(row) -> dict:
         "id": studio["id"],
         "name": _clean(studio.get("name"), 40),
         "category": _clean(studio.get("category"), 40),
+        "categories": [_clean(c, 40) for c in studio["categories"][:10] if isinstance(c, str)]
+        if isinstance(studio.get("categories"), list) else [],
         "city": _clean(studio.get("city"), 40),
         "startingPrice": studio.get("price") if isinstance(studio.get("price"), (int, float)) and not isinstance(studio.get("price"), bool) else None,
         "services": [
@@ -361,7 +363,8 @@ def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
     text = re.sub(r"\s+", "", message.lower())
     scored = []
     for studio in studios:
-        terms = [studio["name"], studio["category"], studio["city"]]
+        terms = [studio["name"], studio["city"]]
+        terms += sorted({studio["category"], *studio.get("categories", [])})
         terms += [service["specialty"] for service in studio["services"]]
         score = sum(
             1 for term in terms if term and re.sub(r"\s+", "", term.lower()) in text

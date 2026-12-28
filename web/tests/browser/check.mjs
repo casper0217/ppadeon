@@ -10,13 +10,13 @@ try {
   if (!studios.length) {
     await p.locator(".photoExamples .folio img").first().waitFor();
     const images = p.locator(".photoExamples .folio img");
-    if ((await images.count()) !== 8) throw Error("Missing sample photos");
+    if ((await images.count()) !== 3) throw Error("Missing sample photos");
     await images.evaluateAll((list) =>
       Promise.all(list.map((img) => img.decode())),
     );
     await images.first().click();
     await p.getByRole("button", { name: "다음 사진" }).click();
-    await p.locator("dialog[open] img[alt='스트리트 룩북']").waitFor();
+    await p.locator("dialog[open] img[alt='운동화 · 컬러 배경']").waitFor();
     await p.keyboard.press("Escape");
   }
   await p.screenshot({ path: "data/desktop.png", fullPage: true });
@@ -28,8 +28,8 @@ try {
   await p.setViewportSize({ width: 390, height: 850 });
   await p.screenshot({ path: "data/mobile.png" });
   if (!studios.length) {
-    await p.locator(".shortcuts").getByText("뷰티").click();
-    await p.getByRole("heading", { name: "뷰티 촬영 예시" }).waitFor();
+    await p.locator(".shortcuts").getByText("신발", { exact: true }).click();
+    await p.getByRole("heading", { name: "신발 촬영 예시" }).waitFor();
     if ((await p.locator(".photoExamples .folio").count()) !== 2)
       throw Error("Category mismatch");
     await p.locator(".logo").click();

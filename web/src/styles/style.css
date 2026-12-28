@@ -1073,6 +1073,32 @@ main section > small {
   font-size: 14px;
   text-align: center;
 }
+.hint {
+  margin: 10px 0 0;
+}
+.moreWorks {
+  display: flex;
+  margin: 28px auto 0;
+}
+.photoExamples .workBy > div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 0;
+}
+.workBy small {
+  color: #687180;
+}
+.photoExamples dialog .studioLink {
+  color: var(--blue);
+  font-size: 18px;
+  font-weight: 700;
+  padding: 4px 8px;
+  gap: 2px;
+}
+.studioLink:hover {
+  text-decoration: underline;
+}
 body:has(.photoExamples dialog[open]) {
   overflow: hidden;
 }

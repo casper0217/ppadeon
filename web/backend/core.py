@@ -10,7 +10,7 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request
 
-from . import cloud
+from . import cloud, demo_catalog
 
 hasher = PasswordHasher()
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,16 +37,6 @@ SPECIALTIES = (
     "스냅촬영",
 )
 PRICE_UNITS = ("컷", "건", "시간")
-catalog = [
-    ("스튜디오 온도", "뷰티", "서울 성동구", 1, 150000),
-    ("포커스 랩", "패션", "서울 마포구", 11, 180000),
-    ("테이블 노트", "푸드", "서울 용산구", 9, 120000),
-    ("오브제 서울", "리빙", "서울 강남구", 13, 200000),
-    ("데일리 무드", "패션", "서울 성동구", 5, 220000),
-    ("루아 스튜디오", "주얼리", "경기 성남시", 12, 180000),
-    ("포인트 스냅", "디지털", "서울 서초구", 8, 130000),
-    ("코스메 랩", "뷰티", "서울 강서구", 2, 160000),
-]
 
 
 def connect():
@@ -120,22 +110,23 @@ def init():
                 "CREATE TABLE IF NOT EXISTS bookmarks(uid INTEGER, studio INTEGER, PRIMARY KEY(uid,studio))"
             )
         if DEMO and not cloud.postgres():
-            for i, (name, cat, city, pic, price) in enumerate(catalog, 1):
+            for uid, name, profile in demo_catalog.profiles():
                 db.execute(
                     "INSERT OR IGNORE INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
-                    (
-                        i,
-                        name,
-                        encode(
-                            dict(
-                                category=cat,
-                                city=city,
-                                cover=f"/photos/{pic}.webp",
-                                price=price,
-                            )
-                        ),
-                    ),
+                    (uid, name, encode(profile)),
                 )
+                # Refresh untouched v2.4 samples; keep studios edited by a tester.
+                row = db.execute(
+                    "SELECT profile FROM users WHERE id=?", (uid,)
+                ).fetchone()
+                if (
+                    uid <= 8
+                    and not {"services", "categories"} & decode(row["profile"]).keys()
+                ):
+                    db.execute(
+                        "UPDATE users SET name=?,profile=? WHERE id=?",
+                        (name, encode(profile), uid),
+                    )
             db.execute(
                 "INSERT OR IGNORE INTO users(id,name,role) VALUES(9,'모노 브랜드','brand'),(10,'운영팀','admin')"
             )
