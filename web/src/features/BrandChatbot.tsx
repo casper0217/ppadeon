@@ -175,10 +175,12 @@ export default function BrandChatbot({
 
   async function send(text: string, quickAction?: QuickAction) {
     const message = text.trim();
-    if (!message || busy || sendingRef.current || (!quickAction && pendingRecovery && !allowNewQuestion)) return;
+    if (!message || busy || sendingRef.current) return;
     const retryKey = quickAction ?? "free";
     const previous = retryQuestions.current[retryKey];
-    const requestId = previous?.message === message ? previous.id : crypto.randomUUID();
+    const retryId = previous?.message === message ? previous.id : undefined;
+    if (!quickAction && pendingRecovery && !allowNewQuestion && !retryId) return;
+    const requestId = retryId ?? crypto.randomUUID();
     const pendingEntry = quickAction ? "" : requestId;
     if (pendingEntry) {
       setAllowNewQuestion(false);
