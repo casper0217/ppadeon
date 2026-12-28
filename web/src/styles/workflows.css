@@ -16,8 +16,8 @@
   font-size: 14px;
   white-space: nowrap;
   padding-bottom: 13px;
-  border-bottom: 3px solid #315ff4;
-  color: #315ff4;
+  border-bottom: 3px solid #435f7d;
+  color: #435f7d;
 }
 .steps b {
   display: grid;
@@ -26,18 +26,18 @@
   height: 22px;
   color: white;
   border-radius: 50%;
-  background: #315ff4;
+  background: #435f7d;
 }
 button:disabled {
   cursor: default;
   opacity: 0.5;
 }
 .steps button:disabled {
-  color: #555f73;
-  border-color: #dfe4ed;
+  color: #50647b;
+  border-color: #d6dee7;
 }
 .steps button:disabled b {
-  background: #808a99;
+  background: #899aaf;
 }
 .sku,
 .quoteValue {
@@ -45,8 +45,8 @@ button:disabled {
   gap: 12px;
   padding: 18px;
   border-radius: 14px;
-  background: #f6f8fc;
-  border: 1px solid #e9edf6;
+  background: #f5f8fb;
+  border: 1px solid #e2e8ef;
   font-size: 15px;
 }
 .viewRow input[type="number"] {
@@ -54,10 +54,10 @@ button:disabled {
 }
 .viewRow button {
   padding: 8px;
-  color: #687387;
+  color: #5e6e81;
 }
 .sku .subaction {
-  color: #315ff4;
+  color: #435f7d;
   justify-self: start;
   font-size: 14px;
 }
@@ -65,13 +65,13 @@ button:disabled {
   flex-wrap: wrap;
 }
 .wizardFoot {
-  border-top: 1px solid #ebedf2;
+  border-top: 1px solid #e2e8ef;
   padding-top: 18px;
 }
 .wizardFoot > b,
 .review b,
 .quoteValue strong {
-  color: #2453e1;
+  color: #435f7d;
 }
 .studioMini img {
   width: 72px;
@@ -98,7 +98,7 @@ button:disabled {
 .review progress {
   width: 100%;
   height: 7px;
-  accent-color: #315ff4;
+  accent-color: #435f7d;
 }
 .thumbs {
   margin: 18px 0 24px;
@@ -112,11 +112,11 @@ button:disabled {
   text-align: left;
   border-radius: 11px;
   padding: 8px;
-  border: 1px solid #dce0ea;
+  border: 1px solid #d6dee7;
 }
 .thumbs button[aria-pressed="true"] {
-  border-color: #315ff4;
-  background: #f4f7ff;
+  border-color: #435f7d;
+  background: #eaf0f6;
 }
 .thumbs img {
   width: 40px;
@@ -126,7 +126,7 @@ button:disabled {
 }
 .thumbs small {
   display: block;
-  color: #66748b;
+  color: #5e6e81;
   margin-top: 4px;
 }
 .compare {
@@ -143,7 +143,7 @@ button:disabled {
   width: 100%;
   aspect-ratio: 1;
   object-fit: contain;
-  background: #f6f7fa;
+  background: #f5f8fb;
   border-radius: 10px;
 }
 .comparisonPhoto span {
@@ -258,13 +258,13 @@ button:disabled {
 .portfolio h3 span {
   float: right;
   font-size: 13px;
-  color: #697385;
+  color: #5e6e81;
   font-weight: 500;
   line-height: 1.6;
 }
 .portfolio .panel p:not(.warn) {
   font-size: 14px;
-  color: #586476;
+  color: #50647b;
   line-height: 1.55;
 }
 .portfolio .studioMeta,
@@ -296,8 +296,8 @@ button:disabled {
 }
 .specialties label:has(:checked) {
   border-color: var(--blue);
-  background: #f3f7ff;
-  color: #2357d3;
+  background: #eaf0f6;
+  color: #435f7d;
 }
 .portfolio textarea {
   min-height: 120px;
@@ -310,8 +310,8 @@ button:disabled {
 .servicePrices {
   border-radius: 12px;
   font-size: 14px;
-  background: #f5f8fc;
-  color: #536178;
+  background: #f5f8fb;
+  color: #50647b;
   padding: 18px;
 }
 .priceHint {
@@ -333,7 +333,7 @@ button:disabled {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #586476;
+  color: #50647b;
 }
 .rateEdit div input[type="text"] {
   text-align: right;
@@ -352,7 +352,7 @@ button:disabled {
 .servicePrices dd {
   margin: 0;
   font-weight: 700;
-  color: #1c2944;
+  color: #394f68;
 }
 .studioBio {
   white-space: pre-wrap;
@@ -360,7 +360,7 @@ button:disabled {
 }
 .card .specialtySummary {
   display: block;
-  color: #325fb9;
+  color: #435f7d;
   margin-top: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -409,8 +409,8 @@ button:disabled {
   gap: 10px;
   justify-items: center;
   color: var(--blue);
-  border: 2px dashed #bccdf6;
-  background: #f6f9ff;
+  border: 2px dashed #899aaf;
+  background: #f5f8fb;
 }
 .galleryEdit label:focus-within {
   outline: 3px solid var(--blue);
@@ -441,7 +441,7 @@ button:disabled {
   position: absolute;
   bottom: 10px;
   left: 8px;
-  background: #1b243ca8;
+  background: #39526da8;
   color: white;
   border-radius: 7px;
   padding: 7px 9px;

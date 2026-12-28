@@ -6,9 +6,9 @@ body {
 }
 :root {
   font-family: "Pretendard Variable", sans-serif;
-  color: #17191d;
-  --blue: #315ff4;
-  --line: #e6e8ec;
+  color: #394f68;
+  --blue: #435f7d;
+  --line: #e2e8ef;
   letter-spacing: -0.025em;
   word-break: keep-all;
 }
@@ -76,10 +76,10 @@ nav,
   gap: 6px;
   line-height: 1;
 }
-.logo svg {
+.logo img {
   width: 32px;
-  height: 32px;
-  color: var(--blue);
+  height: auto;
+  flex-shrink: 0;
 }
 nav {
   gap: 34px;
@@ -106,14 +106,14 @@ nav button {
   padding: 11px 16px;
   font-size: 15px;
   font-weight: 660;
-  background: #f2f4f7;
+  background: #eff3f8;
 }
 .join,
 .studio,
 .account {
   font-size: 14px;
   padding: 9px 14px;
-  border: 1px solid #dce0e6;
+  border: 1px solid #d6dee7;
   background: white;
 }
 .join,
@@ -121,7 +121,7 @@ nav button {
 .soft,
 .tabs .active {
   color: var(--blue);
-  background: #eef4ff;
+  background: #eaf0f6;
   border-color: transparent;
 }
 .studio {
@@ -139,7 +139,7 @@ main {
   overflow: hidden;
   position: relative;
   border-radius: 20px;
-  background: linear-gradient(110deg, #f5f4f1, #dedbd6 63%, #d6d4cf);
+  background: linear-gradient(110deg, #f6f6f5, #e3e4e4 63%, #d6d8d9);
   isolation: isolate;
 }
 .heroimg {
@@ -154,21 +154,21 @@ main {
   z-index: -1;
 }
 .slide1 {
-  background: #ccc8bd;
-}
-.slide1 img {
-  height: 208%;
-  top: -53%;
-  width: 38%;
-  right: 8%;
-  transform: rotate(9deg);
+  background: #c8cbcc;
 }
 .slide2 {
-  background: #f2e2e4;
+  background: #e9ebeb;
 }
+.slide1 img,
 .slide2 img {
+  inset: 0 0 0 auto;
+  width: 54%;
+  height: 100%;
   transform: none;
-  object-position: center 40%;
+  mask-image: linear-gradient(to right, transparent, black 28%);
+}
+.slide1 img {
+  object-position: center 35%;
 }
 .copy {
   position: absolute;
@@ -180,7 +180,7 @@ main {
   font-size: 12px;
   letter-spacing: 2px;
   font-weight: 760;
-  color: #565450;
+  color: #50647b;
 }
 h1 {
   font-size: clamp(32px, 3.4vw, 43px);
@@ -191,7 +191,7 @@ h1 {
 }
 .copy button {
   color: white;
-  background: #1a1b1f;
+  background: #394f68;
   border-radius: 30px;
   padding: 13px 21px;
   font-size: 15px;
@@ -210,7 +210,7 @@ h1 {
   font-size: 13px;
   font-weight: 650;
   color: white;
-  background: #15171c75;
+  background: #39526d75;
   border-radius: 35px;
   padding: 5px 6px;
 }
@@ -223,17 +223,19 @@ h1 {
 }
 .shortcuts {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   margin: 34px 1% 52px;
 }
 .shortcuts button {
+  color: #464e54;
   flex-direction: column;
   font-size: 15px;
   gap: 9px;
 }
 .shortcuts svg {
+  background: url("../components/lens-ring.svg") center / contain no-repeat;
   transition: 0.2s;
-  filter: drop-shadow(0 4px 4px #17246c10);
+  filter: drop-shadow(0 4px 4px #39526d10);
 }
 .shortcuts button:hover svg {
   transform: translateY(-4px);
@@ -261,7 +263,7 @@ h4 {
 .round {
   width: 33px;
   height: 33px;
-  border: 1px solid #dfe1e5;
+  border: 1px solid #d6dee7;
   border-radius: 50%;
 }
 .round svg {
@@ -269,7 +271,7 @@ h4 {
 }
 .more {
   font-size: 15px;
-  color: #626772;
+  color: #5e6e81;
   gap: 4px;
   margin-right: 4px;
 }
@@ -315,12 +317,12 @@ article,
   gap: 7px;
   font-size: 14px;
   font-weight: 480;
-  color: #737781;
+  color: #5e6e81;
 }
 .card i {
   height: 3px;
   width: 3px;
-  background: #b9bec6;
+  background: #b9bdbe;
   border-radius: 10px;
 }
 .card strong {
@@ -332,7 +334,7 @@ article,
   position: absolute;
   top: 12px;
   right: 12px;
-  filter: drop-shadow(0 1px 3px #0004);
+  filter: drop-shadow(0 1px 3px #34496244);
 }
 .folio {
   display: grid;
@@ -343,7 +345,7 @@ article,
 footer {
   padding: 35px 0;
   border-top: 1px solid var(--line);
-  color: #707581;
+  color: #5e6e81;
   font-size: 14px;
   margin-top: 65px;
 }
@@ -360,7 +362,7 @@ input:not([type="checkbox"]),
 select,
 textarea {
   background: white;
-  border: 1px solid #dce0e7;
+  border: 1px solid #d6dee7;
   padding: 12px;
   border-radius: 9px;
   min-width: 0;
@@ -401,7 +403,7 @@ form > * {
   display: flex;
   align-items: center;
   gap: 15px;
-  border: 1px solid #dfe3eb;
+  border: 1px solid #d6dee7;
   margin: 25px 0 18px;
   padding: 6px 18px;
   border-radius: 13px;
@@ -433,14 +435,14 @@ form > * {
 }
 .primary:hover,
 .actions .primary:hover {
-  background: #164ae0;
+  background: #344962;
   color: white;
 }
 .veil,
 .busy {
   position: fixed;
   inset: 0;
-  background: #11182766;
+  background: #39526d66;
   display: grid;
   place-items: center;
   z-index: 10;
@@ -466,7 +468,7 @@ body:has(.veil) {
   width: min(440px, 94vw);
   max-height: 92dvh;
   overflow: auto;
-  box-shadow: 0 14px 48px #0002;
+  box-shadow: 0 14px 48px #34496222;
 }
 .modal.wide {
   width: min(680px, 94vw);
@@ -529,7 +531,7 @@ summary {
 }
 .line span,
 p {
-  color: #565d69;
+  color: #50647b;
 }
 p {
   white-space: pre-wrap;
@@ -544,7 +546,7 @@ p {
 }
 em {
   font-size: 14px;
-  background: #eef3ff;
+  background: #eaf0f6;
   color: var(--blue);
   padding: 6px 12px;
   border-radius: 7px;
@@ -553,7 +555,7 @@ em {
 }
 .empty {
   text-align: center;
-  background: #f7f8fb;
+  background: #f5f8fb;
   border-radius: 16px;
   padding: 75px 20px;
 }
@@ -567,7 +569,7 @@ em {
 }
 .toast {
   padding: 16px 22px;
-  background: #282931;
+  background: #394f68;
   color: white;
   position: fixed;
   bottom: 32px;
@@ -605,7 +607,7 @@ em {
   font-size: 14px;
   border-bottom: 4px solid var(--line);
   padding: 10px 0;
-  color: #81848e;
+  color: #5e6e81;
 }
 .progress .done {
   color: var(--blue);
@@ -630,7 +632,7 @@ details {
   display: flex;
   width: 100%;
   flex-direction: column;
-  color: #616773;
+  color: #5e6e81;
   margin: 15px 0;
   font-size: 13px;
 }
@@ -638,16 +640,22 @@ details {
   width: 100%;
   max-height: 300px;
   object-fit: contain;
-  background: #f6f7fa;
+  background: #f5f8fb;
   border-radius: 10px;
 }
 .zoom {
-  background: #000c;
+  background: #344962cc;
 }
 .zoom img {
   max-width: 95vw;
   max-height: 93vh;
   cursor: zoom-out;
+}
+@media (max-width: 1050px) {
+  .shortcuts {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    row-gap: 19px;
+  }
 }
 @media (max-width: 980px) {
   .bar,
@@ -675,7 +683,7 @@ details {
   .logo {
     font-size: 23px;
   }
-  .logo svg {
+  .logo img {
     width: 27px;
   }
   .right .menu {
@@ -703,7 +711,7 @@ details {
     top: 60px;
     background: white;
     padding: 22px;
-    box-shadow: 0 12px 16px #0001;
+    box-shadow: 0 12px 16px #34496211;
   }
   main {
     padding-top: 18px;
@@ -717,17 +725,17 @@ details {
     height: 135%;
   }
   .shortcuts {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 19px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 19px 0;
     margin: 24px 0 36px;
   }
   .shortcuts button {
-    font-size: 13px;
+    font-size: clamp(10px, 2.95vw, 13px);
     gap: 4px;
   }
   .shortcuts svg {
-    width: 44px;
-    height: 44px;
+    width: min(16vw, 68px);
+    height: auto;
   }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -788,16 +796,10 @@ details {
     transform: rotate(6deg);
     object-fit: cover;
   }
-  .slide1 img {
-    right: -7%;
-    height: 150%;
-    width: 54%;
-    top: -24%;
-  }
+  .slide1 img,
   .slide2 img {
-    object-fit: cover;
-    width: 50%;
-    right: -4%;
+    width: 46%;
+    mask-image: linear-gradient(to right, transparent, black 40%);
   }
   .round {
     display: none;
@@ -841,7 +843,7 @@ main:has(#summary) section {
 }
 .workspace small,
 main section > small {
-  color: #606b80;
+  color: #5e6e81;
   font-size: 15px;
   display: block;
   margin-bottom: 7px;
@@ -850,8 +852,8 @@ main section > small {
   font-size: 31px;
 }
 .workspace.supplier {
-  --blue: #08776c;
-  --tint: #edfaf6;
+  --blue: #435f7d;
+  --tint: #eaf0f6;
 }
 .workspace .primary {
   background: var(--blue);
@@ -863,7 +865,7 @@ main section > small {
   gap: 14px;
   padding-top: 0;
   border: 0;
-  color: #747c8a;
+  color: #5e6e81;
   font-size: 13px;
 }
 .workspace .demo select {
@@ -882,11 +884,11 @@ main section > small {
   display: grid;
   grid-template-columns: 1fr auto;
   text-align: left;
-  border: 1px solid #e0e6ef;
+  border: 1px solid #d6dee7;
   border-radius: 16px;
-  color: #526078;
+  color: #50647b;
   font-size: 15px;
-  background: linear-gradient(135deg, #fff, #f8fafd);
+  background: linear-gradient(135deg, #fff, #fafafa);
 }
 .stats svg {
   grid-column: 2;
@@ -895,13 +897,13 @@ main section > small {
 }
 .stats b {
   font-size: 30px;
-  color: #182333;
+  color: #394f68;
   grid-column: 1;
 }
 .stats button:hover,
 .stats button[aria-pressed="true"] {
   border-color: var(--blue);
-  background: var(--tint, #f2f6ff);
+  background: var(--tint, #eaf0f6);
 }
 .queue {
   justify-content: flex-start;
@@ -910,7 +912,7 @@ main section > small {
   margin-top: 22px;
 }
 .queue button {
-  color: #757d8a;
+  color: #5e6e81;
   padding: 14px 0;
   border-bottom: 3px solid transparent;
 }
@@ -929,7 +931,7 @@ main section > small {
   width: 48px;
   height: 48px;
   padding: 10px;
-  background: var(--tint, #edf3ff);
+  background: var(--tint, #eaf0f6);
   border-radius: 14px;
   color: var(--blue);
   margin-bottom: 14px;
@@ -1001,7 +1003,7 @@ main section > small {
   .bar:has(.account) .logo {
     font-size: 20px;
   }
-  .bar:has(.account) .logo svg {
+  .bar:has(.account) .logo img {
     width: 22px;
   }
   .workspace .demo {
@@ -1028,7 +1030,7 @@ main section > small {
 .photoExamples .folio span {
   display: block;
   margin-top: 12px;
-  color: #687180;
+  color: #5e6e81;
   font-size: 14px;
   font-weight: 480;
 }
@@ -1036,7 +1038,7 @@ main section > small {
   display: block;
   margin-bottom: 5px;
   font-size: 18px;
-  color: #181b21;
+  color: #394f68;
 }
 .photoExamples .folio:hover b {
   color: var(--blue);
@@ -1051,14 +1053,14 @@ main section > small {
   max-height: 94svh;
 }
 .photoExamples dialog::backdrop {
-  background: #0a101dcc;
+  background: #354c64cc;
 }
 .photoExamples dialog img {
   display: block;
   width: 100%;
   height: min(68svh, 700px);
   object-fit: contain;
-  background: #f6f7f8;
+  background: #f5f8fb;
   border-radius: 10px;
 }
 .photoExamples dialog button {
