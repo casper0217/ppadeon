@@ -147,7 +147,6 @@ export default function BrandChatbot({
         answerSaved = true;
         await api(`chatbot/history/${result.turnId}/status`);
       }
-      if (result.historyEnabled === false) setNotice("대화 저장 기능이 꺼져 있어 이번 대화는 저장되지 않습니다.");
       delete retryQuestions.current[retryKey];
       if (!quickAction) setInput((draft) => draft === text ? "" : draft);
       setMessages((prev) => [
