@@ -31,7 +31,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             path,_=self.request_path()
-            files={'':('index.html','text/html;charset=utf-8'),'style.css':('style.css','text/css'),'editor.js':('editor.js','text/javascript;charset=utf-8'),'mark.ico':('mark.ico','image/x-icon')}
+            files={'':('index.html','text/html;charset=utf-8'),'style.css':('style.css','text/css'),'editor.js':('editor.js','text/javascript;charset=utf-8'),'mark.ico':('mark.ico','image/x-icon'),
+                   'work-order.html':('work-order.html','text/html;charset=utf-8'),'work-order.js':('work-order.js','text/javascript;charset=utf-8')}
             if path in files:
                 name,mime=files[path]
                 self.reply((ROOT/name).read_bytes(),mime)
