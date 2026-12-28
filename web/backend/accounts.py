@@ -35,7 +35,8 @@ class QAReauth(BaseModel):
 @router.post("/api/admin/qa-login/{uid}")
 def show_qa_login(uid: int, b: QAReauth, req: Request, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "admin" and u["active"] and u["pw"])
-    require(cloud.CLOUD)
+    local = cloud.LOCAL_POSTGRES and req.client and req.client.host == "127.0.0.1" and req.url.hostname == "127.0.0.1"
+    require(cloud.CLOUD or local)
     # A separate committed rate limit also counts failed reauthentication attempts.
     throttle(req, f"qa-login:{u['id']}")
     require(verify(u, b.password.get_secret_value()), "관리자 비밀번호를 확인해 주세요.")
@@ -46,11 +47,15 @@ def show_qa_login(uid: int, b: QAReauth, req: Request, u=Depends(me), db=Depends
     ).fetchone()
     email = target and operations.qa_login(target)
     require(email, "활성 QA 이메일 계정만 조회할 수 있습니다.")
-    try:
-        entries = json.loads(QA_LOGINS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        entries = None
-    password = entries.get(email) if isinstance(entries, dict) else None
+    if local:
+        from .local_login import windows_password
+        password = windows_password(email)
+    else:
+        try:
+            entries = json.loads(QA_LOGINS.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entries = None
+        password = entries.get(email) if isinstance(entries, dict) else None
     require(isinstance(password, str) and password and verify(target, password),
             "저장된 QA 로그인 정보를 확인할 수 없습니다.", 409)
     operations.audit(db, u, f"QA 로그인 정보 조회 · 회원 #{uid}")

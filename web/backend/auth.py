@@ -83,12 +83,12 @@ def verify(row, password):
 
 def throttle(req: Request, identity: str = ""):
     client = req.client.host if req.client else "unknown"
-    if cloud.CLOUD and identity:
+    if (cloud.CLOUD or cloud.LOCAL_POSTGRES) and identity:
         # A shared reverse proxy is not a unique client.
         client = hashlib.sha256(identity.lower().encode()).hexdigest()
     now = time.time()
     with transaction() as db:
-        if cloud.CLOUD:
+        if cloud.postgres():
             db.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (client,))
         db.execute("DELETE FROM auth_attempts WHERE at<?", (now - 300,))
         attempts = db.execute(
@@ -134,6 +134,9 @@ def limit_login(req: Request, b: Login):
 
 @router.post("/api/auth")
 def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
+    if cloud.LOCAL_POSTGRES and b.mode == "admin":
+        require(req.client and req.client.host == "127.0.0.1" and req.url.hostname == "127.0.0.1",
+                "관리자 로그인은 서버 PC에서만 가능합니다.")
     if b.mode == "out":
         db.execute("DELETE FROM sessions WHERE token=?", (session_id(req),))
         res.delete_cookie(COOKIE)

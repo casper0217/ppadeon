@@ -1,5 +1,7 @@
 # 빠던 팀 개발 가이드
 
+> **공동 테스트**　[내부망 QA 가이드](local-qa.md)를 참고해. 팀원은 서버 담당자가 공유한 HTTPS 주소로 접속하면 돼. 코드만 Git에서 받고 DB, 사진 원본, 계정 파일, 인증서 개인 키는 올리지 않아. 팀 테스트 서버에는 로그인한 계정의 변경 사항이 저장돼.
+
 [저장소](https://github.com/casper0217/ppadeon) · [열린 PR](https://github.com/casper0217/ppadeon/pulls) · [새 PR 만들기](https://github.com/casper0217/ppadeon/compare) · [백업 브랜치](https://github.com/casper0217/ppadeon/branches/all?query=backup%2F) · [운영 웹](https://seasac-86bb2.web.app) · [로컬 시연](http://127.0.0.1:8715/)
 
 > **팀원은 작업 브랜치에 Push하고 PR을 등록하면 돼.** 관리자는 검토 후 병합 직전의 main을 백업하고, 병합과 배포를 따로 진행해. PR의 자동 병합은 켜지 않아.
@@ -334,7 +336,7 @@ PR 생성은 검토 요청입니다. 자동 병합을 켜지 마세요.
 
 빠던은 브랜드 의뢰 → 견적·일정 확정 → 스튜디오 연결 → 샘플 승인 → 본 촬영 → 검수 → 납품을 지원한다.
 웹은 web/src의 React·TypeScript, web/backend의 FastAPI, Python 3.13과 Node 24를 사용한다.
-로컬은 SQLite와 로컬 파일, 운영은 Supabase PostgreSQL·Storage, Cloud Run·Firebase Hosting이다.
+공동 QA는 PostgreSQL과 로컬 파일을 사용한다. 독립 시연에만 SQLite를 사용한다. 클라우드 배포는 별도 요청 시 진행한다.
 옷결은 otgyeol의 별도 Python 3.12 환경을 사용한다. agent/는 사진 검사와 납품을 담당한다.
 
 1. 관련 지침과 실제 코드를 읽고 git status -sb, 현재 브랜치, 원격 main과의 차이를 확인한다.

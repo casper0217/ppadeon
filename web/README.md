@@ -1,14 +1,14 @@
 # 빠던 웹 v2.4
 
-React / TypeScript / Vite와 FastAPI를 사용합니다. [Firebase Hosting · Cloud Run · Supabase 배포 가이드](../docs/deployment.md)에 클라우드 환경을 정리했습니다. 아래 실행 방법은 SQLite 기반 Windows 로컬 환경을 기준으로 합니다. 웹은 기존 옷결 실행 환경과 독립적입니다. 편집한 JPG 또는 PNG를 웹에 직접 제출합니다.
+React / TypeScript / Vite와 FastAPI를 사용합니다. [팀 공동 테스트](../docs/local-qa.md)는 PostgreSQL과 로컬 사진 저장소를 사용합니다. 개인용 SQLite 시연은 별도 모드입니다. [클라우드 배포 가이드](../docs/deployment.md)는 향후 배포 시 참고합니다.
 
 로그인 후 홈은 브랜드 /brand, 스튜디오 /studio, 관리자 /admin으로 구분됩니다. 관리자 메뉴의 /members에서 구독을 변경하고 /audit에서 기록을 확인합니다.
 
 ## 단일 포트 실행
 
-저장소 루트의 [run-ppadeon-lan.cmd](../run-ppadeon-lan.cmd)를 더블클릭하면 serve.py가 8715에서 실행되고 브라우저가 열립니다. 같은 파일을 한 번 더 실행하면 정상 종료를 요청합니다. 이 PC는 http://127.0.0.1:8715/ 를 사용합니다. Wi-Fi가 192.168.0.0/24인 경우 콘솔에 내부망 주소도 표시됩니다. 다른 네트워크에서는 로컬만 사용합니다. 공용 Wi-Fi에서 실행하지 마세요.
+서버 담당자는 [설치 절차](../docs/local-qa.md)를 마친 뒤 저장소 루트의 [run-ppadeon-lan.cmd](../run-ppadeon-lan.cmd)를 실행합니다. 이 PC는 http://127.0.0.1:8715/ 를 사용합니다. 팀원은 콘솔의 내부망 HTTPS 주소를 사용합니다. 종료할 때는 루트에서 `run-qa.cmd stop`을 실행합니다. 공용 Wi-Fi에서 실행하지 마세요.
 
-데이터는 web/data/lan에 저장합니다. HTTP 테스트용으로만 사용하고 실정보는 입력하지 마세요. 시연 계정은 비활성화됩니다. 기존 시연용 run-demo.cmd는 서버를 먼저 종료한 뒤에만 별도로 사용합니다. 화면을 수정하면 다시 빌드합니다.
+공동 테스트 데이터는 저장소 루트의 `runtime/localqa/`에 저장합니다. 테스트 계정만 사용합니다. 기존 시연용 run-demo.cmd는 서버를 먼저 종료한 뒤에만 별도로 사용합니다. 화면을 수정하면 다시 빌드합니다.
 
 - /business에서 기업 사이트와 도입문의를 제공합니다. 관리자 운영 현황에 최근 문의 100건이 표시됩니다.
 - /login은 통합 로그인, /email은 이메일 로그인과 브랜드 가입, /company는 기업 정보와 역할별 계정 등록입니다. 등록번호는 형식만 확인합니다.
@@ -64,7 +64,7 @@ npm run build
 4. 분야마다 컷·건·시간 중 단위를 선택하고 1~999,999,999원 사이의 정수 금액을 입력합니다. 검색 목록에는 최저 단가가, 상세 화면과 의뢰서에는 분야별 단가가 표시됩니다. 실제 견적은 별도로 협의합니다.
 5. 공개 권한이 있는 JPG·PNG 1~6장을 올리고 대표 사진과 사진별 의류 종류를 지정합니다. 홈의 분야별 촬영 예시에도 표시됩니다. 각 사진은 12MB와 3,200만 화소 이하여야 합니다. ‘저장하고 공개하기’를 누르면 활성 스튜디오가 검색에 노출됩니다.
 
-내부망 서버는 SQLite 파일 `web/data/lan/web.sqlite`를 사용합니다. 기업명은 `companies.name`, 활동명은 `users.name`에 저장합니다. `users.profile` JSON에 소개글, 분야별 단가(`services`), 최저가와 사진 경로를 저장합니다. 사진 공개 권한은 `photos`에서 관리하고 이미지 파일은 같은 데이터 디렉터리에 저장합니다. 기존 프로필은 조회할 수 있으며 다음 저장 시 새 항목을 입력해야 합니다.
+내부망 서버는 PostgreSQL의 `ppadeon` 스키마를 사용합니다. 기업명은 `companies.name`, 활동명은 `users.name`에 저장합니다. `users.profile` JSONB에 소개글, 분야별 단가(`services`), 최저가와 사진 경로를 저장합니다. 사진 공개 권한은 `photos`에서 관리하고 이미지 파일은 `runtime/localqa/photos/`에 저장합니다.
 
 ## 운영 구분
 

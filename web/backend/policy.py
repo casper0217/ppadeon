@@ -1,5 +1,6 @@
 """Same-origin API and bounded request bodies for the web client."""
 
+from ipaddress import ip_address, ip_network
 import os
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -42,7 +43,18 @@ class WebPolicy:
         if cloud.CLOUD and not path.startswith("/api/"):
             return await deny(404, "경로를 찾을 수 없습니다.")
         hosts = os.getenv("PPA_LAN_HOSTS")
-        if hosts:
+        if cloud.LOCAL_POSTGRES:
+            source = (scope.get("client") or ("",))[0]
+            host = headers.get("host", "")
+            if host == "127.0.0.1:8715" and source == "127.0.0.1":
+                pass
+            elif not (
+                hosts and host == hosts + ":8715" and scope["scheme"] == "https"
+                and ip_address(source) in ip_network(os.environ["PPA_LOCAL_NETWORK"])
+                and not path.startswith(("/admin", "/members", "/api/admin/", "/downloads/"))
+            ):
+                return await deny(403, "이 기기에서는 접근할 수 없습니다.")
+        elif hosts:
             source = (scope.get("client") or ("",))[0]
             allowed = {host + ":8715" for host in hosts.split(",")}
             if headers.get("host", "") not in allowed or not (

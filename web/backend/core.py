@@ -189,10 +189,13 @@ def write_transaction(req: Request):
 
 
 def me(req: Request, db=Depends(tx)):
-    return db.execute(
+    user = db.execute(
         "SELECT users.* FROM users JOIN sessions ON users.id=uid WHERE token=? AND expires>?",
         (session_id(req), time.time()),
     ).fetchone()
+    if cloud.LOCAL_POSTGRES and user and user["role"] == "admin":
+        require(req.client and req.client.host == "127.0.0.1" and req.url.hostname == "127.0.0.1")
+    return user
 
 
 def is_qa(u):

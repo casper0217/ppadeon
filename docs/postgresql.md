@@ -1,8 +1,8 @@
-# 빠던 웹의 PostgreSQL 전환 계획
+# 빠던 웹의 PostgreSQL 구성
 
 [프로젝트 소개](../README.md) · [현재 실행 환경](../web/README.md)
 
-**구현 범위**　[클라우드 모드](deployment.md)는 Supabase PostgreSQL과 비공개 Storage를 사용합니다. 로컬 모드는 기존 SQLite와 사진 폴더를 유지합니다. 신규 DB 설치용 SQL을 제공하며, 기존 회원과 사진을 자동 이관하지 않습니다.
+**구현 범위**　[내부망 QA](local-qa.md)는 PostgreSQL 17과 로컬 사진 폴더를 사용합니다. 독립 시연에는 SQLite를 유지합니다. [클라우드 모드](deployment.md)는 Supabase PostgreSQL과 비공개 Storage를 사용합니다. 세 환경의 데이터는 자동 동기화되지 않습니다.
 
 ## 왜 지금 준비할까
 

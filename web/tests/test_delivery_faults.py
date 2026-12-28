@@ -81,7 +81,7 @@ def delivery(tmp_path, monkeypatch):
 
     monkeypatch.setattr(core, "DATA", tmp_path)
     server.init()
-    monkeypatch.setattr(media, "cloud", SimpleNamespace(postgres=lambda: True))
+    monkeypatch.setattr(media, "cloud", SimpleNamespace(remote_storage=lambda: True))
     monkeypatch.setenv("SUPABASE_URL", "https://storage.example.test")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "mock-storage-key")
     objects = {}

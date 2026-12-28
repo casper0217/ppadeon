@@ -88,7 +88,7 @@ def upload(file: UploadFile, req: Request, job: int = 0):
                     return "/api/photo/" + key
             trace.stage = "storage_put"
             trace.log_checkpoint()
-            if cloud.postgres():
+            if cloud.remote_storage():
                 if request_key is None:
                     storage.put(key, raw)
                 elif storage.put_or_reuse(key, raw):
@@ -136,7 +136,7 @@ def recover_upload(req, key, inserted):
             if db.execute("SELECT 1 FROM photos WHERE id=?", (key,)).fetchone():
                 return "commit_confirmed"
             failure = "cleanup_failed"
-            if cloud.postgres():
+            if cloud.remote_storage():
                 storage.delete(key)
             else:
                 (core.DATA / key).unlink(missing_ok=True)
@@ -210,7 +210,7 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
     require(f and (visible or u and (u["id"] == f["owner"] or submitted)))
     media_type = storage.content_type(key)
     try:
-        body = storage.get(key) if cloud.postgres() else (core.DATA / key).read_bytes()
+        body = storage.get(key) if cloud.remote_storage() else (core.DATA / key).read_bytes()
     except FileNotFoundError:
         raise HTTPException(404, "사진을 찾을 수 없습니다.") from None
     except OSError:
@@ -280,7 +280,7 @@ def approved_photos(
         with ExitStack() as resources:
             output = resources.enter_context(SpooledTemporaryFile(max_size=8 * 1024 * 1024))
             with ZipFile(output, "w") as archive:
-                if cloud.postgres():
+                if cloud.remote_storage():
                     write_remote_zip(archive, photos, doc, trace)
                 else:
                     for index, (key, filename) in enumerate(photos):
@@ -359,7 +359,7 @@ def delivery_photo_digest(path, u, db, job, label, trace, *, preserved=False):
     trace.stage = "storage_get"
     try:
         key = match[1]
-        raw = storage.get(key) if cloud.postgres() else (core.DATA / key).read_bytes()
+        raw = storage.get(key) if cloud.remote_storage() else (core.DATA / key).read_bytes()
     except FileNotFoundError:
         if preserved:
             return None

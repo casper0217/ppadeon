@@ -8,7 +8,7 @@ from html import escape
 
 from fastapi import APIRouter, Request, Response
 
-from . import accounts, auth, media, projects, questions, social
+from . import accounts, auth, cloud, media, projects, questions, social
 from .core import ROOT, connect, require
 
 router = APIRouter()
@@ -83,7 +83,7 @@ def technology():
         ),
         (
             "데이터",
-            f"SQLite {sqlite3.sqlite_version} · 로컬 파일",
+            "PostgreSQL · 로컬 DB" if cloud.LOCAL_POSTGRES else f"SQLite {sqlite3.sqlite_version} · 로컬 파일",
             "회원·프로젝트 및 사진 메타데이터 저장",
         ),
         ("인증", pins("argon2-cffi", "httpx"), "비밀번호 해시, 소셜 로그인 코드 교환"),
@@ -120,9 +120,18 @@ def download(request: Request):
         code=404,
     )
     schema = []
-    with closing(connect()) as db:
+    with (cloud.transaction(read_only=True) if cloud.LOCAL_POSTGRES else closing(connect())) as db:
         for name, notes in tables.items():
-            cols = db.execute(f"PRAGMA table_info({name})").fetchall()
+            if cloud.LOCAL_POSTGRES:
+                cols = db.execute("""
+                    SELECT a.attname AS name, format_type(a.atttypid,a.atttypmod) AS type,
+                    EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid=a.attrelid
+                        AND i.indisprimary AND a.attnum=ANY(i.indkey)) AS pk
+                    FROM pg_attribute a WHERE a.attrelid=to_regclass(?)
+                    AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum
+                """, ("ppadeon." + name,)).fetchall()
+            else:
+                cols = db.execute(f"PRAGMA table_info({name})").fetchall()
             schema.append(
                 (
                     name,
@@ -244,6 +253,10 @@ section,.diagram{break-inside:avoid}.diagram{padding:20px;border:1px solid #dce4
         ],
     )
     html += "<p>서비스 기준 주소와 콜백 경로를 합쳐 제공사에 등록합니다. 이메일이 같아도 자동 병합하지 않습니다. 공개 전 HTTPS, 시연 모드 해제, 제공사별 실제 계정 로그인, DB 및 이미지 복원 테스트가 필요합니다.</p><p>내부망에서는 테스트 데이터를 사용합니다. 백업할 때는 서버 종료 후 web/data/lan의 DB와 이미지 파일을 함께 보관합니다. 시연용 data/demo-v24는 별도로 관리합니다.</p></html>"
+    if cloud.LOCAL_POSTGRES:
+        html = (html.replace("SQLite", "PostgreSQL").replace("web.sqlite", "ppadeon_local")
+                .replace("web/serve.py", "localqa/serve.py").replace("web/data/lan", "runtime/localqa")
+                .replace("HTTP 8715", "로컬 HTTP · 내부망 HTTPS 8715"))
     return Response(
         html,
         media_type="text/html",

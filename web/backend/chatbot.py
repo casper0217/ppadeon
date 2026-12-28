@@ -184,6 +184,8 @@ def _dotenv_value(name: str) -> str:
 
 
 def _setting(name: str, default: str = "") -> str:
+    if cloud.LOCAL_POSTGRES:
+        return os.getenv(name, "").strip() or default
     return os.getenv(name, "").strip() or _dotenv_value(name) or default
 
 

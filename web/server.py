@@ -25,7 +25,7 @@ from backend.core import ROOT, init, require
 from backend.media_trace import MediaTraceMiddleware
 from backend.policy import WebPolicy
 
-if cloud.postgres():
+if cloud.remote_storage():
     storage.check_bucket()
 init()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -80,7 +80,12 @@ for module in (auth, accounts, chatbot, media, projects, questions, social):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "cloud": cloud.CLOUD, "demoPostgres": cloud.DEMO_POSTGRES}
+    result = {"ok": True, "cloud": cloud.CLOUD, "demoPostgres": cloud.DEMO_POSTGRES}
+    if cloud.LOCAL_POSTGRES:
+        with cloud.transaction(read_only=True) as db:
+            db.execute("SELECT id FROM users LIMIT 0")
+        result.update(database="postgresql", storage="local")
+    return result
 
 
 def local_routes():

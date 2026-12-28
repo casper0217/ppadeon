@@ -89,7 +89,7 @@ def audit(args: argparse.Namespace) -> dict:
         objects = local_objects(args.storage_dir)
         scope = {"mode": "local"}
     else:
-        if not cloud.postgres():
+        if not cloud.remote_storage():
             raise RuntimeError("Select an explicit Supabase connection mode")
         with cloud.transaction(read_only=True) as db:
             registered, referenced, approvals, invalid = read_catalog(db)

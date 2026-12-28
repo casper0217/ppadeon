@@ -11,10 +11,17 @@ CLOUD = os.getenv("PPA_CLOUD") == "1" or bool(os.getenv("K_SERVICE"))
 ORIGIN = os.getenv("PPA_PUBLIC_URL", "").rstrip("/")
 BUCKET = "ppadeon-photos"
 DEMO_POSTGRES = os.getenv("PPA_DEMO_POSTGRES") == "1"
+LOCAL_POSTGRES = os.getenv("PPA_LOCAL_POSTGRES") == "1"
+if LOCAL_POSTGRES and (CLOUD or DEMO_POSTGRES or os.getenv("PPA_DEMO") == "1"):
+    raise RuntimeError("Local QA cannot be combined with cloud or demo mode")
 
 
 def postgres():
-    return CLOUD or DEMO_POSTGRES
+    return CLOUD or DEMO_POSTGRES or LOCAL_POSTGRES
+
+
+def remote_storage():
+    return postgres() and not LOCAL_POSTGRES
 
 
 def demo_database_options():
@@ -97,7 +104,9 @@ def check_support_schema(db, *, legacy=False):
 
 
 def check_schema(db):
-    if CLOUD:
+    if CLOUD or LOCAL_POSTGRES:
+        if LOCAL_POSTGRES:
+            require_migration(db, "20261228000300_questions.sql", "SELECT id FROM questions LIMIT 0")
         require_migration(db, "20261228000200_qa_members.sql", "SELECT is_qa FROM users LIMIT 0")
         require_migration(db, "20261228000100_admin_operations.sql",
             "SELECT joined_at, login_at, review_status, review_reason, review_version, visible FROM users, preview_visibility LIMIT 0")
@@ -124,7 +133,13 @@ def transaction(*, history=False, read_only=False):
     from psycopg.rows import dict_row
 
     with TemporaryDirectory(prefix="ppa-db-ca-") if DEMO_POSTGRES else nullcontext() as temp:
-        if DEMO_POSTGRES:
+        if LOCAL_POSTGRES:
+            dsn = ""
+            schemas = "ppadeon"
+            options = dict(host="127.0.0.1", hostaddr="127.0.0.1", port=55432,
+                           dbname="ppadeon_local", user="ppadeon_api",
+                           password=os.environ["PPA_LOCAL_DB_PASSWORD"], sslmode="disable")
+        elif DEMO_POSTGRES:
             dsn, certificate = demo_database_options()
             ca = Path(temp) / "supabase-ca.crt"
             ca.write_bytes(certificate.read_bytes())
@@ -133,12 +148,13 @@ def transaction(*, history=False, read_only=False):
             dsn = os.environ["PPA_DATABASE_URL"]
             ca = Path(__file__).with_name("prod-ca-2021.crt")
             schemas = "ppadeon"
+        if not LOCAL_POSTGRES:
+            options = dict(sslmode="verify-full", sslrootcert=str(ca))
         # Supavisor transaction pooling cannot retain session settings or prepared statements.
         with psycopg.connect(
             dsn,
             row_factory=dict_row,
-            sslmode="verify-full",
-            sslrootcert=str(ca),
+            **options,
             connect_timeout=8,
             prepare_threshold=None,
         ) as conn:

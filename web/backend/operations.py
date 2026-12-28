@@ -15,7 +15,7 @@ def review_enabled():
 
 
 def catalog_enabled():
-    return cloud.CLOUD and os.getenv("PPA_PREVIEW_CATALOG") == "1"
+    return (cloud.CLOUD or cloud.LOCAL_POSTGRES) and os.getenv("PPA_PREVIEW_CATALOG") == "1"
 
 
 def examples(db, admin=False):

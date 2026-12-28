@@ -6,9 +6,21 @@
 
 [팀 Git 작업 순서](docs/team-git.md) · [웹 설치와 시연](web/README.md) · [스튜디오 작업 안내](docs/integration.md) · [Firebase·Supabase 배포](docs/deployment.md) · [데이터 이전](docs/postgresql.md) · [예시 사진 출처](web/PHOTOS.md)
 
-> **현재 단계**　내부망에서는 SQLite와 로컬 사진 폴더를 사용합니다. 클라우드 배포용 설정과 코드는 준비했으며 실제 공개 서버와 연결하려면 프로젝트 설정과 검증이 필요합니다.
+> **현재 팀 테스트**　[로컬 PostgreSQL 실행과 백업](docs/local-qa.md) · [서버 PC](http://127.0.0.1:8715/) · [서버 PC 관리자](http://127.0.0.1:8715/admin)
+>
+> 팀원은 담당자가 공유한 내부망 HTTPS 주소로 접속합니다. 로그인과 촬영 의뢰는 PostgreSQL에, 사진은 서버 PC의 별도 폴더에 저장합니다. Git 동기화와 클라우드 배포는 별개입니다.
 
-## 배포 구성
+## 내부망 테스트 구성
+
+```mermaid
+flowchart LR
+    A["브랜드 · 스튜디오"] -->|HTTPS 8715| B["QA 서버 PC · React + FastAPI"]
+    C["서버 PC 관리자"] -->|127.0.0.1| B
+    B --> D["PostgreSQL 17 · 127.0.0.1:55432"]
+    B --> E["사진 폴더 · runtime/localqa/photos"]
+```
+
+## 클라우드 배포 구성
 
 ```mermaid
 flowchart LR
@@ -83,7 +95,7 @@ npm run build
 | 실행 방식 | 시작과 종료 | 데이터 위치 |
 | --- | --- | --- |
 | 이 PC에서 역할별 체험 | `web/run-demo.cmd` 실행 후 종료할 때 `Ctrl+C` | `web/data/demo-v24/` |
-| 팀 내부망 테스트 | 시연 종료 후 루트의 [run-ppadeon-lan.cmd](run-ppadeon-lan.cmd)를 실행하고, 종료할 때 한 번 더 실행 | `web/data/lan/` |
+| 팀 내부망 테스트 | 서버 담당자만 [run-ppadeon-lan.cmd](run-ppadeon-lan.cmd) 실행 · 종료는 `run-qa.cmd stop` | `runtime/localqa/` |
 
 두 모드는 **8715 포트**를 번갈아 사용합니다. 내부망 주소는 지원되는 Wi-Fi 환경에서 실행 창에 표시됩니다. 테스트에는 가상 계정과 공개 가능한 사진만 사용합니다.
 
