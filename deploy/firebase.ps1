@@ -18,13 +18,30 @@ function Invoke-CheckedCommand {
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    if (($Deploy -or $CheckCloud) -and (Test-Path -LiteralPath ".env")) {
+        # Parse only public deployment identifiers. Never execute dotenv content.
+        $settings = @{}
+        foreach ($line in Get-Content -LiteralPath ".env" -Encoding utf8) {
+            if ($line -match '^\s*(FIREBASE_PROJECT_ID|SUPABASE_PROJECT_REF|PPA_PUBLIC_URL)\s*=\s*([^#]*)') {
+                $settings[$Matches[1]] = $Matches[2].Trim().Trim('"').Trim("'")
+            }
+        }
+        if (!$ProjectId -and $settings["FIREBASE_PROJECT_ID"]) { $ProjectId = $settings["FIREBASE_PROJECT_ID"] }
+        if (!$SupabaseRef -and $settings["SUPABASE_PROJECT_REF"]) { $SupabaseRef = $settings["SUPABASE_PROJECT_REF"] }
+        if (!$Origin -and $settings["PPA_PUBLIC_URL"] -and $ProjectId -eq $settings["FIREBASE_PROJECT_ID"]) {
+            $Origin = $settings["PPA_PUBLIC_URL"]
+        }
+    }
     $config = Get-Content -Raw firebase.json | ConvertFrom-Json
     $run = $config.hosting.rewrites[0].run
     if ($config.hosting.public -ne "web/build24" -or $config.hosting.rewrites[0].source -ne "/api/**") {
         throw "Check the Firebase Hosting root and rewrite order."
     }
     if ($Deploy -or $CheckCloud) {
-        if (!$ProjectId -or !$SupabaseRef) { throw "Specify -ProjectId and -SupabaseRef." }
+        if ($ProjectId -cnotmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$' -or $SupabaseRef -cnotmatch '^[a-z0-9]{20}$') {
+            throw "Check FIREBASE_PROJECT_ID and SUPABASE_PROJECT_REF in the repository root .env or pass -ProjectId and -SupabaseRef."
+        }
+        if ($Origin -and $Origin -cnotmatch '^https://[a-z0-9.-]+$') { throw "Invalid PPA_PUBLIC_URL" }
         if (!$Origin) { $Origin = "https://$ProjectId.web.app" }
         $firebaseTool = "firebase"
         $firebaseArgs = @()

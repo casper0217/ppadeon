@@ -13,6 +13,17 @@
 
 이메일·Google·카카오·네이버 로그인과 역할별 권한은 기존 FastAPI에서 관리합니다. Firebase Auth와 Supabase Auth는 설정하지 않습니다. 옷결과 로컬 납품 도구는 현재 촬영 PC에서만 사용합니다.
 
+## 배포 대상 설정
+
+저장소 루트에서 [환경 파일 예시](../.env.example)를 같은 폴더의 `.env`로 복사합니다. 기존 파일은 덮어쓰지 않습니다. Firebase 프로젝트 설정의 프로젝트 ID와 Supabase 프로젝트 URL에서 첫 번째 점 앞의 참조 ID를 입력합니다. 프로젝트 이름이나 숫자형 프로젝트 번호는 사용할 수 없습니다.
+
+```dotenv
+FIREBASE_PROJECT_ID=your-firebase-project
+SUPABASE_PROJECT_REF=abcdefghijklmnopqrst
+```
+
+자체 도메인을 연결했을 때만 `PPA_PUBLIC_URL`을 추가합니다. 명령줄 옵션이 파일보다 우선합니다. 이 파일은 배포 스크립트 전용이며 FastAPI와 프런트엔드에서 직접 읽지 않습니다. 1~3단계를 완료한 뒤 `.\deploy\firebase.ps1 -CheckCloud`로 점검하고 공개할 때만 `.\deploy\firebase.ps1 -Deploy`를 실행합니다. 비밀번호, DB URL, API 키는 이 파일에 넣지 않습니다.
+
 ## 1. 배포 전 준비
 
 - Python 3.13, Node.js 24와 npm, PowerShell 7을 사용합니다. [웹 설치 절차](../web/README.md#실행)에 따라 가상환경을 준비합니다. 로컬 서버를 실행할 필요는 없습니다.
