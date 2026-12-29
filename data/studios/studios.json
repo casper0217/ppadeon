@@ -1387,6 +1387,222 @@
       ],
       "bio": "잠옷과 라운지웨어를 산뜻하게 담습니다. 바닐라색 타일과 햇빛으로 체크무늬를 또렷하게 보여 줍니다.",
       "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0041",
+      "isFictional": true,
+      "demoId": 139,
+      "name": "스튜디오 체리폴드",
+      "region": "경기 성남시",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 4,
+          "tags": [
+            "심플/모던",
+            "컬러별촬영",
+            "빠른납품"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 3,
+          "tags": [
+            "입체핏",
+            "착용감",
+            "넥라인표현"
+          ]
+        }
+      ],
+      "bio": "파우더 블루 배경에 선명한 컬러를 놓고, 짧은 그림자와 니트의 짜임을 살립니다.",
+      "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0042",
+      "isFictional": true,
+      "demoId": 140,
+      "name": "살구빛 공방",
+      "region": "서울 마포구",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 3,
+          "tags": [
+            "디테일컷포함",
+            "쇼핑몰규격",
+            "베이직"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 5,
+          "tags": [
+            "모델없이핏강조",
+            "자연스러운볼륨",
+            "상세페이지"
+          ]
+        }
+      ],
+      "bio": "살구색 벽에 들어오는 사선 햇빛으로 데님의 두께와 스티치를 보여줍니다.",
+      "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0043",
+      "isFictional": true,
+      "demoId": 141,
+      "name": "메이 린넨 스튜디오",
+      "region": "경기 고양시",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 5,
+          "tags": [
+            "상세페이지필수",
+            "깔끔한배경",
+            "색감보정"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 4,
+          "tags": [
+            "입체핏",
+            "착용감",
+            "넥라인표현"
+          ]
+        }
+      ],
+      "bio": "얇은 커튼을 통과한 빛으로 잔잔한 체크와 소매의 볼륨을 담습니다.",
+      "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0044",
+      "isFictional": true,
+      "demoId": 142,
+      "name": "스튜디오 블루레인",
+      "region": "인천 연수구",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 4,
+          "tags": [
+            "심플/모던",
+            "컬러별촬영",
+            "빠른납품"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 3,
+          "tags": [
+            "모델없이핏강조",
+            "자연스러운볼륨",
+            "상세페이지"
+          ]
+        }
+      ],
+      "bio": "파란 타일 위에서 방수 원단의 물방울과 노란색의 대비를 담습니다.",
+      "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0045",
+      "isFictional": true,
+      "demoId": 143,
+      "name": "오크 스트라이프",
+      "region": "서울 성동구",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 3,
+          "tags": [
+            "디테일컷포함",
+            "쇼핑몰규격",
+            "베이직"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 5,
+          "tags": [
+            "입체핏",
+            "착용감",
+            "넥라인표현"
+          ]
+        }
+      ],
+      "bio": "낮은 각도로 들어오는 햇빛과 오크 나뭇결로 캐주얼웨어의 편안한 분위기를 냅니다.",
+      "updatedAt": "2026-12-29"
+    },
+    {
+      "id": "ppd-st-0046",
+      "isFictional": true,
+      "demoId": 144,
+      "name": "포레스트 스텝 스튜디오",
+      "region": "대전 유성구",
+      "categories": [
+        "키즈"
+      ],
+      "services": [
+        {
+          "specialty": "의류 누끼컷",
+          "unit": "컷",
+          "price": 8000,
+          "maxCuts": 5,
+          "tags": [
+            "상세페이지필수",
+            "깔끔한배경",
+            "색감보정"
+          ]
+        },
+        {
+          "specialty": "고스트컷",
+          "unit": "컷",
+          "price": 10000,
+          "maxCuts": 4,
+          "tags": [
+            "모델없이핏강조",
+            "자연스러운볼륨",
+            "상세페이지"
+          ]
+        }
+      ],
+      "bio": "짙은 녹색 세트에 측면광을 비춰 밝은 플리스의 곱슬한 결을 살립니다.",
+      "updatedAt": "2026-12-29"
     }
   ]
 }

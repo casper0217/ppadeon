@@ -283,7 +283,6 @@ try {
   } finally {
     await toggleBrand(0);
   }
-  await adminSession.close();
   await studioSession.close();
   console.log("PASS project: stale action refreshed, correct project opened, revoked action removed");
 
@@ -368,7 +367,19 @@ try {
   assert.match(new URL(outdoor.actions[0].url).searchParams.get("q"), /아웃도어/);
   await chat.getByText("아웃도어 촬영 예시 1", { exact: true }).waitFor();
   assert.equal(await chat.locator(".chatbotReferences img").count(), 2);
-  for (const category of ["잡화 (ACC)", "키즈"]) {
+  for (const [category, hasMatch] of [["잡화 (ACC)", true], ["키즈", true], ["키즈", false]]) {
+    if (!hasMatch) {
+      // Only the temporary demo DB is used by this browser test.
+      const { studios } = await (await context.request.get("/api/state")).json();
+      const kids = studios.filter(studio => studio.categories?.includes("키즈"));
+      assert.equal(kids.length, 6);
+      for (const { id } of kids) {
+        const result = await adminSession.request.post("/api/toggle", {
+          data: { id, active: 1, reason: "키즈 스튜디오가 없을 때 대체 추천 검증" },
+        });
+        assert.equal(result.status(), 200);
+      }
+    }
     await signIn(9, "/brand");
     await open.click();
     await button("스튜디오 추천").click();
@@ -384,7 +395,6 @@ try {
     const answer = await response.json();
     const recommendedIds = answer.actions.filter(action => action.studioId).map(action => action.studioId);
     assert.ok(recommendedIds.length > 0);
-    const hasMatch = category !== "키즈";
     if (!hasMatch) {
       await chat.getByText(/다른 분야의 스튜디오에 촬영 가능 여부/).waitFor();
     }
@@ -407,6 +417,7 @@ try {
     await tabs.waitFor();
     await selected.waitFor({ state: filterState });
   }
+  await adminSession.close();
   await open.click();
   const alternative = await chooseQuick(["스튜디오 추천", "키즈 촬영 스튜디오 추천해줘", "키즈"]);
   const offer = alternative.actions.find(action => action.studioId);

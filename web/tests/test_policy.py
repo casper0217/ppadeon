@@ -710,7 +710,7 @@ def test_demo_catalog_and_multiple_categories(env):
     studios = client().get("/api/state").json()["studios"]
     ids = {s["id"] for s in studios}
     assert ids.isdisjoint(range(101, 107))
-    for uid in (107, 138):
+    for uid in (107, 138, 144):
         assert uid in ids
         account = client()
         assert account.post("/api/auth", json={"mode": "demo", "id": uid}).status_code == 200
@@ -743,7 +743,7 @@ def test_demo_catalog_and_multiple_categories(env):
         days = [row[key] for key in ("prepDays", "testDays", "editDays")]
         assert min(days) >= 1 and sum(days) == row["leadDays"]
         assert all((public / p.lstrip("/")).is_file() for p in photos)
-    assert len(used) == 200
+    assert len(used) == 230
 
     s = client(1)
     mine = s.get("/api/state").json()["user"]

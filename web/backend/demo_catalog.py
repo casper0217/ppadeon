@@ -2,7 +2,11 @@
 
 GROUPS = ("의류", "잡화(ACC)", "이너웨어", "아웃도어")
 GENDERS = ("MEN", "WOMEN")
-CATEGORIES = tuple(f"{group} {gender}" for group in GROUPS for gender in GENDERS)
+KIDS = "키즈"  # 성별로 나누지 않는다
+CATEGORIES = (
+    *(f"{group} {gender}" for group in GROUPS for gender in GENDERS),
+    KIDS,
+)
 # 이전 프로필과 체험관 데이터(data/studios/preview.json)에서 쓰는 세부 의류
 CLOTHING = tuple(
     "상의 아우터 팬츠 스커트 원피스 투피스/세트 트레이닝 이너웨어/잠옷 신발 가방".split()
@@ -10,9 +14,9 @@ CLOTHING = tuple(
 ACCESSORY = "잡화 누끼컷"
 # 컷 상품과 컷당 가격
 PRICES = {"의류 누끼컷": 8000, ACCESSORY: 8000, "고스트컷": 10000, "마네킨컷": 10000}
-DEMO_VERSION = 9  # 예시 내용을 바꾸면 올린다
+DEMO_VERSION = 10  # 예시 내용을 바꾸면 올린다
 # 아래 표에서 쓰는 줄임말
-_C = dict(zip("cM cW aM aW iM iW oM oW".split(), CATEGORIES, strict=True))
+_C = dict(zip("cM cW aM aW iM iW oM oW k".split(), CATEGORIES, strict=True))
 _P = dict(zip("NAGM", PRICES, strict=True))
 # id, 활동명, 지역, 촬영 분류, 컷 상품, 소개, 사진 묶음
 STUDIOS = (
@@ -376,6 +380,60 @@ STUDIOS = (
         "패딩처럼 두툼한 겨울옷을 촬영합니다. 빙하 같은 푸른 얼음 배경으로 가볍고 따뜻한 느낌을 살립니다.",
         "O06",
     ),
+    (
+        139,
+        "스튜디오 체리폴드",
+        "경기 성남시",
+        "k",
+        "NG",
+        "파우더 블루 배경에 선명한 컬러를 놓고, 짧은 그림자와 니트의 짜임을 살립니다.",
+        "K01",
+    ),
+    (
+        140,
+        "살구빛 공방",
+        "서울 마포구",
+        "k",
+        "NG",
+        "살구색 벽에 들어오는 사선 햇빛으로 데님의 두께와 스티치를 보여줍니다.",
+        "K02",
+    ),
+    (
+        141,
+        "메이 린넨 스튜디오",
+        "경기 고양시",
+        "k",
+        "NG",
+        "얇은 커튼을 통과한 빛으로 잔잔한 체크와 소매의 볼륨을 담습니다.",
+        "K03",
+    ),
+    (
+        142,
+        "스튜디오 블루레인",
+        "인천 연수구",
+        "k",
+        "NG",
+        "파란 타일 위에서 방수 원단의 물방울과 노란색의 대비를 담습니다.",
+        "K04",
+    ),
+    (
+        143,
+        "오크 스트라이프",
+        "서울 성동구",
+        "k",
+        "NG",
+        "낮은 각도로 들어오는 햇빛과 오크 나뭇결로 캐주얼웨어의 편안한 분위기를 냅니다.",
+        "K05",
+    ),
+    (
+        144,
+        "포레스트 스텝 스튜디오",
+        "대전 유성구",
+        "k",
+        "NG",
+        "짙은 녹색 세트에 측면광을 비춰 밝은 플리스의 곱슬한 결을 살립니다.",
+        "K06",
+    ),
 )
 # 사진 묶음 → 상품. 묶음마다 같은 상품을 찍은 사진이 5장 있다.
 PRODUCTS = {
@@ -419,6 +477,12 @@ PRODUCTS = {
     "O04": "모스 퀼팅 베스트",
     "O05": "슬레이트 트레킹 팬츠",
     "O06": "크림 경량 패딩",
+    "K01": "체리 레드 니트 카디건",
+    "K02": "인디고 데님 멜빵바지",
+    "K03": "세이지 깅엄 원피스",
+    "K04": "레몬 옐로 레인코트",
+    "K05": "네이비 스트라이프 스웨트셔츠",
+    "K06": "크림 셰르파 베스트",
 }
 # 파일 이름과 화면에 보이는 사진 역할
 ROLES = (
@@ -466,6 +530,10 @@ GROUP_NOTES = {
     "아웃도어": (
         "활동복은 신축성 있는 원단이 늘어나 보이지 않게 고정하고, 봉제선과 기능성 디테일을 확대해 보여 줍니다.",
         "아웃도어 상품은 로고 노출 범위와 강조할 기능을 미리 알려 주세요.",
+    ),
+    KIDS: (
+        "아동복은 작은 크기에 맞춰 단추, 버클, 봉제선을 가까이 담고, 아이 모델 없이 옷만 촬영합니다.",
+        "아동복은 사이즈와 월령을 라벨로 표시하고 떨어지기 쉬운 부속은 따로 담아 주세요.",
     ),
 }
 # 컷 수가 많을수록 커지는 할인. min컷 이상이면 percent% 할인한다.
@@ -535,7 +603,9 @@ def profiles():
         categories = [_C[k] for k in kinds.split()]
         works = photos[uid]
         notes = [
-            GROUP_NOTES[g] for g in GROUPS if any(c.startswith(g) for c in categories)
+            GROUP_NOTES[g]
+            for g in GROUP_NOTES
+            if any(c.startswith(g) for c in categories)
         ]
         services = [
             dict(
