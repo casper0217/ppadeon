@@ -99,7 +99,6 @@ async def run(address):
         PPA_LOCAL_POSTGRES="1",
         PPA_DATA=str(MEDIA),
         PPA_LOCAL_DB_PASSWORD=(HOME / "api").read_text("ascii"),
-        PPA_PREVIEW_CATALOG="1",
         PPA_LOCAL_QA_FILE=str(
             HOME / "accounts.clixml" if (HOME / "accounts.clixml").exists()
             else ROOT.parent / "QA-members/accounts.clixml"

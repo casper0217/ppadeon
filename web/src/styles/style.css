@@ -284,8 +284,7 @@ h4 {
 section {
   margin: 12px 0 55px;
 }
-article,
-.folio {
+article {
   position: relative;
 }
 .card {
@@ -294,7 +293,6 @@ article,
   width: 100%;
 }
 .card img,
-.folio img,
 .cover {
   width: 100%;
   aspect-ratio: 1.43;
@@ -303,8 +301,7 @@ article,
   border-radius: 14px;
   transition: 0.25s;
 }
-.card:hover img,
-.folio:hover img {
+.card:hover img {
   filter: brightness(0.93);
 }
 .card h3 {
@@ -335,12 +332,6 @@ article,
   top: 12px;
   right: 12px;
   filter: drop-shadow(0 1px 3px #34496244);
-}
-.folio {
-  display: grid;
-  text-align: left;
-  gap: 12px;
-  justify-content: stretch;
 }
 footer {
   padding: 35px 0;
@@ -1020,98 +1011,9 @@ main section > small {
   }
 }
 
-.photoExamples .folio {
-  display: block;
-  min-width: 0;
-}
-.card img,
-.photoExamples .folio img {
+.card img {
   aspect-ratio: 4 / 5;
-}
-.photoExamples .folio img {
-  object-fit: contain;
-  background: #f5f8fb;
-}
-.photoExamples .folio span {
-  display: block;
-  margin-top: 12px;
-  color: #5e6e81;
-  font-size: 14px;
-  font-weight: 480;
-}
-.photoExamples .folio b {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 18px;
-  color: #394f68;
-}
-.photoExamples .folio:hover b {
-  color: var(--blue);
-}
-.photoExamples dialog {
-  width: min(760px, 94vw);
-  padding: 6px 14px;
-  background: white;
-  color: inherit;
-  border: none;
-  border-radius: 18px;
-  max-height: 94svh;
-}
-.photoExamples dialog::backdrop {
-  background: #354c64cc;
-}
-.photoExamples dialog img {
-  display: block;
-  width: 100%;
-  height: min(68svh, 700px);
-  object-fit: contain;
-  background: #f5f8fb;
-  border-radius: 10px;
-}
-.photoExamples dialog button {
-  padding: 10px;
-}
-.photoExamples dialog button:disabled {
-  visibility: hidden;
-}
-.photoExamples dialog span {
-  font-size: 14px;
-  text-align: center;
 }
 .hint {
   margin: 10px 0 0;
-}
-.moreWorks {
-  display: flex;
-  margin: 28px auto 0;
-}
-.photoExamples .workBy > div {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 8px 0;
-}
-.workBy small {
-  color: #687180;
-}
-.photoExamples dialog .studioLink {
-  color: var(--blue);
-  font-size: 18px;
-  font-weight: 700;
-  padding: 4px 8px;
-  gap: 2px;
-}
-.studioLink:hover {
-  text-decoration: underline;
-}
-body:has(.photoExamples dialog[open]) {
-  overflow: hidden;
-}
-@media (max-width: 600px) {
-  .photoExamples .folio b {
-    font-size: 16px;
-  }
-  .photoExamples .folio span {
-    font-size: 13px;
-  }
 }

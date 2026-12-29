@@ -3,14 +3,9 @@
   font-size:12px; font-weight:700; line-height:1.4; color:#134bb6;
   border-radius:6px; background:#eaf1ff;
 }
-.sampleInfo, .trialQuote {
+.sampleInfo {
   background:#f2f6fc; border:1px solid #dee7f6; color:#304665;
   padding:16px; margin:16px 0; border-radius:14px;
   line-height:1.6; font-size:14px; word-break:keep-all;
 }
 .sampleInfo { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.sampleInfo button { color:#134bb6; font-weight:700; }
-.trialQuote { display:grid; gap:12px; }
-.trialQuote label { display:grid; gap:4px; font-weight:600; }
-.trialQuote :is(input, select) { width:100%; min-width:0; background:white; border:1px solid #c9d7ea; padding:10px; border-radius:8px; }
-.trialQuote output { font-size:21px; font-weight:800; color:#134bb6; }

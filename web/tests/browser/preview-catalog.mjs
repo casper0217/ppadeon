@@ -1,14 +1,15 @@
 // Read-only smoke test. Block any attempted writes, including accidental live orders.
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-const baseURL = process.env.PPA_PREVIEW_URL || "https://seasac-86bb2.web.app";
+const baseURL = process.env.PPA_PREVIEW_URL || "http://127.0.0.1:8715";
+const expected = process.env.PPA_EXPECT_STUDIOS;
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 try {
   const page = await browser.newPage({ baseURL });
-  const errors = [], writes = [];
-  page.on("pageerror", e => errors.push(e.name));
-  await page.route("**/*", route => {
+  const errors = [],
+    writes = [];
+  page.on("pageerror", (e) => errors.push(e.name));
+  await page.route("**/*", (route) => {
     const request = route.request();
     if (!["GET", "HEAD"].includes(request.method())) {
       writes.push(new URL(request.url()).pathname);
@@ -20,37 +21,63 @@ try {
   const state = await (await page.request.get("/api/state")).json();
   assert.equal(state.demo, false);
   assert.equal(state.user, null);
-  const expected = JSON.parse(readFileSync("../data/studios/studios.json")).studios.length +
-    JSON.parse(readFileSync("../data/studios/preview.json")).length;
-  assert.equal(state.examples?.length, expected);
-  assert.ok(state.examples.every(s => s.id < 0 && s.isFictional === true));
-  assert.ok(state.studios.every(s => s.id > 0 && !s.isFictional));
-  console.log("Isolated preview profiles:", expected);
+  assert.ok(!("examples" in state));
+  assert.ok(state.studios.every((s) => s.id > 0 && !s.isFictional));
+  if (expected) assert.equal(state.studios.length, Number(expected));
+  const codes = state.studios.map((s) => s.portfolioCode).filter(Boolean);
+  assert.equal(new Set(codes).size, codes.length);
+
+  async function noExamples() {
+    assert.equal(
+      await page.locator(".photoExamples, .groupLooks img").count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByText(/체험관 보기|스튜디오 체험관|분야별 촬영 예시/)
+        .count(),
+      0,
+    );
+  }
   for (const width of [1366, 390]) {
-    await page.setViewportSize({ width, height: 830 });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await page.locator(".shortcuts").waitFor();
+    await noExamples();
     await page.goto("/explore");
-    if (state.studios.length) await page.getByText("체험관 보기", { exact: true }).click();
-    await page.getByText("스튜디오 체험관", { exact: true }).waitFor();
-    const cards = page.locator(".card").filter({has: page.locator(".sampleBadge")});
-    assert.equal(await cards.count(), expected);
-    assert.equal(await page.locator(".bookmark").count(), 0);
-    await page.getByPlaceholder(/스튜디오명, 지역/).fill("결빛 37");
-    await cards.filter({hasText:"결빛 37"}).click();
-    const quote = page.locator(".trialQuote");
-    await quote.waitFor();
-    const confirm = quote.getByRole("button", { name: "모의 의뢰 확인" });
-    assert.ok(await confirm.isDisabled());
-    await quote.locator("select").selectOption("0");
-    await quote.locator("input[type=number]").fill("10");
-    await quote.locator("input[type=date]").fill("2030-05-01");
-    assert.match(await quote.locator("output").innerText(), /220,000/);
-    assert.match(await quote.innerText(), /2030-05-05/);
-    await confirm.click();
-    await quote.locator('p[role="status"]').waitFor();
-    await quote.locator("input[type=number]").fill("1");
-    assert.ok(await confirm.isDisabled());
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    console.log(width, "PASS search, quote, delivery date and minimum quantity");
+    const search = page.locator(".search input");
+    await search.waitFor();
+    await noExamples();
+    const cards = page.locator(".card");
+    assert.equal(await cards.count(), state.studios.length);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    await search.fill("no-such-studio-913205");
+    await page.locator(".empty").waitFor();
+    await noExamples();
+    if (codes.length) {
+      const code = codes.includes("A01") ? "A01" : codes[0];
+      const studio = state.studios.find((s) => s.portfolioCode === code);
+      await search.fill(code);
+      assert.equal(await cards.count(), 1);
+      await cards.first().click();
+      await page.locator(".studioHead h1").waitFor();
+      assert.equal(
+        await page.locator(".studioHead h1").innerText(),
+        studio.name,
+      );
+    }
+    console.log(
+      width,
+      "PASS member studios",
+      state.studios.length,
+      "portfolio codes",
+      codes.length,
+    );
   }
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);

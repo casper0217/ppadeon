@@ -188,7 +188,7 @@ def download(request: Request):
         (
             "공개",
             "/explore · /business",
-            "분야별 촬영 예시와 공개 스튜디오 탐색 · 기업 가입 및 도입문의",
+            "공개 스튜디오 탐색 · 기업 가입 및 도입문의",
         ),
         (
             "회원",

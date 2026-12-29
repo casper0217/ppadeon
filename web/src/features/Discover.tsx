@@ -5,8 +5,6 @@ import groups, {
   matchesGroup,
 } from "../components/FashionGroups";
 import { Options, Compare, Editorial } from "./Magazine";
-import PhotoExamples from "./PhotoExamples";
-import StudioWorks from "./StudioWorks";
 import { categoriesOf, worksOf } from "../components/studio";
 import { useEffect, useRef, useState as state } from "react";
 import {
@@ -49,8 +47,7 @@ const slides = [
 
 export default function Discover({
   page,
-  studios: members,
-  examples = [],
+  studios,
   saved,
   bookmark,
   openStudio,
@@ -58,16 +55,12 @@ export default function Discover({
   dialog,
   request,
   as,
-  cats,
   cat,
   filter,
   query,
   search,
 }) {
   const [options, setOptions] = state([true, true, true, true, true]);
-  const [showExamples, toggleExamples] = state(false);
-  const preview = page !== "saved" && examples.length > 0 && (!members.length || showExamples);
-  const studios = preview ? examples : members;
   const [slide, move] = state(1),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
@@ -136,7 +129,7 @@ export default function Discover({
           ) : (
             <img loading="lazy" src={works[start].src} alt={a.name + " 대표 촬영"} />
           )}{" "}
-          <h3>{a.name} {a.isFictional && <small className="sampleBadge">가상</small>}
+          <h3>{a.name}{" "}
             {a.isQA && <small className="sampleBadge">테스트 {a.portfolioCode}</small>}</h3>
           <p>{a.bio}</p>
         </button>
@@ -150,7 +143,7 @@ export default function Discover({
             상품 <b>{a.services.length}</b>
           </button>
         )}
-        {!a.isFictional && <button
+        <button
           className="bookmark"
           aria-label={a.name + " 북마크"}
           aria-pressed={marked}
@@ -161,7 +154,7 @@ export default function Discover({
             fill={marked ? "#435f7d" : "#34496222"}
             color="white"
           />
-        </button>}
+        </button>
       </article>
     );
   }
@@ -186,14 +179,14 @@ export default function Discover({
           ].join(" "),
         ).includes(normalize(query)),
     );
-    if (home && !arr.length && !examples.length) return null;
-    if (!preview) arr.sort((a,b) => Number(!!a.isQA) - Number(!!b.isQA));
+    if (home && !arr.length) return null;
+    arr.sort((a, b) => Number(!!a.isQA) - Number(!!b.isQA));
     if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
     return (
       <section>
         <div className="between">
           <h2>
-            {preview ? "스튜디오 체험관" : home
+            {home
               ? "추천 스튜디오"
               : page == "saved"
                 ? "북마크"
@@ -230,14 +223,6 @@ export default function Discover({
             </select>
           )}
         </div>
-        {page !== "saved" && examples.length > 0 && (
-          <div className="sampleInfo">
-            <span>{preview ? "가상 업체와 예시 사진으로 견적을 계산해 보세요. 실제 예약은 접수되지 않습니다." : members.some(a => a.isQA) ? "테스트 스튜디오는 QA 브랜드만 의뢰할 수 있습니다. 체험관에서는 로그인 없이 견적을 계산할 수 있습니다." : "가상 스튜디오에서 견적 계산을 체험할 수 있습니다."}</span>
-            {members.length > 0 && <button onClick={() => { toggleExamples(!preview); shift(0); }}>
-              {preview ? "입점 업체 보기" : "체험관 보기"}
-            </button>}
-          </div>
-        )}
         {!home && (
           <>
             <label className="search">
@@ -369,16 +354,7 @@ export default function Discover({
           {studios.length > 0 && list()}
           {options[3] && <Compare />}
           {options[4] && <Editorial go={go} />}
-          {studios.length ? (
-            <StudioWorks
-              studios={studios}
-              cats={cats}
-              openStudio={openStudio}
-            />
-          ) : (
-            <PhotoExamples />
-          )}
-          {members.length <= 4 && (
+          {studios.length <= 4 && (
             <section className="panel">
               <h3>스튜디오로 참여하기</h3>
               <p>
@@ -400,16 +376,5 @@ export default function Discover({
       </>
     );
   }
-  return page ? (
-    <>
-      {list()}
-      {page === "explore" &&
-        !query.trim() &&
-        !studios.some((a) => matchesGroup(cat, a)) && (
-          <PhotoExamples key={cat} category={cat} />
-        )}
-    </>
-  ) : (
-    homepage()
-  );
+  return page ? list() : homepage();
 }

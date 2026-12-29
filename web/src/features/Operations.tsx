@@ -25,7 +25,8 @@ const status = {
 
 export function Metrics({ users, go }) {
   const members = users.filter(
-    (u) => ["brand", "studio"].includes(u.role) && u.provider !== "demo" && !u.isQA,
+    (u) =>
+      ["brand", "studio"].includes(u.role) && u.provider !== "demo" && !u.isQA,
   );
   const recent = members.filter(
     (u) => u.joined && u.joined * 1000 >= Date.now() - 7 * 86400000,
@@ -40,7 +41,8 @@ export function Metrics({ users, go }) {
         </button>
       </div>
       <p>
-        QA 계정 {users.filter(u => u.isQA).length}명 제외 · 최근 7일 가입 {recent.length}명 · 가입일 미기록{" "}
+        QA 계정 {users.filter((u) => u.isQA).length}명 제외 · 최근 7일 가입{" "}
+        {recent.length}명 · 가입일 미기록{" "}
         {members.filter((u) => !u.joined).length}명
       </p>
       {Object.entries(channels)
@@ -63,33 +65,25 @@ export function Metrics({ users, go }) {
   );
 }
 
-export function Operations({ data, page, run, load, busy }) {
-  const catalog = page === "catalog";
+export function Operations({ data, run, load, busy }) {
   const [query, search] = useState("");
-  const [filter, select] = useState(catalog ? "all" : "pending");
-  const rows = catalog
-    ? data.examples || []
-    : data.users.filter((u) => u.role === "studio" && u.cover);
+  const [filter, select] = useState("pending");
+  const rows = data.users.filter((u) => u.role === "studio" && u.cover);
   const items = rows.filter(
     (u) =>
-      (filter === "all" ||
-        (catalog ? (u.visible ? "shown" : "hidden") : u.review) === filter) &&
+      (filter === "all" || u.review === filter) &&
       (u.name + " #" + u.id + " " + (u.city || ""))
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const act = (path, body) =>
+  const review = (body) =>
     run(async () => {
-      await api("admin/" + path, body);
+      await api("admin/review", body);
       await load();
     });
   return (
     <section className="ops">
-      <p>
-        {catalog
-          ? "체험 업체는 실제 회원이나 의뢰 대상에 포함되지 않습니다. 숨김 설정은 데이터 갱신 후에도 유지됩니다."
-          : "포트폴리오 제출 건을 심사합니다. 보완 사유는 신청자에게 전달됩니다."}
-      </p>
+      <p>포트폴리오 제출 건을 심사합니다. 보완 사유는 신청자에게 전달됩니다.</p>
       <div className="ops-tools">
         <input
           type="search"
@@ -104,9 +98,7 @@ export function Operations({ data, page, run, load, busy }) {
           onChange={(e) => select(e.target.value)}
         >
           <option value="all">전체</option>
-          {Object.entries(
-            catalog ? { shown: "공개", hidden: "숨김" } : status,
-          ).map(([k, v]) => (
+          {Object.entries(status).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
@@ -118,8 +110,7 @@ export function Operations({ data, page, run, load, busy }) {
       {items.map((u) => (
         <article key={u.id + "-" + u.version} className="panel">
           <h3>
-            {u.name} ·{" "}
-            {catalog ? (u.visible ? "공개" : "숨김") : status[u.review]}
+            {u.name} · {status[u.review]}
           </h3>
           <small>
             #{u.id} · {u.city} · {u.categories?.join(" / ")}
@@ -145,54 +136,43 @@ export function Operations({ data, page, run, load, busy }) {
             ))}
           </div>
           {u.reason && <p>보완 사유 · {u.reason}</p>}
-          {catalog ? (
-            <button
-              disabled={busy}
-              onClick={() =>
-                act("visibility", { code: u.code, visible: !u.visible })
-              }
+          {u.review === "pending" && (
+            <form
+              className="ops-tools"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const reason = new FormData(e.currentTarget).get("reason");
+                review({
+                  id: u.id,
+                  version: u.version,
+                  decision: "returned",
+                  reason,
+                });
+              }}
             >
-              {u.visible ? "목록에서 숨기기" : "다시 공개"}
-            </button>
-          ) : (
-            u.review === "pending" && (
-              <form
-                className="ops-tools"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const reason = new FormData(e.currentTarget).get("reason");
-                  act("review", {
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  review({
                     id: u.id,
                     version: u.version,
-                    decision: "returned",
-                    reason,
-                  });
-                }}
+                    decision: "approved",
+                  })
+                }
               >
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    act("review", {
-                      id: u.id,
-                      version: u.version,
-                      decision: "approved",
-                    })
-                  }
-                >
-                  승인하고 공개
-                </button>
-                <input
-                  name="reason"
-                  placeholder="보완 요청 사유"
-                  maxLength={300}
-                  required
-                />
-                <button type="submit" className="soft" disabled={busy}>
-                  보완 요청
-                </button>
-              </form>
-            )
+                승인하고 공개
+              </button>
+              <input
+                name="reason"
+                placeholder="보완 요청 사유"
+                maxLength={300}
+                required
+              />
+              <button type="submit" className="soft" disabled={busy}>
+                보완 요청
+              </button>
+            </form>
           )}
         </article>
       ))}

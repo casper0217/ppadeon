@@ -644,7 +644,7 @@ try {
       assert.deepEqual(await choices.allTextContents(), ["MEN", "WOMEN"]);
       for (const side of ["MEN", "WOMEN"]) {
         await p.getByRole("button", { name: side, exact: true }).click();
-        await p.locator(".groupLooks figcaption").filter({ hasText: side }).waitFor();
+        await p.getByRole("button", { name: side, exact: true, pressed: true }).waitFor();
       }
       // 고른 성별의 스튜디오만 남는다. 다시 누르면 전체로 돌아간다.
       if (category === "의류")
@@ -659,9 +659,10 @@ try {
     }
     await p.locator(".logo").click();
   }
-  await p.locator(".photoExamples .folio").nth(2).click();
-  const maker = await p.locator(".studioLink").innerText();
-  await p.locator(".studioLink").click();
+  assert.equal(await p.locator(".photoExamples").count(), 0);
+  const card = p.locator(".card").first();
+  const maker = (await card.locator("h3").innerText()).trim();
+  await card.click();
   await p
     .locator(".studioPage")
     .getByRole("heading", { name: maker })

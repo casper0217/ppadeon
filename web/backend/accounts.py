@@ -83,8 +83,6 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
     if u and u["role"] in ("studio", "brand"):
         data["localDelivery"] = not cloud.remote_storage()
-    if operations.catalog_enabled() and (not u or u["role"] in ("brand", "admin")):
-        data["examples"] = operations.examples(db, bool(u and u["role"] == "admin"))
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:
@@ -177,11 +175,6 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
 @router.post("/api/admin/review")
 def review(b: dict, u=Depends(me), db=Depends(tx)):
     return operations.decide(db, u, b)
-
-
-@router.post("/api/admin/visibility")
-def visibility(b: dict, u=Depends(me), db=Depends(tx)):
-    return operations.visibility(db, u, b)
 
 
 @router.post("/api/toggle")

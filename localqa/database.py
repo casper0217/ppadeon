@@ -26,7 +26,6 @@ BIN = Path(
     or ROOT / "web/data/pg-tools/node_modules/@embedded-postgres/windows-x64/native/bin"
 )
 MIGRATIONS = ROOT / "supabase/migrations"
-sys.path.insert(0, str(ROOT / "deploy"))
 
 
 def create_home():
@@ -141,8 +140,6 @@ def start_db():
 
 
 def migrate():
-    from preview_studios import catalog, seed
-
     with connect() as db:
         db.execute("SELECT pg_advisory_xact_lock(871555432)")
         db.execute(
@@ -174,7 +171,6 @@ def migrate():
                     sql.Literal((HOME / "api").read_text("ascii"))
                 )
             )
-        seed(db, catalog())
 
 
 def reset_sequences(db):
