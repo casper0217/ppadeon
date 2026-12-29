@@ -7,7 +7,7 @@ FIELDS = {
     f"PPA_{provider}_CLIENT_{field}"
     for provider in ("GOOGLE", "KAKAO", "NAVER")
     for field in ("ID", "SECRET")
-} | {"SERPAPI_API_KEY"}
+} | {"SERPAPI_API_KEY", "PPA_QA_OPENAI_API_KEY", "PPA_QA_OPENAI_MODEL"}
 
 
 def qa_settings(path: Path) -> dict[str, str]:
@@ -22,4 +22,10 @@ def qa_settings(path: Path) -> dict[str, str]:
         match = re.fullmatch(r"""\s*(?:"([^"]*)"|'([^']*)'|([^\s'"#]*))\s*(?:#.*)?""", value)
         if match:
             settings[name] = next(part for part in match.groups() if part is not None)
+    api_key = settings.pop("PPA_QA_OPENAI_API_KEY", "")
+    model = settings.pop("PPA_QA_OPENAI_MODEL", "")
+    if api_key:
+        settings.update(OPENAI_API_KEY=api_key, PPA_CHATBOT_PROVIDER="openai")
+        if model:
+            settings["PPA_OPENAI_MODEL"] = model
     return settings

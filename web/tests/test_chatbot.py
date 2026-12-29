@@ -531,7 +531,7 @@ def test_chatbot_essential_feature_actions(tmp_path, monkeypatch):
     )
     assert reference.status_code == 200, reference.text
     assert any(
-        action.get("url", "").startswith("https://www.google.com/search?tbm=isch&q=site%3Apinterest.com")
+        action.get("url", "").startswith("https://www.google.com/search?tbm=isch&q=") and "site%3Apinterest" not in action["url"]
         for action in reference.json()["actions"]
     )
     assert reference.json()["references"] == []
@@ -647,23 +647,34 @@ def test_pinterest_references_fetch_images(monkeypatch):
     from backend import chatbot
 
     monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
-    calls = {}
+    calls = []
     payload = {"images_results": [
-        {"link": "https://kr.pinterest.com/pin/1/", "original": "https://i.pinimg.com/a.jpg"},
-        {"link": "https://pinterest.com.evil.com/pin/2/", "original": "https://i.pinimg.com/b.jpg"},
-        {"link": "https://www.pinterest.com/pin/3/", "thumbnail": "https://serpapi.com/searches/c.png"},
-        {"link": "https://www.pinterest.com/pin/1/", "original": "https://i.pinimg.com/duplicate.jpg"},
+        {"title": "Sneakers for casual pants", "link": "https://www.pinterest.com/pin/8/",
+         "original": "https://i.pinimg.com/shoes.jpg"},
+        {"title": "Tailored pants", "link": "https://kr.pinterest.com/pin/1/",
+         "original": "https://i.pinimg.com/a.jpg"},
+        {"title": "Pants editorial", "link": "https://pinterest.com.evil.com/pin/2/",
+         "original": "https://i.pinimg.com/b.jpg"},
+        {"title": "Cotton trousers", "link": "https://www.pinterest.com/pin/3/",
+         "thumbnail": "https://serpapi.com/searches/c.png"},
+        {"title": "Tailored pants", "link": "https://www.pinterest.com/pin/1/",
+         "original": "https://i.pinimg.com/duplicate.jpg"},
     ]}
 
     def fake_get(url, **kwargs):
-        calls.update(url=url, **kwargs)
-        return chatbot.httpx.Response(200, json=payload, request=chatbot.httpx.Request("GET", url))
+        calls.append(kwargs["params"])
+        return chatbot.httpx.Response(
+            200, json=payload if len(calls) == 2 else {"images_results": payload["images_results"][:1]},
+            request=chatbot.httpx.Request("GET", url),
+        )
 
     monkeypatch.setattr(chatbot.httpx, "get", fake_get)
     query = chatbot._reference_query("따듯한 무드의 바지 래퍼런스 찾아줘 site:example.com")
     refs = chatbot._pinterest_references(query)
-    assert calls["params"]["engine"] == "google_images"
-    assert calls["params"]["q"] == "site:pinterest.com 따듯한 무드의 바지 제품 촬영"
+    assert all(call["engine"] == "google_images" for call in calls)
+    assert [call["q"] for call in calls] == [
+        "site:pinterest.com trousers product flat lay", "site:pinterest.com pants product photography",
+    ]
     assert [r["link"] for r in refs] == [
         "https://www.pinterest.com/pin/1/", "https://www.pinterest.com/pin/3/",
     ]
@@ -672,7 +683,29 @@ def test_pinterest_references_fetch_images(monkeypatch):
     ]
 
 
-def test_pinterest_search_for_a_regular_brand_account(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("query", "primary", "secondary", "title", "unrelated"), [
+    ("아이보리 니트 레이어드 의류 촬영", "ivory knit sweater layered outfit", "ivory knitwear",
+     "Ivory cable knit sweater", "Red cotton tank top"),
+    ("미니멀한 검정 가죽 가방 잡화 촬영", "minimal black leather bag", "black leather handbag",
+     "Black leather tote bag", "Pink canvas shopper bag"),
+    ("베이지 심리스 브라 이너웨어 제품 촬영", "beige seamless bra", "beige seamless bralette",
+     "Beige seamless bra", "Black seamless bra"),
+])
+def test_apparel_search_keeps_requested_attributes(query, primary, secondary, title, unrelated):
+    from backend.reference_search import search_plan
+
+    plan = search_plan(query)
+    assert plan.terms == (primary, secondary)
+    assert plan.relevance(title)[0] == len(plan.attributes)
+    assert plan.relevance(unrelated) is None
+
+
+@pytest.mark.parametrize(("message", "query", "title"), [
+    ("따듯한 무드의 바지 래퍼런스 찾아줘", "trousers product flat lay", "Linen trousers"),
+    ("에펠탑에서 차가운 느낌", "Eiffel Tower Paris cool tones street photography", "Eiffel Tower at blue hour"),
+    ("에펠탑 배경의 재킷 느낌 래퍼런스", "Eiffel Tower Paris jacket fashion editorial", "Jacket outfit at the Eiffel Tower"),
+])
+def test_pinterest_search_for_a_regular_brand_account(tmp_path, monkeypatch, message, query, title):
     client = _clients(tmp_path, monkeypatch)
     from backend import chatbot
 
@@ -689,21 +722,36 @@ def test_pinterest_search_for_a_regular_brand_account(tmp_path, monkeypatch):
         pytest.fail("An ordinary brand must be able to search without an AI model")
 
     def google_images(url, *, params, timeout):
-        assert params["q"] == "site:pinterest.com 따듯한 무드의 바지 제품 촬영"
+        assert params["q"] == f"site:pinterest.com {query}"
         return chatbot.httpx.Response(200, request=chatbot.httpx.Request("GET", url), json={
             "images_results": [{
-                "link": "https://www.pinterest.com/pin/42/",
-                "original": "https://i.pinimg.com/trousers.jpg",
+                "title": title,
+                "link": "https://www.pinterest.com/pin/reference-photo--42/",
+                "original": "https://i.pinimg.com/reference.jpg",
             }],
         })
 
     monkeypatch.setattr(chatbot, "_ask_llm", no_model)
     monkeypatch.setattr(chatbot.httpx, "get", google_images)
-    request = {"message": "따듯한 무드의 바지 래퍼런스 찾아줘"}
+    request = {"message": message}
     result = brand.post("/api/chatbot", json=request)
     assert result.status_code == 200
     assert [ref["link"] for ref in result.json()["references"]] == ["https://www.pinterest.com/pin/42/"]
     assert client().post("/api/chatbot", json=request).status_code == 403
+
+
+@pytest.mark.parametrize("question", ["와일드한 분위기", "웜톤 무드 알려줘"])
+def test_mood_only_empty_results_show_search_link(tmp_path, monkeypatch, question):
+    from backend import chatbot
+
+    brand = _clients(tmp_path, monkeypatch)(9)
+    monkeypatch.setattr(chatbot, "_ask_llm", lambda *args: pytest.fail("Unexpected model request"))
+    monkeypatch.setattr(chatbot, "_pinterest_references", lambda query: [])
+    response = brand.post("/api/chatbot", json={"message": question})
+    assert response.status_code == 200
+    assert response.json()["references"] == []
+    assert "표시할 사진이 없어요" in response.json()["answer"]
+    assert response.json()["actions"][0]["url"].startswith("https://www.google.com/search?")
 
 
 def test_matched_studios_cheap_and_own_quote():
