@@ -10,6 +10,7 @@ export type StudioProfile = {
   workShots?: string[];
   /** 사진 설명. 없으면 컷 상품 이름을 보여 준다. */
   workNotes?: string[];
+  portfolioCode?: string;
   price?: number;
 };
 

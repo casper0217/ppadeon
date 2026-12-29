@@ -198,7 +198,7 @@ export default function Admin({
         kind === a.role ||
         (kind === "qa" && a.isQA) ||
         (kind === "paused" && !a.active)) &&
-      [a.name, "#" + a.id, a.qaLogin].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+      [a.name, "#" + a.id, a.qaLogin, a.portfolioCode].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <section>
@@ -225,7 +225,7 @@ export default function Admin({
               <input
                 type="search"
                 aria-label="회원 검색"
-                placeholder="회원명, 번호, QA 이메일 검색"
+                placeholder="회원명, 번호, 폴더 코드, QA 이메일 검색"
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
@@ -246,6 +246,7 @@ export default function Admin({
               <div className="line" key={a.id}>
                 <b>
                   #{a.id} · {a.name} · {channels[a.provider]}
+                  {a.portfolioCode && <small>　포트폴리오 {a.portfolioCode}</small>}
                   {a.qaLogin && (
                     <span className="qa-id">
                       <code>{a.qaLogin}</code>

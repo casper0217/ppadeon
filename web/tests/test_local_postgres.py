@@ -46,3 +46,22 @@ def test_local_server_scope(monkeypatch):
     assert status("192.168.12.17", host="127.0.0.1") == 403
     assert status("192.168.12.17", path="/api/admin/qa-login/1") == 403
     assert status("127.0.0.1", "/members", "http", "127.0.0.1") == 200
+    monkeypatch.setenv("QA_ADMIN_IP", "192.168.12.17")
+    assert status("192.168.12.17", "/admin") == 200
+    assert status("192.168.12.18", "/admin") == 403
+    assert status("192.168.12.17", "/api/admin/qa-login/1") == 403
+    assert status("192.168.12.17", "/downloads/report") == 403
+
+
+def test_extra_studio_credentials_are_local_only(monkeypatch):
+    from backend import cloud, operations
+
+    def studio(n):
+        return {"email": f"studio{n:02}@qa.ppadeon.example", "role": "studio", "is_qa": 1, "pw": "hash"}
+
+    monkeypatch.setattr(cloud, "LOCAL_POSTGRES", True)
+    assert all(operations.qa_login(studio(n)) for n in range(1, 41))
+    assert not operations.qa_login(studio(41))
+    assert not operations.qa_login({**studio(21), "is_qa": 0})
+    monkeypatch.setattr(cloud, "LOCAL_POSTGRES", False)
+    assert not operations.qa_login(studio(21))

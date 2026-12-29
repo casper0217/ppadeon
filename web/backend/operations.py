@@ -32,7 +32,8 @@ def examples(db, admin=False):
 def qa_login(row):
     if not is_qa(row) or not row["pw"]:
         return None
-    patterns = {"studio": r"studio(0[1-9]|1[0-9]|20)", "brand": r"brand(0[1-9]|10)"}
+    studio = r"studio(0[1-9]|[1-3][0-9]|40)" if cloud.LOCAL_POSTGRES else r"studio(0[1-9]|1[0-9]|20)"
+    patterns = {"studio": studio, "brand": r"brand(0[1-9]|10)"}
     prefix = patterns.get(row["role"])
     if prefix and re.fullmatch(prefix + r"@qa\.ppadeon\.example", row["email"] or ""):
         return row["email"]

@@ -137,7 +137,7 @@ export default function Discover({
             <img loading="lazy" src={works[start].src} alt={a.name + " 대표 촬영"} />
           )}{" "}
           <h3>{a.name} {a.isFictional && <small className="sampleBadge">가상</small>}
-            {a.isQA && <small className="sampleBadge">테스트</small>}</h3>
+            {a.isQA && <small className="sampleBadge">테스트 {a.portfolioCode}</small>}</h3>
           <p>{a.bio}</p>
         </button>
         {a.services?.length > 0 && (
@@ -174,6 +174,8 @@ export default function Discover({
         normalize(
           [
             a.name,
+            a.portfolioCode,
+            ...(a.workNotes || []),
             a.city,
             ...categoriesOf(a),
             a.bio,
@@ -243,7 +245,7 @@ export default function Discover({
               <input
                 autoFocus
                 value={query}
-                placeholder="스튜디오명, 지역, 컷 상품, 해시태그 검색"
+                placeholder="스튜디오명, 지역, 상품명, 폴더 코드 검색"
                 onChange={(e) => search(e.target.value)}
               />
             </label>

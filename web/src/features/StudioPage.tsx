@@ -389,6 +389,7 @@ export default function StudioPage({
     <div className="studioHead">
       <div>
         <h1>{product || studio.name}</h1>
+          {studio.portfolioCode && <small>테스트 스튜디오 · {studio.portfolioCode} · AI 생성 예시</small>}
         <p className="row">
           <MapPin size={16} />
           {[product && studio.name, studio.city, ...categoriesOf(studio)]

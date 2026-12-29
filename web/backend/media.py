@@ -550,6 +550,11 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         "bio": string(b, "bio", 300),
         **studio_page(b, current),
     }
+    if current.get("isQA") and current.get("portfolioCode"):
+        info["portfolioCode"] = current["portfolioCode"]
+        notes = dict(zip([current.get("cover"), *current.get("gallery", [])],
+                         current.get("workNotes", [])))
+        info["workNotes"] = [notes.get(path, shot) for path, shot in zip(paths, shots)]
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(
         "UPDATE photos SET public=1 WHERE id=? AND owner=? AND job=0",
