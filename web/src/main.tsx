@@ -1,3 +1,4 @@
+import ShootingGuide from "./features/ShootingGuide";
 import { Business } from "./features/Business";
 import Access from "./features/Access";
 
@@ -470,40 +471,6 @@ function App() {
       />
     );
   }
-  const guide = (
-    <section>
-      <h2>촬영 이용 가이드</h2>
-      {[
-        [
-          "촬영 의뢰",
-          "브랜드로 가입하고 스튜디오를 고른 뒤 제품별 컷과 희망 일정, 예산을 입력하세요.",
-        ],
-        [
-          "견적과 일정 확정",
-          "스튜디오가 항목별 비용과 일정을 제안합니다. 변경을 요청하거나 확정한 후 제품을 전달하세요.",
-        ],
-        [
-          "샘플 테스트",
-          "대표 제품의 조명과 구도를 확인하세요. 샘플 승인 후에만 본 촬영을 시작할 수 있습니다.",
-        ],
-        [
-          "본 촬영과 납품",
-          "스튜디오는 승인 샘플을 참고해 촬영하고 편집한 결과물을 컷별로 제출하세요.",
-        ],
-        [
-          "검수와 승인",
-          "승인 또는 반려 사유를 남기세요. 수정한 컷만 재검수하면 최종 승인본을 내려받을 수 있습니다.",
-        ],
-      ].map(([h, p], i) => (
-        <div className="panel" key={h}>
-          <h3>
-            0{i + 1}　{h}
-          </h3>
-          <p>{p}</p>
-        </div>
-      ))}
-    </section>
-  );
   if (data.user === undefined)
     return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
   if (page === "business") return <Business {...{ u, go }} />;
@@ -626,7 +593,11 @@ function App() {
         ) : page === "studios" || page === "product" ? (
           studioPage()
         ) : !admin && page == "guide" ? (
-          guide
+          <ShootingGuide
+            studio={studio}
+            begin={() => request()}
+            openStudio={() => go(studio ? "studio" : "explore")}
+          />
         ) : (
           workspace()
         )}
