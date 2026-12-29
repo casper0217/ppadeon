@@ -342,8 +342,7 @@ STUDIO_WORDS = ("스튜디오", "촬영 업체", "촬영업체", "견적 문의"
 SUPPORT_WORDS = ("고객센터", "운영사", "운영팀", "상담원", "문의 접수", "도움 요청")
 
 
-def _studio_summary(row) -> dict:
-    studio = public(row)
+def _studio_summary(studio: dict) -> dict:
     services = studio.get("services") if isinstance(studio.get("services"), list) else []
     return {
         "id": studio["id"],
@@ -664,16 +663,21 @@ def _category_quick_answer(action, group, studios):
     def price(studio):
         return studio["startingPrice"] if studio["startingPrice"] is not None else float("inf")
 
-    candidates = sorted(studios, key=price)[:3]
+    matches = [studio for studio in studios if _studio_in_group(studio, group)]
+    candidates = sorted((_studio_summary(studio) for studio in matches or studios), key=price)[:3]
     actions = [
         {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
         for studio in candidates
     ]
-    actions.append({"label": f"{category} 스튜디오 찾기", "page": "explore", "category": category})
-    answer = (
-        f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
-        if candidates else f"{category} 분야에 맞는 스튜디오가 아직 없어요. 탐색 화면에서 다른 분야도 찾아볼 수 있어요."
-    )
+    if matches:
+        answer = f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
+        actions.append({"label": f"{category} 스튜디오 찾기", "page": "explore", "category": category})
+    else:
+        answer = (
+            f"{category} 분야로 등록된 스튜디오는 아직 없어요. 아래 다른 분야의 스튜디오에 촬영 가능 여부를 문의해 보세요."
+            if candidates else "현재 견적을 문의할 수 있는 공개 스튜디오가 없어요."
+        )
+        actions.append({"label": "전체 스튜디오 보기", "page": "explore"})
     return {"answer": answer, "actions": actions, "references": []}
 
 
@@ -985,13 +989,12 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
             studio_rows = db.execute(
                 "SELECT * FROM users WHERE role='studio' AND active=1 ORDER BY id"
             ).fetchall()
-            all_studios = [
-                _studio_summary(row) for row in studio_rows
+            studio_profiles = (
+                public(row) for row in studio_rows
                 if dict(row).get("review_status", "approved") == "approved"
                 and dict(row).get("is_qa", 0) == dict(u).get("is_qa", 0)
-                and public(row).get("cover")
-                and (group is None or _studio_in_group(public(row), group))
-            ]
+            )
+            available_studios = [studio for studio in studio_profiles if studio.get("cover")]
             brand_name = _clean(u["name"], 40)
 
     def check_current_user(db):
@@ -1004,7 +1007,8 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
 
     def generate_answer(saved_answer=None, save_answer=None):
         if group is not None:
-            return _category_quick_answer(body.quickAction, group, all_studios)
+            return _category_quick_answer(body.quickAction, group, available_studios)
+        all_studios = [_studio_summary(studio) for studio in available_studios]
         matched = _matched_studios(body.message, all_studios)
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:
