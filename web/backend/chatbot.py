@@ -624,6 +624,11 @@ CATEGORY_QUESTIONS = {
     "studio": "{category} 촬영 스튜디오 추천해줘",
 }
 
+TYPED_STUDIO_QUESTIONS = {
+    CATEGORY_QUESTIONS["studio"].format(category=name): group
+    for name, group in FASHION_GROUPS.items()
+}
+
 
 def _studio_in_group(studio, group):
     categories = studio.get("categories")
@@ -966,6 +971,8 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
               "추천 질문이 올바르지 않습니다.")
     elif body.quickAction:
         check(QUICK_QUESTIONS[body.quickAction] == body.message, "추천 질문이 올바르지 않습니다.")
+    else:
+        group = TYPED_STUDIO_QUESTIONS.get(" ".join(body.message.split()).rstrip("?!"))
     project_quick = body.quickAction == "project"
     trace.stage = "context_read"
     with _chat_context_transaction() as db:
@@ -1007,7 +1014,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
 
     def generate_answer(saved_answer=None, save_answer=None):
         if group is not None:
-            return _category_quick_answer(body.quickAction, group, available_studios)
+            return _category_quick_answer(body.quickAction or "studio", group, available_studios)
         all_studios = [_studio_summary(studio) for studio in available_studios]
         matched = _matched_studios(body.message, all_studios)
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]

@@ -74,6 +74,10 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
         {"label": "전체 스튜디오 보기", "page": "explore"},
     ]
 
+    typed = brand.post("/api/chatbot", json={"message": outdoor_question["message"]})
+    assert typed.status_code == 200
+    assert typed.json() == response.json()
+
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE id IN (901, 902)")
     response = brand.post("/api/chatbot", json=outdoor_question)
