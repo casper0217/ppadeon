@@ -1,7 +1,12 @@
 """Mode boundaries should not depend on a running cloud project."""
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from test_policy import env  # noqa: F401 - registers the shared pytest fixture
+
+# Load backend modules only after the isolated test environment is configured.
+pytestmark = pytest.mark.usefixtures("env")
 
 
 def test_local_database_does_not_change_file_storage(monkeypatch):

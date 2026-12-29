@@ -2,12 +2,15 @@
 
 from ipaddress import ip_address, ip_network
 import os
+import re
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 
 from . import cloud
 from .core import DEMO
+
+ZIP_LIMIT = 128_000_000
 
 
 class WebPolicy:
@@ -46,14 +49,30 @@ class WebPolicy:
         if cloud.LOCAL_POSTGRES:
             source = (scope.get("client") or ("",))[0]
             host = headers.get("host", "")
-            if host == "127.0.0.1:8715" and source == "127.0.0.1":
-                pass
-            elif not (
-                hosts and host == hosts + ":8715" and scope["scheme"] == "https"
+            local = (
+                host == "127.0.0.1:8715"
+                and source == "127.0.0.1"
+            )
+            if not local and not (
+                hosts
+                and host == hosts + ":8715"
+                and scope["scheme"] == "https"
                 and ip_address(source) in ip_network(os.environ["PPA_LOCAL_NETWORK"])
-                and not path.startswith(("/admin", "/members", "/api/admin/", "/downloads/"))
             ):
-                return await deny(403, "이 기기에서는 접근할 수 없습니다.")
+                return await deny(403, "접근할 수 없습니다.")
+            scope["qa_admin_allowed"] = (
+                local or source == os.getenv("QA_ADMIN_IP")
+            )
+
+            if not local and path.startswith(
+                ("/api/admin/qa-login", "/downloads/")
+            ):
+                return await deny(403, "서버 PC 전용입니다.")
+
+            if not scope["qa_admin_allowed"] and path.startswith(
+                ("/admin", "/members", "/api/admin/")
+            ):
+                return await deny(403, "관리자 접근이 제한됩니다.")
         elif hosts:
             source = (scope.get("client") or ("",))[0]
             allowed = {host + ":8715" for host in hosts.split(",")}
@@ -81,6 +100,8 @@ class WebPolicy:
             ):
                 return await deny(403, "허용되지 않은 요청입니다.")
             limit = 12_100_000 if path.rstrip("/") == "/api/upload" else 64_000
+            if not cloud.remote_storage() and re.fullmatch(r"/api/jobs/[0-9]{1,15}/deliveries/?", path):
+                limit = ZIP_LIMIT
             length = headers.get("content-length", "")
             if length and (not length.isdecimal() or len(length) > 10):
                 return await deny(411, "요청 크기를 확인할 수 없습니다.")

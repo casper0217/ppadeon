@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { dates, costs, won, Field } from "../components/fields";
 import DeliveryForm from "./DeliveryForm";
+import { ArchivePanel } from "./StudioTools";
 
 export default function Project({
   job: j,
@@ -17,6 +18,7 @@ export default function Project({
   u,
   request,
   refresh,
+  localDelivery,
 }) {
   const st = j.status,
     q = j.quotes.at(-1),
@@ -24,6 +26,13 @@ export default function Project({
     last = j.events.at(-1),
     studio = !brand;
   const reviewEnabled = brand && Boolean(u.active);
+  const [method, setMethod] = useState("cuts");
+  const zip = Boolean(j.deliveries?.length);
+  const canChoose =
+    localDelivery &&
+    studio &&
+    st === "본 촬영" &&
+    !j.files.some((v) => v.length);
   const [total, price] = useState<number | null>(null);
   const sum = (values) =>
     Object.keys(costs).reduce((n, k) => n + Number(values[k] || 0), 0);
@@ -105,7 +114,7 @@ export default function Project({
         <div>
           <div className="panel">
             <h3>{st}</h3>
-            {studio && inState("본 촬영", "수정 요청") && (
+            {studio && !zip && inState("본 촬영", "수정 요청") && (
               <WorkOrderDownload
                 jobId={j.id}
                 active={Boolean(u.active)}
@@ -113,7 +122,7 @@ export default function Project({
                 run={run}
               />
             )}
-            {last.note && (
+            {!zip && last.note && (
               <p className="warn">
                 {last.by} · {last.note}
               </p>
@@ -215,22 +224,63 @@ export default function Project({
                 {picture(sample.photo, "테스트 샘플")}
                 <p>{j.criteria}</p>
                 {!reviewEnabled && (
-                  <p className="warn">구독 복구 후 샘플을 검수할 수 있습니다.</p>
+                  <p className="warn">
+                    구독 복구 후 샘플을 검수할 수 있습니다.
+                  </p>
                 )}
                 {button("accept", "샘플 승인", "primary", !reviewEnabled)}
                 {note("retry", "샘플 수정 요청", -1, !reviewEnabled)}
               </>
             ) : studio && st == "샘플 승인" ? (
               button("start", "본 촬영 시작")
-            ) : studio && inState("본 촬영", "수정 요청") ? (
-              <DeliveryForm
-                key={j.id}
-                job={j}
-                form={form}
-                upload={upload}
-                refresh={refresh}
-                deliver={(photos, version) => act("deliver", j, { photos, version })}
-              />
+            ) : zip || (studio && inState("본 촬영", "수정 요청")) ? (
+              <>
+                {canChoose && (
+                  <div
+                    className="shipSwitch"
+                    role="group"
+                    aria-label="납품 방식"
+                  >
+                    <button
+                      aria-pressed={method === "cuts"}
+                      onClick={() => setMethod("cuts")}
+                    >
+                      컷별 납품
+                    </button>
+                    <button
+                      aria-pressed={method === "zip"}
+                      onClick={() => setMethod("zip")}
+                    >
+                      ZIP 일괄 납품
+                    </button>
+                  </div>
+                )}
+                {zip || (canChoose && method === "zip") ? (
+                  <ArchivePanel
+                    {...{ j, brand, act, refresh, go, run, form }}
+                    active={!!u.active}
+                  />
+                ) : (
+                  <DeliveryForm
+                    key={j.id}
+                    job={j}
+                    form={form}
+                    upload={upload}
+                    refresh={refresh}
+                    deliver={(photos, version) =>
+                      act("deliver", j, { photos, version })
+                    }
+                  />
+                )}
+                {st === "완료" &&
+                  studio &&
+                  j.returnState === "반환 대기" &&
+                  button("return", "제품 반환 발송 완료")}
+                {st === "완료" &&
+                  brand &&
+                  j.returnState === "반환 발송" &&
+                  button("confirmReturn", "반환 제품 수령 확인")}
+              </>
             ) : st == "완료" ? (
               <>
                 <p>모든 컷이 승인되었습니다.</p>

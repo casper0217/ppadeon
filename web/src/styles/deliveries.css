@@ -1,0 +1,241 @@
+.toolsPage {
+  max-width: 1020px;
+  margin: 32px auto 80px;
+}
+.toolsBanner {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(115deg, #eef4fc 12%, #dfeafa);
+  border-radius: 24px;
+  margin: 20px 0 24px;
+  padding: clamp(25px, 5vw, 55px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.toolsBanner small {
+  font-size: 12px;
+  color: #41668b;
+  font-weight: 760;
+  letter-spacing: 0.09em;
+}
+.toolsBanner h1 {
+  font-size: clamp(26px, 3.2vw, 40px);
+  letter-spacing: -0.055em;
+  margin: 13px 0;
+  color: #213b57;
+}
+.toolsBanner p {
+  line-height: 1.6;
+  margin: 0 0 25px;
+}
+.toolsPage a,
+.shipPanel a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.toolsBanner .toolsMeta {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #526982;
+}
+.toolsArt {
+  position: relative;
+  flex: none;
+  width: 245px;
+  margin-right: 6%;
+  transform: rotate(-7deg);
+  color: #7092bb;
+}
+.toolsArt > div {
+  background: #fff;
+  border-radius: 18px;
+  padding: 13px 17px 20px;
+  box-shadow:
+    0 15px 40px #638ab73b,
+    15px 15px #a5bfdf;
+}
+.toolsArt i {
+  display: inline-block;
+  background: #bcd3ed;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+}
+.toolsArt div div {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.toolsArt div svg {
+  background: #ebf2fc;
+  border-radius: 7px;
+  padding: 12px;
+  width: 65px;
+  height: 82px;
+}
+.toolsArt div svg:nth-child(2) {
+  background: #e1f2ed;
+  color: #49988b;
+}
+.toolsArt > svg {
+  position: absolute;
+  right: -35px;
+  bottom: -30px;
+  width: 90px;
+  height: 90px;
+  background: #365c89;
+  color: white;
+  border-radius: 23px;
+  padding: 20px;
+  transform: rotate(16deg);
+  box-shadow: 0 14px 30px #34567830;
+}
+.toolSteps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.toolSteps article,
+.editorSetup {
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.toolSteps h3 {
+  margin: 15px 0 10px;
+  font-size: 18px;
+}
+.toolSteps p,
+.editorSetup p,
+.editorSetup ol,
+.shipPanel p {
+  line-height: 1.65;
+  font-size: 15px;
+  color: #536982;
+}
+.toolSteps p {
+  margin: 0 0 12px;
+}
+.editorSetup {
+  margin: 20px 0;
+}
+.editorSetup summary,
+.shipInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.editorSetup summary span {
+  font-size: 13px;
+  background: #fff2dc;
+  color: #805524;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.editorSetup summary svg:last-child {
+  margin-left: auto;
+}
+.shipSwitch {
+  display: flex;
+  background: #f0f4f9;
+  padding: 4px;
+  border-radius: 12px;
+  margin: 16px 0;
+}
+.shipSwitch button {
+  flex: 1;
+  padding: 11px 6px;
+  font-size: 15px;
+  border-radius: 9px;
+}
+.shipSwitch button[aria-pressed="true"] {
+  color: white;
+  background: #365c89;
+  box-shadow: 0 2px 6px #30517a18;
+}
+.shipPanel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.shipPanel p {
+  margin: 0;
+}
+.shipPanel .warn {
+  color: #a63c38;
+}
+.shipInfo {
+  color: #255e57;
+  background: #ecf7f4;
+  border-radius: 9px;
+  padding: 11px 14px;
+  font-weight: 630;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.shipDrop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  border: 2px dashed #bed0e5;
+  border-radius: 16px;
+  background: #f8fbff;
+  padding: 30px 12px;
+}
+.shipDrop span,
+.shipPanel small {
+  color: #586d86;
+  font-size: 13px;
+  line-height: 1.5;
+  display: block;
+}
+.shipDrop strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.shipPanel .between,
+.shipHistory article {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.shipHistory article {
+  display: flex;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shipHistory article div {
+  flex: 1;
+  min-width: 155px;
+}
+.shipPanel progress {
+  width: 100%;
+  accent-color: #365c89;
+}
+.shipPanel textarea {
+  width: 100%;
+  margin: 8px 0;
+}
+.shipPanel input[hidden] {
+  display: none;
+}
+@media (max-width: 850px) {
+  .toolsArt {
+    display: none;
+  }
+  .toolSteps {
+    grid-template-columns: 1fr;
+  }
+  .editorSetup,
+  .toolSteps article {
+    padding: 18px;
+  }
+  .editorSetup summary {
+    flex-wrap: wrap;
+  }
+}

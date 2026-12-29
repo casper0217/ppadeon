@@ -81,6 +81,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         if DEMO:
             r["savedCount"] += demo_catalog.sample_saves(r["id"])
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    if u and u["role"] in ("studio", "brand"):
+        data["localDelivery"] = not cloud.remote_storage()
     if operations.catalog_enabled() and (not u or u["role"] in ("brand", "admin")):
         data["examples"] = operations.examples(db, bool(u and u["role"] == "admin"))
     if DEMO:
@@ -162,6 +164,12 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             doc = decode(row["doc"])
             doc.pop("creationRequestId", None)
             doc.pop("creationDigest", None)
+            if doc.get("deliveries"):
+                doc["deliveries"] = [
+                    entry for entry in doc["deliveries"]
+                    if entry["studio"] == row["studio"] and entry["brand"] == row["brand"]
+                    and u["role"] in ("brand", "studio") and row[u["role"]] == u["id"]
+                ]
             data["jobs"].append(dict(id=row["id"], **doc))
     return data
 
