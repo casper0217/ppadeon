@@ -8,6 +8,8 @@ export type StudioProfile = {
   categories?: string[];
   workCategories?: string[];
   workShots?: string[];
+  /** 사진 설명. 없으면 컷 상품 이름을 보여 준다. */
+  workNotes?: string[];
   price?: number;
 };
 
@@ -49,6 +51,7 @@ export const worksOf = (s: StudioProfile) =>
     src,
     category: s.workCategories?.[i] || categoriesOf(s)[0] || "",
     shot: s.workShots?.[i] || "작업 사진",
+    note: s.workNotes?.[i] || s.workShots?.[i] || "작업 사진",
   }));
 
 /** 그 상품으로 찍은 사진만 고른다. */
@@ -65,6 +68,7 @@ export type Work<T extends StudioProfile = StudioProfile> = {
   src: string;
   category: string;
   shot: string;
+  note: string;
   studio: T;
   index: number;
 };

@@ -14,121 +14,37 @@
 
 실제 입점 스튜디오의 작업물이 아니므로 공개 서비스 전에 실제 촬영 사진으로 바꾼다. 상표와 디자인에 대한 권리는 별도로 확인한다.
 
-[Unsplash](https://unsplash.com/license)와 [Pexels](https://www.pexels.com/license/)의 무료 사진에서 의류만 분리해 스튜디오 배경에 올리고, 좌우 균형과 주름, 일부 색상을 보정했다. 정면 사진과 디테일 사진(`-a`)은 같은 원본이다.
+### 가상 스튜디오 40곳 (사진 200장)
 
-- samples/bag-0  https://images.unsplash.com/photo-1640901555383-7335ec5a6476
+- 파일 이름은 `<묶음>_<역할>.webp`이다. 묶음은 W01~W10(여성 의류), M01~M10(남성 의류), A01~A08(잡화), P01~P06(잠옷), O01~O06(아웃도어)이며 스튜디오 한 곳에 하나씩 쓴다.
+- 역할은 `01_main` 대표컷, `02_alternate` 다른 각도, `03_detail` 디테일, `04_styled` 연출컷, `05_campaign` 기획전이다.
+- 팀원이 2026-12-29에 제공한 사진이며, 원본 PNG에 이미지 생성 AI(OpenAI)로 만들었다는 정보가 들어 있다. 실제 촬영물로 소개하지 않는다.
+- 크기, 비율, 색은 그대로 두고 형식만 WebP로 바꿨다. 연결 표는 `backend/demo_catalog.py`의 `STUDIOS`와 `PRODUCTS`에 있다.
+
+### 체험관 추가 업체 (`data/studios/preview.json`)
+
+[Unsplash](https://unsplash.com/license)와 [Pexels](https://www.pexels.com/license/)의 무료 사진에서 의류만 분리해 스튜디오 배경에 올리고, 좌우 균형과 주름, 일부 색상을 보정했다.
+
 - samples/bag-1  https://images.unsplash.com/photo-1605733513597-a8f8341084e6
-- samples/bag-2  https://images.unsplash.com/photo-1681747685985-a401c271156c
-- samples/bag-3  https://images.unsplash.com/photo-1657603719375-8ffdacaac790
-- samples/bag-4  https://images.unsplash.com/photo-1751107386020-f8f69ae5c16c
-- samples/bag-5  https://images.unsplash.com/photo-1618274181513-c5b7e595a2e7
-- samples/bag-6  https://images.unsplash.com/photo-1660695828417-9cc2724bf656
-- samples/bag-7  https://images.unsplash.com/photo-1605733513597-a8f8341084e6
-- samples/bag-8  https://images.unsplash.com/photo-1705909237050-7a7625b47fac
-- samples/dress-0  https://images.unsplash.com/photo-1789110520500-8fab603b19b8
-- samples/dress-1  https://www.pexels.com/photo/19895956/
 - samples/dress-2  https://images.unsplash.com/photo-1789110854264-0512e2a4bcd7
-- samples/dress-3  https://www.pexels.com/photo/31683080/
-- samples/dress-4  https://images.unsplash.com/photo-1789110853330-c31c1e0b4216
 - samples/dress-5  https://images.unsplash.com/photo-1789110854264-0512e2a4bcd7
-- samples/dress-6  https://images.unsplash.com/photo-1789110853330-c31c1e0b4216
-- samples/dress-7  https://www.pexels.com/photo/19895956/
-- samples/dress-8  https://images.unsplash.com/photo-1789110854264-0512e2a4bcd7
-- samples/dress-9  https://images.unsplash.com/photo-1789110520500-8fab603b19b8
-- samples/dress-10  https://images.unsplash.com/photo-1789110520500-8fab603b19b8
-- samples/inner-0  https://images.unsplash.com/photo-1768696083097-600943ad9d05
-- samples/inner-1  https://images.unsplash.com/photo-1768696083097-600943ad9d05
 - samples/inner-2  https://images.unsplash.com/photo-1770294758981-484ef12c1815
-- samples/inner-3  https://images.unsplash.com/photo-1617713212216-943d073f7984
-- samples/inner-4  https://images.unsplash.com/photo-1768696082668-411638a55476
-- samples/inner-5  https://images.unsplash.com/photo-1766056278948-dbb10f6d82bf
-- samples/inner-6  https://images.unsplash.com/photo-1770294760762-1cd821ecc567
-- samples/inner-7  https://images.unsplash.com/photo-1766056278948-dbb10f6d82bf
-- samples/inner-8  https://images.unsplash.com/photo-1770294758981-484ef12c1815
-- samples/inner-9  https://images.unsplash.com/photo-1770294760762-1cd821ecc567
-- samples/inner-10  https://images.unsplash.com/photo-1766056278948-dbb10f6d82bf
-- samples/inner-11  https://images.unsplash.com/photo-1766056278948-dbb10f6d82bf
-- samples/inner-12  https://images.unsplash.com/photo-1768696082668-411638a55476
-- samples/inner-13  https://images.unsplash.com/photo-1768696083097-600943ad9d05
-- samples/inner-14  https://images.unsplash.com/photo-1768696083097-600943ad9d05
-- samples/inner-15  https://images.unsplash.com/photo-1770294758981-484ef12c1815
-- samples/mannequin-0  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-1  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-2  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-3  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-4  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-5  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-6  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-7  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
-- samples/mannequin-8  https://images.unsplash.com/photo-1551084804-4b60b3c10f9e
 - samples/outer-0  https://www.pexels.com/photo/32427323/
-- samples/outer-1  https://www.pexels.com/photo/32427323/
-- samples/outer-2  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/outer-3  https://www.pexels.com/photo/35564328/
-- samples/outer-4  https://www.pexels.com/photo/5380089/
-- samples/outer-5  https://www.pexels.com/photo/6909817/
-- samples/outer-6  https://www.pexels.com/photo/6909817/
-- samples/outer-7  https://www.pexels.com/photo/32427323/
-- samples/outer-8  https://www.pexels.com/photo/5380089/
-- samples/outer-9  https://www.pexels.com/photo/6909817/
-- samples/pants-0  https://images.unsplash.com/photo-1789110519605-c5ceeeab5a0f
 - samples/pants-1  https://images.unsplash.com/photo-1789110519554-bdca2e4549e5
 - samples/pants-2  https://images.unsplash.com/photo-1789110520665-f07353f0afbe
-- samples/pants-3  https://images.unsplash.com/photo-1789110519338-8b8d7f35872a
-- samples/pants-4  https://images.unsplash.com/photo-1789110520732-77b1e55c32ea
-- samples/pants-5  https://images.unsplash.com/photo-1789110519828-64a885d10306
-- samples/pants-6  https://images.unsplash.com/photo-1789110519554-bdca2e4549e5
-- samples/pants-7  https://images.unsplash.com/photo-1789110519338-8b8d7f35872a
-- samples/pants-8  https://images.unsplash.com/photo-1789110854828-4c7f0292f16f
-- samples/set-0  https://images.unsplash.com/photo-1731595758485-c297b7ae096f
-- samples/set-1  https://images.unsplash.com/photo-1789110519915-7548f7e2c0d8
-- samples/set-2  https://images.unsplash.com/photo-1789110520538-7fed193e1d43
 - samples/set-3  https://images.unsplash.com/photo-1731595758485-c297b7ae096f
-- samples/set-4  https://images.unsplash.com/photo-1789110519915-7548f7e2c0d8
-- samples/set-5  https://images.unsplash.com/photo-1731595758485-c297b7ae096f
-- samples/set-6  https://images.unsplash.com/photo-1789110519547-5c912778f10c
-- samples/set-7  https://images.unsplash.com/photo-1789110519915-7548f7e2c0d8
-- samples/shoes-0  https://images.unsplash.com/photo-1710916025782-18d93d00ec4d
-- samples/shoes-1  https://images.unsplash.com/photo-1631087606988-a6be38fccaf6
 - samples/shoes-2  https://images.unsplash.com/photo-1605732440685-d0654d81aa30
-- samples/shoes-3  https://images.unsplash.com/photo-1638563200230-bd0871944789
-- samples/shoes-4  https://images.unsplash.com/photo-1605733513549-de9b150bd70d
-- samples/shoes-5  https://images.unsplash.com/photo-1641893843833-a006778dc00b
-- samples/shoes-7  https://images.unsplash.com/photo-1635665639284-d26cdd67f592
-- samples/shoes-8  https://images.unsplash.com/photo-1603191659812-ee978eeeef76
-- samples/shoes-9  https://images.unsplash.com/photo-1626947346194-1c926eff4066
-- samples/skirt-0  https://images.unsplash.com/photo-1665615836743-cdf4ede7850e
 - samples/skirt-1  https://images.unsplash.com/photo-1789111161084-62ead1367853
-- samples/skirt-2  https://images.unsplash.com/photo-1583346218633-2cc571c517c7
-- samples/skirt-3  https://images.unsplash.com/photo-1778397018651-e36a85c886c0
-- samples/skirt-4  https://images.unsplash.com/photo-1642596413539-a6f137741303
-- samples/skirt-5  https://images.unsplash.com/photo-1583346218633-2cc571c517c7
-- samples/skirt-6  https://images.unsplash.com/photo-1789111161084-62ead1367853
-- samples/skirt-7  https://images.unsplash.com/photo-1778397018651-e36a85c886c0
-- samples/skirt-8  https://images.unsplash.com/photo-1583346218633-2cc571c517c7
-- samples/top-0  https://images.unsplash.com/photo-1666358066384-26972e4c0461
 - samples/top-1  https://images.unsplash.com/photo-1583743814966-8936f5b7be1a
-- samples/top-2  https://images.unsplash.com/photo-1651761179569-4ba2aa054997
-- samples/top-3  https://images.unsplash.com/photo-1564584217132-2271feaeb3c5
 - samples/top-4  https://images.unsplash.com/photo-1618354691373-d851c5c3a990
-- samples/top-5  https://images.unsplash.com/photo-1581655353564-df123a1eb820
-- samples/top-6  https://images.unsplash.com/photo-1666358066384-26972e4c0461
-- samples/top-7  https://images.unsplash.com/photo-1627225924765-552d49cf47ad
-- samples/top-8  https://images.unsplash.com/photo-1581655353564-df123a1eb820
-- samples/top-9  https://images.unsplash.com/photo-1651761179569-4ba2aa054997
-- samples/top-10  https://www.pexels.com/photo/11671964/
-- samples/training-0  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/training-1  https://images.unsplash.com/photo-1789110519766-117eb0e35bea
 - samples/training-2  https://www.pexels.com/photo/37468339/
-- samples/training-3  https://images.unsplash.com/photo-1789111161024-14711920a5b0
-- samples/training-4  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/training-5  https://images.unsplash.com/photo-1789110853355-e40f5735b0c0
-- samples/training-6  https://www.pexels.com/photo/37468339/
-- samples/training-7  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/training-8  https://images.unsplash.com/photo-1789110519766-117eb0e35bea
-- samples/training-9  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/training-10  https://images.unsplash.com/photo-1789110519766-117eb0e35bea
-- samples/training-11  https://images.unsplash.com/photo-1789111161024-14711920a5b0
-- samples/training-12  https://images.unsplash.com/photo-1789111161024-14711920a5b0
-- samples/training-13  https://www.pexels.com/photo/37468339/
-- samples/training-14  https://www.pexels.com/photo/37468339/
+
+### 촬영 이용 가이드 전용 예시
+
+- samples/bag-0  https://images.unsplash.com/photo-1640901555383-7335ec5a6476
+- samples/bag-2  https://images.unsplash.com/photo-1681747685985-a401c271156c
+- samples/bag-7  https://images.unsplash.com/photo-1605733513597-a8f8341084e6
+- samples/dress-1  https://www.pexels.com/photo/19895956/
+- samples/outer-2  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
+- samples/outer-3  https://www.pexels.com/photo/35564328/
+- samples/top-0  https://images.unsplash.com/photo-1666358066384-26972e4c0461

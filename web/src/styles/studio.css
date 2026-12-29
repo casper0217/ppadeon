@@ -106,8 +106,8 @@
 .cutList img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 5;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: auto 4 / 5;
   border-radius: 14px;
   background: #f5f8fb;
 }
@@ -622,7 +622,8 @@ body:has(.studioViewer[open]) {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 5;
-  object-fit: cover;
+  object-fit: contain;
+  background: #f5f8fb;
   border-radius: 14px;
 }
 .gallery p {
@@ -662,7 +663,8 @@ body:has(.studioViewer[open]) {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 5;
-  object-fit: cover;
+  object-fit: contain;
+  background: #f5f8fb;
 }
 .photoStrip > button {
   position: absolute;

@@ -70,7 +70,7 @@ def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkey
     assert response.status_code == 200
     assert response.json()["actions"][0]["category"] == "아웃도어"
     assert response.json()["actions"][0]["url"].startswith("https://kr.pinterest.com/search/pins/?q=")
-    assert response.json()["references"][0]["image"] == "/photos/samples/outer-6.webp"
+    assert response.json()["references"][0]["image"] == "/photos/samples/O02_01_main.webp"
 
     for category in ("임의 분류", "키즈"):
         response = brand.post("/api/chatbot", json={

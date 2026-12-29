@@ -101,7 +101,7 @@ export function Business({ u, go }) {
               스튜디오 찾아보기 <ArrowRight size={17} />
             </button>
           </div>
-          <img src="/photos/1.webp" alt="화장품 제품 촬영 예시" />
+          <img src="/photos/samples/A04_05_campaign.webp" alt="가방 제품 촬영 예시" />
         </section>
         <section id="guide">
           <small>가입 가이드</small>

@@ -718,19 +718,24 @@ def test_demo_catalog_and_multiple_categories(env):
         assert user["id"] == uid and user["role"] == "studio"
     counts = Counter(c for row in studios for c in row["categories"])
     assert set(counts) == set(CATEGORIES)
-    assert all(n >= 8 for n in counts.values())
+    assert all(n >= 3 for n in counts.values())
     public = core.ROOT / "public"
+    used = set()
     assert len({row["cover"] for row in studios}) == len(studios)
     for row in studios:
         photos = [row["cover"], *row["gallery"]]
-        assert 5 <= len(photos) <= 12
-        assert len(photos) == len(row["workCategories"]) == len(row["workShots"])
+        # 스튜디오마다 같은 상품을 찍은 사진 5장이 있고 다른 스튜디오와 겹치지 않는다.
+        assert len(photos) == 5 and len({p.split("/")[-1][:3] for p in photos}) == 1
+        assert used.isdisjoint(photos)
+        used.update(photos)
+        for key in ("workCategories", "workShots", "workNotes"):
+            assert len(photos) == len(row[key])
         assert row["bio"] and row["detail"] and row["process"] and row["discounts"]
         offered = {rate["specialty"]: rate for rate in row["services"]}
-        # 상품마다 그 상품으로 찍은 서로 다른 예시가 여러 장 있다.
-        assert len(set(photos)) == len(photos)
+        # 마네킨컷은 아직 예시 사진이 없다.
         shots = Counter(row["workShots"])
-        assert offered.keys() == shots.keys() and min(shots.values()) >= 3
+        assert offered.keys() - shots.keys() <= {"마네킨컷"}
+        assert shots.keys() <= offered.keys() and min(shots.values()) >= 2
         for name, rate in offered.items():
             assert rate["price"] == (8000 if "누끼컷" in name else 10000)
             assert 1 <= rate["maxCuts"] <= 5 and rate["tags"]
@@ -738,6 +743,7 @@ def test_demo_catalog_and_multiple_categories(env):
         days = [row[key] for key in ("prepDays", "testDays", "editDays")]
         assert min(days) >= 1 and sum(days) == row["leadDays"]
         assert all((public / p.lstrip("/")).is_file() for p in photos)
+    assert len(used) == 200
 
     s = client(1)
     mine = s.get("/api/state").json()["user"]
