@@ -672,6 +672,40 @@ def test_pinterest_references_fetch_images(monkeypatch):
     ]
 
 
+def test_pinterest_search_for_a_regular_brand_account(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+
+    brand = client()
+    joined = brand.post("/api/auth", json={
+        "mode": "join", "role": "brand", "agree": True, "name": "일반 브랜드",
+        "email": "regular-brand@example.test", "password": "test-only-passphrase",
+    })
+    assert joined.status_code == 200
+    assert not joined.json().get("isQA")
+    monkeypatch.setenv("SERPAPI_API_KEY", "qa-test-key")
+
+    def no_model(*args):
+        pytest.fail("An ordinary brand must be able to search without an AI model")
+
+    def google_images(url, *, params, timeout):
+        assert params["q"] == "site:pinterest.com 따듯한 무드의 바지 제품 촬영"
+        return chatbot.httpx.Response(200, request=chatbot.httpx.Request("GET", url), json={
+            "images_results": [{
+                "link": "https://www.pinterest.com/pin/42/",
+                "original": "https://i.pinimg.com/trousers.jpg",
+            }],
+        })
+
+    monkeypatch.setattr(chatbot, "_ask_llm", no_model)
+    monkeypatch.setattr(chatbot.httpx, "get", google_images)
+    request = {"message": "따듯한 무드의 바지 래퍼런스 찾아줘"}
+    result = brand.post("/api/chatbot", json=request)
+    assert result.status_code == 200
+    assert [ref["link"] for ref in result.json()["references"]] == ["https://www.pinterest.com/pin/42/"]
+    assert client().post("/api/chatbot", json=request).status_code == 403
+
+
 def test_matched_studios_cheap_and_own_quote():
     from backend.chatbot import _matched_studios
 
