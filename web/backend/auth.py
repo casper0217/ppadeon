@@ -103,6 +103,9 @@ def limit(req: Request):
 
 
 def issue(db, res, req, uid, *, joined=False, login=True):
+    if cloud.AWS:
+        account = db.execute("SELECT active,is_qa FROM users WHERE id=?", (uid,)).fetchone()
+        require(account and account["active"] and not account["is_qa"], "운영 계정만 로그인할 수 있습니다.")
     if login and not cloud.DEMO_POSTGRES:
         now = time.time()
         db.execute("UPDATE users SET login_at=?, joined_at=COALESCE(?,joined_at) WHERE id=?",
@@ -134,10 +137,10 @@ def limit_login(req: Request, b: Login):
 
 @router.post("/api/auth")
 def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
-    if cloud.LOCAL_POSTGRES and b.mode == "admin":
+    if b.mode == "admin":
         require(
-            req.scope.get("qa_admin_allowed", False),
-            "관리자 로그인이 허영되지 않은 PC입니다."
+            cloud.admin_allowed(req),
+            "관리자 로그인이 허용되지 않은 위치입니다."
         )
     if b.mode == "out":
         db.execute("DELETE FROM sessions WHERE token=?", (session_id(req),))

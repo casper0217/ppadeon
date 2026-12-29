@@ -18,7 +18,7 @@ export default function Project({
   u,
   request,
   refresh,
-  localDelivery,
+  deliveryEnabled,
 }) {
   const st = j.status,
     q = j.quotes.at(-1),
@@ -29,7 +29,7 @@ export default function Project({
   const [method, setMethod] = useState("cuts");
   const zip = Boolean(j.deliveries?.length);
   const canChoose =
-    localDelivery &&
+    deliveryEnabled &&
     studio &&
     st === "본 촬영" &&
     !j.files.some((v) => v.length);

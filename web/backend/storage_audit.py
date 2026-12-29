@@ -89,8 +89,8 @@ def audit(args: argparse.Namespace) -> dict:
         objects = local_objects(args.storage_dir)
         scope = {"mode": "local"}
     else:
-        if not cloud.remote_storage():
-            raise RuntimeError("Select an explicit Supabase connection mode")
+        if not cloud.remote_storage() or (args.mode == "aws") != cloud.AWS:
+            raise RuntimeError("Storage provider does not match the selected mode")
         with cloud.transaction(read_only=True) as db:
             registered, referenced, approvals, invalid = read_catalog(db)
         storage.check_bucket()
@@ -99,7 +99,7 @@ def audit(args: argparse.Namespace) -> dict:
             for item in storage.list_root_objects()
             if storage.PHOTO_KEY.fullmatch(item["name"])
         }
-        scope = {"mode": "supabase", "bucket": storage.bucket_name()}
+        scope = {"mode": args.mode, "bucket": storage.bucket_name()}
 
     missing = [
         {**item, "hasPhotoRecord": item["key"] in registered}
@@ -135,6 +135,7 @@ def main(argv=None) -> int:
     local = modes.add_parser("local", help="SQLite and an existing local photo folder")
     local.add_argument("--db", type=Path, required=True)
     local.add_argument("--storage-dir", type=Path, required=True)
+    modes.add_parser("aws", help="RDS and private S3")
     modes.add_parser("supabase", help="explicitly configured PostgreSQL and private Storage")
     args = parser.parse_args(argv)
     if args.min_age_seconds < 0:

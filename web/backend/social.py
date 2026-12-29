@@ -32,7 +32,7 @@ PROVIDERS = {
         "https://openapi.naver.com/v1/nid/me",
     ),
 }
-COOKIE = "__session" if cloud.CLOUD else ("ppd_flow_demo" if DEMO else "ppd_flow")
+COOKIE = "__session" if cloud.CLOUD and not cloud.AWS else ("ppd_flow_demo" if DEMO else "ppd_flow")
 BASE = os.getenv("PPA_PUBLIC_URL", "http://127.0.0.1:8715").rstrip("/")
 
 
@@ -160,7 +160,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
         ).fetchone()
         if user:
             res = RedirectResponse("/" + user["role"], 303)
-            if not cloud.CLOUD:
+            if not cloud.CLOUD or cloud.AWS:
                 res.delete_cookie(COOKIE)
             issue(db, res, request, user["id"])
             return res
@@ -195,7 +195,7 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
         "INSERT INTO social_accounts VALUES(?,?,?)",
         (flow["provider"], flow["subject"], uid),
     )
-    if not cloud.CLOUD:
+    if not cloud.CLOUD or cloud.AWS:
         res.delete_cookie(COOKIE)
     issue(db, res, request, uid, joined=True)
     return public(db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())

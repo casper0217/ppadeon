@@ -56,7 +56,7 @@ py -3.13 -m venv web\.venv
 
 적용하려면 명령 끝에 `--apply`를 붙인다. 기존 계정의 이름, 지역, 비밀번호와 발주 이력은 유지한다. **재실행하면 해당 QA 포트폴리오와 소개, 상품 및 가격이 #28의 예시 기준으로 교체된다.** 첫 실행에는 `../QA-members/accounts.clixml`의 30개 계정을 읽고 신규 스튜디오 20개를 더해 같은 Windows 사용자 전용 `runtime/localqa/accounts.clixml`을 만든다. 서버를 재시작한다. 계정 보관 파일은 DB 백업과 별개이며 Git이나 메신저로 공유하지 않는다.
 
-원본 PNG는 비공개로, 메타데이터를 제거한 표시용 JPG는 공개 포트폴리오로 등록한다. 사진과 회원의 연결은 PostgreSQL의 `photos.owner` 및 `users.profile`에 저장된다. 매핑 검증용 파일은 `runtime/localqa/portfolio-map.csv`다. 실제 납품 ZIP은 `photos/deliveries/`에 따로 보관하며 UUID 및 검수 기록은 `jobs.doc`에 있다. 클라우드 파일 전송 기능은 이 로컬 검증 범위에서 제외된다.
+원본 PNG는 비공개로, 메타데이터를 제거한 표시용 JPG는 공개 포트폴리오로 등록한다. 사진과 회원의 연결은 PostgreSQL의 `photos.owner` 및 `users.profile`에 저장된다. 매핑 검증용 파일은 `runtime/localqa/portfolio-map.csv`다. 실제 납품 ZIP은 `photos/deliveries/`에 따로 보관하며 UUID 및 검수 기록은 `jobs.doc`에 있다. 일반 실행은 로컬 파일만 사용한다. [AWS 이전 리허설과 보안 변경](aws-transition.md)은 별도 절차로 확인한다.
 
 ## 백업과 복구
 

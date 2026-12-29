@@ -83,11 +83,20 @@ for module in (auth, accounts, chatbot, deliveries, media, projects, questions, 
 @app.get("/api/health")
 def health():
     result = {"ok": True, "cloud": cloud.CLOUD, "demoPostgres": cloud.DEMO_POSTGRES}
-    if cloud.LOCAL_POSTGRES:
+    if cloud.LOCAL_POSTGRES or cloud.AWS:
         with cloud.transaction(read_only=True) as db:
             db.execute("SELECT id FROM users LIMIT 0")
-        result.update(database="postgresql", storage="local")
+        result.update(database="postgresql", storage="s3" if cloud.AWS else "local")
     return result
+
+
+if cloud.AWS:
+    @app.get("/photos/samples/{filename}")
+    def sample_photo(filename: str):
+        from fastapi import Response
+        from backend.aws_store import release_key, store
+        raw = store().read(release_key("samples/" + filename), "image/webp")
+        return Response(raw, media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
 
 
 def local_routes():
