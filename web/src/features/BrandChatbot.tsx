@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, ApiError } from "../api";
 import fashionGroups from "../components/FashionGroups";
+import { photo } from "../components/fields";
 import ChatbotVoiceInput from "./ChatbotVoiceInput";
 import "../styles/chatbot.css";
 
@@ -489,12 +490,12 @@ export default function BrandChatbot({
                 <small>분위기를 참고해 보세요</small>
                 <div className="chatbotReferences">
                   <a href={message.referenceSearch} target="_blank" rel="noreferrer">
-                    <img src="/photos/1.webp" alt="빠던 촬영 예시" />
+                    <img src={photo("A03_01_main")} alt="캔버스 토트백 정면" />
                     <span>깔끔한 제품 컷</span>
                     <small>Pinterest 검색 ↗</small>
                   </a>
                   <a href={message.referenceSearch} target="_blank" rel="noreferrer">
-                    <img src="/photos/2.webp" alt="빠던 촬영 예시" />
+                    <img src={photo("A03_04_styled")} alt="캔버스 토트백 연출컷" />
                     <span>제품 무드 살펴보기</span>
                     <small>Pinterest 검색 ↗</small>
                   </a>

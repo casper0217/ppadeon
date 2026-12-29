@@ -1,50 +1,19 @@
-- 1.webp  https://images.unsplash.com/photo-1608571423902-eed4a5ad8108
-- 2.webp  https://images.unsplash.com/photo-1556229010-6c3f2c9ca5f8
-- 5.webp  https://images.unsplash.com/photo-1542291026-7eec264c27ff
-- 8.webp  https://images.unsplash.com/photo-1523275335684-37898b6baf30
-- 9.webp  https://images.unsplash.com/photo-1546069901-ba9599a7e63c
-- 11.webp  https://images.unsplash.com/photo-1529139574466-a303027c1d8b
-- 12.webp  https://images.unsplash.com/photo-1515562141207-7a88fb7ce338
-- 13.webp  https://images.unsplash.com/photo-1602143407151-7111542de6e8
-- 14.webp  https://images.unsplash.com/photo-1600185365926-3a2ce3cdb9eb
-- 17.webp  https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3
-- 16.webp  https://images.unsplash.com/photo-1611930022073-b7a4ba5fcccd
+# 웹용 포트폴리오 사진
 
-## samples 폴더 (시연용 예시)
+`public/photos/samples/`에 스튜디오 40곳의 AI 생성 사진 200장이 있다. 팀에서 제공한 PNG를 같은 해상도의 WebP로 변환했다. 실제 업체의 촬영 실적으로 소개하지 않는다.
 
-실제 입점 스튜디오의 작업물이 아니므로 공개 서비스 전에 실제 촬영 사진으로 바꾼다. 상표와 디자인에 대한 권리는 별도로 확인한다.
+| 코드 | 분류 | 스튜디오 수 |
+|---|---|---:|
+| A01–A08 | 잡화 | 8 |
+| M01–M10 | 남성 의류 | 10 |
+| O01–O06 | 아웃도어 | 6 |
+| P01–P06 | 잠옷 | 6 |
+| W01–W10 | 여성 의류 | 10 |
 
-### 가상 스튜디오 40곳 (사진 200장)
+각 폴더의 코드 뒤에 `01_main`(대표), `02_alternate`(다른 각도), `03_detail`(세부), `04_styled`(연출), `05_campaign`(배너)을 붙인다. 예를 들어 `M08_01_main.webp`는 인디고 데님 재킷의 앞면이다. 상품명은 [데모 카탈로그](backend/demo_catalog.py)의 `PRODUCTS`에서 확인한다.
 
-- 파일 이름은 `<묶음>_<역할>.webp`이다. 묶음은 W01~W10(여성 의류), M01~M10(남성 의류), A01~A08(잡화), P01~P06(잠옷), O01~O06(아웃도어)이며 스튜디오 한 곳에 하나씩 쓴다.
-- 역할은 `01_main` 대표컷, `02_alternate` 다른 각도, `03_detail` 디테일, `04_styled` 연출컷, `05_campaign` 기획전이다.
-- 팀원이 2026-12-29에 제공한 사진이며, 원본 PNG에 이미지 생성 AI(OpenAI)로 만들었다는 정보가 들어 있다. 실제 촬영물로 소개하지 않는다.
-- 크기, 비율, 색은 그대로 두고 형식만 WebP로 바꿨다. 연결 표는 `backend/demo_catalog.py`의 `STUDIOS`와 `PRODUCTS`에 있다.
+## 이용 가이드
 
-### 체험관 추가 업체 (`data/studios/preview.json`)
-
-[Unsplash](https://unsplash.com/license)와 [Pexels](https://www.pexels.com/license/)의 무료 사진에서 의류만 분리해 스튜디오 배경에 올리고, 좌우 균형과 주름, 일부 색상을 보정했다.
-
-- samples/bag-1  https://images.unsplash.com/photo-1605733513597-a8f8341084e6
-- samples/dress-2  https://images.unsplash.com/photo-1789110854264-0512e2a4bcd7
-- samples/dress-5  https://images.unsplash.com/photo-1789110854264-0512e2a4bcd7
-- samples/inner-2  https://images.unsplash.com/photo-1770294758981-484ef12c1815
-- samples/outer-0  https://www.pexels.com/photo/32427323/
-- samples/pants-1  https://images.unsplash.com/photo-1789110519554-bdca2e4549e5
-- samples/pants-2  https://images.unsplash.com/photo-1789110520665-f07353f0afbe
-- samples/set-3  https://images.unsplash.com/photo-1731595758485-c297b7ae096f
-- samples/shoes-2  https://images.unsplash.com/photo-1605732440685-d0654d81aa30
-- samples/skirt-1  https://images.unsplash.com/photo-1789111161084-62ead1367853
-- samples/top-1  https://images.unsplash.com/photo-1583743814966-8936f5b7be1a
-- samples/top-4  https://images.unsplash.com/photo-1618354691373-d851c5c3a990
-- samples/training-2  https://www.pexels.com/photo/37468339/
-
-### 촬영 이용 가이드 전용 예시
-
-- samples/bag-0  https://images.unsplash.com/photo-1640901555383-7335ec5a6476
-- samples/bag-2  https://images.unsplash.com/photo-1681747685985-a401c271156c
-- samples/bag-7  https://images.unsplash.com/photo-1605733513597-a8f8341084e6
-- samples/dress-1  https://www.pexels.com/photo/19895956/
-- samples/outer-2  https://images.unsplash.com/photo-1578768079052-aa76e52ff62e
-- samples/outer-3  https://www.pexels.com/photo/35564328/
-- samples/top-0  https://images.unsplash.com/photo-1666358066384-26972e4c0461
+- 브랜드와 스튜디오 화면 모두 M08의 다섯 컷을 의뢰부터 최종 승인까지 순서대로 사용한다.
+- 촬영 용어에는 A04 제품컷, W05 디테일컷, O01 행거컷, M06 연출컷을 사용한다.
+- 새 예시를 추가할 때는 해당 사진과 설명이 맞는지 확인하고 [브라우저 테스트](tests/browser/preview-catalog.mjs)에서 PC와 모바일의 이미지 로딩을 검증한다.

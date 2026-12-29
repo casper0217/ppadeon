@@ -101,6 +101,12 @@
   object-fit: cover;
   inset: 0;
 }
+.gphoto[data-wide="true"] {
+  background: #dfe6ee;
+}
+.gphoto[data-wide="true"] img {
+  object-fit: contain;
+}
 .gphoto span {
   position: absolute;
   bottom: 15px;
@@ -169,7 +175,7 @@
 }
 .gterms img {
   width: 100%;
-  aspect-ratio: 1.42;
+  aspect-ratio: 4 / 5;
   object-fit: cover;
   border-radius: 12px;
   background: #f4f4f4;
@@ -292,10 +298,11 @@
   }
   .gphoto {
     min-height: 0;
-    height: 175px;
+    height: min(108vw, 430px);
   }
-  .gphoto img {
-    object-position: 50% 30%;
+  .gphoto[data-wide="true"] {
+    height: auto;
+    aspect-ratio: 3 / 2;
   }
   .gtxt,
   .gcheck,

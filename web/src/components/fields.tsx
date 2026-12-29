@@ -1,5 +1,5 @@
 const won = (n) => Number(n).toLocaleString("ko-KR") + "원";
-const photo = (n) => "/photos/" + n + ".webp";
+const photo = (id: string) => `/photos/samples/${id}.webp`;
 const costs = {
   testCost: "샘플비",
   mainCost: "본 촬영비",

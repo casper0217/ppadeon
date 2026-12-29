@@ -55,9 +55,9 @@ export function Compare() {
         <small>동일 사진을 활용한 보정 시뮬레이션</small>
       </div>
       <div className="wipe">
-        <img src={photo(5)} alt="레드 스니커즈" />
+        <img src={photo("O03_05_campaign")} alt="오렌지색 하이킹 재킷" />
         <img
-          src={photo(5)}
+          src={photo("O03_05_campaign")}
           alt=""
           style={{
             clipPath: "inset(0 " + (100 - value) + "% 0 0)",
@@ -80,10 +80,10 @@ export function Compare() {
   );
 }
 const shots = [
-  [11, "스트리트 룩북"],
-  [12, "주얼리 디테일"],
-  [14, "스니커즈"],
-  [8, "워치 컬렉션"],
+  ["W08_04_styled", "스웨이드 재킷"],
+  ["A02_03_detail", "가죽 버킷백 디테일"],
+  ["A07_04_styled", "크림 스니커즈"],
+  ["P01_05_campaign", "새틴 파자마"],
 ] as const;
 export function Editorial({ go }) {
   const [selected, pick] = useState(0);
