@@ -1,0 +1,391 @@
+.groles {
+  display: flex;
+  width: fit-content;
+  gap: 3px;
+  background: #eef2f6;
+  padding: 4px;
+  border-radius: 12px;
+}
+.groles button {
+  padding: 10px 20px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.shootingGuide {
+  color: #25394e;
+  margin-bottom: 80px;
+}
+.shootingGuide small {
+  font: 700 11px Arial;
+  letter-spacing: 2px;
+  color: #57738d;
+}
+.gheading,
+.gend,
+.gcheck h2,
+.gfaq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.gheading {
+  margin-bottom: 30px;
+  align-items: end;
+}
+.gheading h1 {
+  font-size: 42px;
+  margin: 9px 0 0;
+}
+.groles button {
+  padding: 13px 24px;
+  font-size: 15px;
+}
+.groles [aria-pressed="true"],
+.gnav [aria-pressed="true"],
+.gend {
+  background: #354f69;
+  color: white;
+}
+.gflow,
+.glower,
+.gstage,
+.gterms > div {
+  display: grid;
+  gap: 24px;
+}
+.gflow {
+  grid-template-columns: 24% 1fr;
+}
+.gnav {
+  display: grid;
+  gap: 6px;
+}
+.gnav button {
+  padding: 16px 20px;
+  border-radius: 12px;
+  justify-content: flex-start;
+  font-size: 17px;
+  gap: 16px;
+  text-align: left;
+}
+.gnav button:hover:not([aria-pressed="true"]) {
+  background: #f0f4f7;
+}
+.gnav span {
+  font: italic 22px Georgia;
+  color: #75889a;
+}
+.gnav [aria-pressed="true"] span {
+  color: #fff;
+}
+.gnav svg {
+  margin-left: auto;
+  opacity: 0.6;
+}
+.gstage {
+  background: #f2f5f7;
+  border-radius: 18px;
+  overflow: hidden;
+  grid-template-columns: 40% 1fr;
+  gap: 0;
+}
+.gphoto {
+  position: relative;
+  min-height: 370px;
+}
+.gphoto img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  inset: 0;
+}
+.gphoto span {
+  position: absolute;
+  bottom: 15px;
+  left: 15px;
+  color: white;
+  background: #17293899;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+.gtxt {
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+}
+.shootingGuide h2 {
+  font-size: 25px;
+  line-height: 1.35;
+  margin: 0;
+}
+.gtxt h2 {
+  margin-top: 14px;
+}
+.shootingGuide p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #51667a;
+  margin: 10px 0;
+}
+.gtxt dl {
+  padding: 14px 18px;
+  background: white;
+  border-radius: 10px;
+  margin: 10px 0 24px;
+}
+.gtxt dl div {
+  display: flex;
+  font-size: 14px;
+  line-height: 2;
+  gap: 12px;
+}
+.gtxt dt {
+  min-width: 78px;
+  color: #64768b;
+}
+.gtxt dd {
+  margin: 0;
+  font-weight: 600;
+}
+.gadvance {
+  display: flex;
+  margin-top: auto;
+}
+.gadvance button:last-child {
+  margin-left: auto;
+}
+.gterms,
+.glower,
+.gend {
+  margin-top: 72px;
+}
+.gterms > div {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin-top: 22px;
+}
+.gterms img {
+  width: 100%;
+  aspect-ratio: 1.42;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #f4f4f4;
+}
+.gterms h3 {
+  margin: 13px 0 0;
+}
+.gterms p {
+  margin-top: 5px;
+}
+.glower {
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 6%;
+}
+.gcheck {
+  padding: 32px;
+  background: #f2f5f7;
+  border-radius: 16px;
+}
+.gcheck h2 span {
+  font-size: 15px;
+}
+.gcheck progress {
+  width: 100%;
+  height: 9px;
+  accent-color: #375674;
+  margin: 16px 0;
+}
+.gcheck label,
+.gcheck p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 9px 0;
+}
+.gcheck input {
+  width: 20px;
+  height: 20px;
+  accent-color: #354f69;
+  margin: 0;
+}
+.gcheck label svg {
+  display: none;
+}
+.gfaq h2 {
+  margin: 12px 0 18px;
+}
+.gfaq summary {
+  padding: 20px 0;
+  font-weight: 620;
+  cursor: pointer;
+}
+.gfaq details {
+  border-bottom: 1px solid #dfe5eb;
+}
+.gfaq details[open] svg {
+  transform: rotate(45deg);
+}
+.gfaq p {
+  margin: 0 0 20px;
+}
+.gend {
+  padding: 36px 44px;
+  border-radius: 15px;
+}
+.gend button {
+  color: #354f69;
+  background: white;
+  padding: 14px 24px;
+  border-radius: 8px;
+}
+@media (max-width: 980px) {
+  .gflow {
+    display: block;
+  }
+  .gnav {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+  }
+  .gnav button {
+    font-size: 14px;
+    padding: 12px;
+    gap: 6px;
+  }
+  .gnav svg {
+    display: none;
+  }
+  .gnav span {
+    font-size: 16px;
+  }
+  .glower {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+@media (max-width: 700px) {
+  .gheading,
+  .gend {
+    flex-direction: column;
+    align-items: start;
+    gap: 18px;
+  }
+  .gheading {
+    margin-bottom: 18px;
+  }
+  .gheading h1 {
+    font-size: 30px;
+  }
+  .groles {
+    width: 100%;
+  }
+  .groles button {
+    flex: 1;
+    padding: 10px;
+  }
+  .gstage {
+    display: block;
+  }
+  .gphoto {
+    min-height: 0;
+    height: 175px;
+  }
+  .gphoto img {
+    object-position: 50% 30%;
+  }
+  .gtxt,
+  .gcheck,
+  .gend {
+    padding: 21px;
+  }
+  .shootingGuide h2 {
+    font-size: 20px;
+  }
+  .gtxt dl {
+    padding: 10px;
+  }
+  .gtxt dl div {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .gtxt dt {
+    min-width: 64px;
+  }
+  .gterms > div {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px 10px;
+  }
+  .gterms,
+  .glower,
+  .gend {
+    margin-top: 42px;
+  }
+  .gterms p {
+    font-size: 13px;
+  }
+  .gnav button {
+    font-size: 12px;
+    padding: 9px 6px;
+    gap: 4px;
+  }
+  .gnav {
+    gap: 3px;
+  }
+  .gnav span {
+    font: 600 11px Arial;
+  }
+  .gfaq summary,
+  .gcheck label {
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .shootingGuide .groles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .shootingGuide .groles button {
+    width: 100%;
+    padding: 12px 4px;
+    white-space: nowrap;
+  }
+  .shootingGuide .gnav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+    align-items: stretch;
+  }
+  .shootingGuide .gnav button {
+    flex-direction: column;
+    text-align: center;
+    padding: 10px 1px;
+    font-size: 12px;
+    gap: 6px;
+    line-height: 1.3;
+  }
+  .shootingGuide .gnav span {
+    font-size: 11px;
+  }
+}
+.gnav strong {
+  display: none;
+}
+.gnav b {
+  font-weight: inherit;
+}
+@media (max-width: 700px) {
+  .shootingGuide .gnav b {
+    display: none;
+  }
+  .shootingGuide .gnav strong {
+    display: block;
+    white-space: nowrap;
+  }
+  .shootingGuide .gnav button {
+    transition: none;
+  }
+}
