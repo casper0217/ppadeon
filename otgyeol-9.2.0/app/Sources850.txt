@@ -1,0 +1,5 @@
+BiRefNet (model.onnx) https://huggingface.co/onnx-community/BiRefNet-ONNX
+https://github.com/ZhengPeng7/BiRefNet
+SAM 2 Hiera Tiny (encoder and decoder) https://huggingface.co/vietanhdev/segment-anything-2-onnx-models
+https://github.com/facebookresearch/sam2
+See accompanying license files.

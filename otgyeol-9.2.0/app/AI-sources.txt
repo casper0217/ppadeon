@@ -1,0 +1,1 @@
+IS-Net ONNX from local Otgyeol-582-Windows-x64/Otgyeol/app/isnet.onnx. Original source and redistribution license unverified. Confirm before distribution.
