@@ -40,7 +40,7 @@ export default function StudioWorks({ studios, cats, openStudio }) {
             />
             <span>
               <b>{work.category}</b>
-              {work.shot}
+              {work.note}
             </span>
           </button>
         ))}
@@ -63,7 +63,7 @@ export default function StudioWorks({ studios, cats, openStudio }) {
       >
         <div className="between">
           <strong>
-            {current.category} · {current.shot}
+            {current.category} · {current.note}
           </strong>
           <button aria-label="닫기" onClick={() => viewer.current?.close()}>
             <X />

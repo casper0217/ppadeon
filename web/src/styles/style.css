@@ -1028,6 +1028,10 @@ main section > small {
 .photoExamples .folio img {
   aspect-ratio: 4 / 5;
 }
+.photoExamples .folio img {
+  object-fit: contain;
+  background: #f5f8fb;
+}
 .photoExamples .folio span {
   display: block;
   margin-top: 12px;

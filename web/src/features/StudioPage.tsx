@@ -81,7 +81,7 @@ function Works({ studio, start, product }) {
   const kinds = [...new Set(works.map((w) => w.category))].filter(Boolean);
   const visible = works.filter((w) => kind === "전체" || w.category === kind);
   const current = visible[index] || visible[0];
-  const name = (w) => [w.category, w.shot].filter(Boolean).join(" · ");
+  const name = (w) => [w.category, w.note].filter(Boolean).join(" · ");
   const step = (amount: number) =>
     pick((i) => (i + visible.length + amount) % visible.length);
   // 촬영 예시에서 고른 사진이 있으면 그 사진부터 보여 준다.

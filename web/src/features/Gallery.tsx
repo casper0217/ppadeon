@@ -26,13 +26,13 @@ export default function Gallery({ studio, product }) {
     <section className="gallery" aria-label={product + " 사진"}>
       <img
         src={current.src}
-        alt={[studio.name, current.category, current.shot]
+        alt={[studio.name, current.category, current.note]
           .filter(Boolean)
           .join(" ")}
       />
       <p>
         <span>
-          {[current.category, current.shot].filter(Boolean).join(" · ")}
+          {[current.category, current.note].filter(Boolean).join(" · ")}
         </span>
         <span aria-live="polite">
           {index + 1} / {works.length}
