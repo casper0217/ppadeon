@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from . import cloud
 from .chatbot_checkpoint import AnswerCheckpoint
 from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
+from .reference_search import background_description, is_location_mood, is_product_mood, mood_brief, search_plan
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error.ppadeon.chatbot")
@@ -331,6 +332,8 @@ REFERENCE_WORDS = (
     "레퍼런스",
     "래퍼런스",
     "무드",
+    "느낌",
+    "분위기",
     "핀터레스트",
     "pinterest",
     "컷 스타일",
@@ -428,26 +431,75 @@ def _reference_query(message: str) -> str:
     return query[:120]
 
 
-def _google_reference_action(query):
+def _google_reference_action(query, pinterest=True, search_term=None):
     return {
         "label": "Google 이미지에서 더 보기",
-        "url": "https://www.google.com/search?" + urlencode({"tbm": "isch", "q": f"site:pinterest.com {query}"}),
+        "url": "https://www.google.com/search?" + urlencode({
+            "tbm": "isch", "q": ("site:pinterest.com " if pinterest else "") + (search_term or search_plan(query).terms[0]),
+        }),
     }
 
 
-def _pinterest_references(query):
+def _pinterest_references(query, search_term=None):
     key = _setting("SERPAPI_API_KEY")
     if not key:
         return []
-    try:
-        response = httpx.get("https://serpapi.com/search", params={
-            "engine": "google_images", "q": f"site:pinterest.com {query}",
-            "hl": "ko", "gl": "kr", "api_key": key,
-        }, timeout=8)
-        response.raise_for_status()
-        items = response.json().get("images_results", [])
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return []
+    plan = search_plan(query)
+    terms = tuple(dict.fromkeys((search_term, *plan.terms)))[:2] if search_term else plan.terms
+    searches = [(f"site:pinterest.com {term}", True) for term in terms]
+    searches.append((f"{terms[0]} -site:pinterest.com", False))
+    for term, pinterest in searches:
+        try:
+            response = httpx.get("https://serpapi.com/search", params={
+                "engine": "google_images", "q": term,
+                "hl": "en" if plan.product or plan.place_pattern else "ko",
+                "gl": "us" if plan.product or plan.place_pattern else "kr",
+                "api_key": key,
+            }, timeout=10 if pinterest else 18)
+            if response.status_code == 400 and pinterest:
+                continue
+            response.raise_for_status()
+            items = response.json().get("images_results", [])
+        except httpx.TimeoutException:
+            continue
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return []
+        references = _rank_pinterest_results(items, plan) if pinterest else _google_image_cards(items)
+        if references:
+            return references
+    return []
+
+
+def _search_thumbnail(url):
+    return url.startswith("https://serpapi.com/searches/") or bool(re.match(r"^https://encrypted-tbn[0-3]\.gstatic\.com/", url))
+
+
+def _google_image_cards(items):
+    cards = []
+    seen = set()
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        link = str(item.get("link") or "")
+        try:
+            source = urlsplit(link)
+            host = source.hostname or ""
+        except ValueError:
+            continue
+        if source.scheme != "https" or not host or "pinterest" in host.split(".") or link in seen:
+            continue
+        image = str(item.get("thumbnail") or "")
+        if not _search_thumbnail(image):
+            continue
+        seen.add(link)
+        cards.append({"title": str(item.get("title") or host)[:80], "image": image,
+                      "link": link, "source": "google"})
+        if len(cards) == 6:
+            break
+    return cards
+
+
+def _rank_pinterest_results(items, plan):
     if not isinstance(items, list):
         return []
     references = []
@@ -462,21 +514,28 @@ def _pinterest_references(query):
         host = source.hostname or ""
         if source.scheme != "https" or not (host == "pinterest.com" or host.endswith(".pinterest.com")):
             continue
-        pin = re.fullmatch(r"/pin/([0-9]+)/?", source.path)
+        pin = re.fullmatch(r"/pin/(?:[^/\s]+--)?([0-9]+)/?", source.path)
         if not pin or pin[1] in seen:
             continue
         original, thumbnail = str(item.get("original") or ""), str(item.get("thumbnail") or "")
         image = original if original.startswith("https://i.pinimg.com/") else thumbnail
-        if not image.startswith(("https://i.pinimg.com/", "https://serpapi.com/searches/")):
+        if not image.startswith("https://i.pinimg.com/") and not _search_thumbnail(image):
+            continue
+        title = str(item.get("title") or "")
+        score = plan.relevance(title)
+        if score is None:
             continue
         seen.add(pin[1])
-        references.append({
-            "title": str(item.get("title") or "Pinterest 촬영 레퍼런스")[:80],
+        references.append((score, {
+            "title": (title or "Pinterest 촬영 레퍼런스")[:80],
             "image": image, "link": f"https://www.pinterest.com/pin/{pin[1]}/",
-        })
-        if len(references) == 6:
-            break
-    return references
+            **({"thumbnail": thumbnail} if thumbnail != image and _search_thumbnail(thumbnail) else {}),
+        }))
+    references.sort(key=lambda item: item[0], reverse=True)
+    if not references:
+        return []
+    best_attribute_score = references[0][0][0]
+    return [ref for (score, _), ref in references if score == best_attribute_score][:6]
 
 
 # Brand-side next action per project status, mirroring the workspace UI.
@@ -1001,25 +1060,48 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
             return _quick_answer(body.quickAction, body.message, jobs, studios)
         lowered = body.message.lower()
         reference_request = any(word in lowered for word in REFERENCE_WORDS)
+        history = [ChatMessage(role=m.role, content=m.content[:2000]) for m in body.history[-MAX_HISTORY:]]
+        model_answer = None
+        search_term = None
+        if not saved_answer and (_provider_key() or (_provider() == "ollama" and _setting("PPA_OLLAMA_MODEL"))):
+            visual_request = (reference_request or background_description(lowered)) and not any(
+                word in lowered for word in (*STUDIO_WORDS, *SUPPORT_WORDS, "프로젝트", "견적")
+            )
+            context = (
+                "You are a product photography assistant. Keep the requested subject and materials. "
+                "Suggested search keywords: " + search_plan(_reference_query(body.message)).terms[0]
+                if visual_request else _instructions(brand_name, jobs, studios[:5])
+            )
+            reply = _ask_llm(context + """
+사용자에게 자연스러운 한국어로 답하세요. 사진, 품목, 무드, 촬영 레퍼런스를 원하는 질문이면
+답변 첫 줄을 SEARCH: 로 시작하고 그 뒤에 공개 이미지 검색용 짧은 영어 키워드를 쓰세요.
+검색어에는 요청한 품목, 배경, 색감, 질감만 포함하세요. 이름, 연락처, 프로젝트 정보는 제외하세요.
+다음 줄부터 촬영 방향을 간결하게 설명하세요. 실제 검색 성공을 예측하지 마세요.
+업무 문의나 일반 대화에는 SEARCH 줄 없이 답하세요.""", history, body.message)
+            first, _, rest = reply.strip().partition("\n")
+            if first.lstrip("* ").upper().startswith("SEARCH:"):
+                search_term = " ".join(re.findall(r"[A-Za-z0-9]+", first.split(":", 1)[1]))[:160] or None
+                model_answer = "\n".join(line for line in rest.splitlines() if not line.strip("* ").upper().startswith("SEARCH:")).strip()
+            else:
+                model_answer = reply
         if (
-            reference_request
-            and re.search(r"찾아|보여|검색|추천|이미지 찾기|사진 찾기", lowered)
+            (search_term or mood_brief(lowered) or is_product_mood(lowered) or background_description(lowered) or (reference_request
+            and (re.search(r"찾아|보여|검색|추천|[레래]퍼런스\s*[.!?~]*$", lowered) or is_location_mood(lowered))))
             and not any(word in lowered for word in STUDIO_WORDS)
         ):
             query = _reference_query(body.message)
-            references = _pinterest_references(query)
-            answer = (
+            references = _pinterest_references(query, search_term) if search_term else _pinterest_references(query)
+            pinterest = bool(references and references[0].get("source") != "google")
+            answer = ("Pinterest에 표시할 핀이 없어 Google 이미지에서 찾은 촬영 레퍼런스예요." if references and not pinterest else
                 "Google 이미지에서 찾은 Pinterest 촬영 레퍼런스예요."
-                if references else "Google 이미지에서 Pinterest 촬영 레퍼런스를 찾아볼 수 있어요."
+                if references else "표시할 사진이 없어요. Google 이미지에서 더 찾아볼 수 있어요."
             )
-            return {"answer": answer, "actions": [_google_reference_action(query)], "references": references}
-        history = [
-            ChatMessage(role=m.role, content=m.content[:2000])
-            for m in body.history[-MAX_HISTORY:]
-        ]
+            if model_answer:
+                answer = model_answer + "\n\n" + answer
+            return {"answer": answer, "actions": [_google_reference_action(query, pinterest, search_term)], "references": references}
         answer = saved_answer
         if answer is None:
-            answer = _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
+            answer = model_answer or _ask_llm(_instructions(brand_name, jobs, studios), history, body.message)
             if save_answer is not None:
                 save_answer(answer)
         references = []
@@ -1027,7 +1109,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
         if reference_request:
             query = _reference_query(body.message)
             references = _pinterest_references(query)
-            actions[0] = _google_reference_action(query)
+            actions[0] = _google_reference_action(query, bool(references and references[0].get("source") != "google"))
         return {"answer": answer, "actions": actions, "references": references}
 
     def check_history_session(history_db):
