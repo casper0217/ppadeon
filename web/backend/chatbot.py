@@ -555,6 +555,23 @@ def _project_answer(db, brand_id, job_id=None):
     }
 
 
+def _studio_action(studio, rank=None, reason=None):
+    action = {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
+    if reason:
+        action["recommendation"] = {
+            "name": studio["name"],
+            "rank": rank,
+            "reason": reason,
+            "startingPrice": studio["startingPrice"],
+        }
+    return action
+
+
+def _studio_price(studio):
+    price = studio["startingPrice"]
+    return price if price is not None else float("inf")
+
+
 def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
     actions = []
     lowered = message.lower()
@@ -567,13 +584,8 @@ def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
             }
         )
     if any(word in lowered for word in STUDIO_WORDS):
-        for studio in _matched_studios(message, studios):
-            actions.append(
-                {
-                    "label": f"{studio['name']}에 견적 문의하기",
-                    "studioId": studio["id"],
-                }
-            )
+        for rank, studio in enumerate(_matched_studios(message, studios), start=1):
+            actions.append(_studio_action(studio, rank, "요청 조건 일치도 · 시작가순"))
         actions.append({"label": "스튜디오 찾기", "page": "explore"})
     for job in jobs:
         if job["status"] in BRAND_ACTIONS:
@@ -606,6 +618,12 @@ CATEGORY_QUESTIONS = {
 TYPED_STUDIO_QUESTIONS = {
     CATEGORY_QUESTIONS["studio"].format(category=name): group
     for name, group in FASHION_GROUPS.items()
+}
+GENERAL_STUDIO_QUESTIONS = {
+    "스튜디오 추천해줘",
+    "스튜디오를 추천해줘",
+    "촬영 스튜디오 추천해줘",
+    "촬영 스튜디오를 추천해줘",
 }
 
 
@@ -644,17 +662,15 @@ def _category_quick_answer(action, group, studios):
             ],
         }
 
-    def price(studio):
-        return studio["startingPrice"] if studio["startingPrice"] is not None else float("inf")
-
     matches = [studio for studio in studios if _studio_in_group(studio, group)]
-    candidates = sorted((_studio_summary(studio) for studio in matches or studios), key=price)[:3]
+    candidates = sorted((_studio_summary(studio) for studio in matches or studios), key=_studio_price)[:3]
     actions = [
-        {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
-        for studio in candidates
+        _studio_action(studio, rank if matches else None,
+                       f"{category} 분야 등록" if matches else "촬영 가능 여부 문의")
+        for rank, studio in enumerate(candidates, start=1)
     ]
     if matches:
-        answer = f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
+        answer = f"{category} 분야의 스튜디오를 찾았어요. 등록된 시작가가 낮은 순으로 보여드려요."
         actions.append({"label": f"{category} 스튜디오 찾기", "page": "explore", "category": category})
     else:
         answer = (
@@ -943,6 +959,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
     require(req.headers.get("x-ppadeon") == "web")
     check(bool(body.message.strip()), "질문을 입력해 주세요.")
     group = None
+    general_studio = False
     if body.category is not None:
         group = FASHION_GROUPS.get(body.category)
         check(group and body.quickAction in CATEGORY_QUESTIONS, "촬영 분야를 다시 선택해 주세요.")
@@ -951,7 +968,10 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
     elif body.quickAction:
         check(QUICK_QUESTIONS[body.quickAction] == body.message, "추천 질문이 올바르지 않습니다.")
     else:
-        group = TYPED_STUDIO_QUESTIONS.get(" ".join(body.message.split()).rstrip("?!"))
+        question = " ".join(body.message.split()).rstrip("?!")
+        question = re.sub(r"추천해\s*(?:줘|주세요)$", "추천해줘", question)
+        group = TYPED_STUDIO_QUESTIONS.get(question)
+        general_studio = question in GENERAL_STUDIO_QUESTIONS
     project_quick = body.quickAction == "project"
     trace.stage = "context_read"
     with _chat_context_transaction() as db:
@@ -995,6 +1015,18 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
         if group is not None:
             return _category_quick_answer(body.quickAction or "studio", group, available_studios)
         all_studios = [_studio_summary(studio) for studio in available_studios]
+        if general_studio:
+            candidates = sorted(all_studios, key=_studio_price)[:3]
+            actions = [
+                _studio_action(studio, rank, "공개 스튜디오 · 시작가순")
+                for rank, studio in enumerate(candidates, start=1)
+            ]
+            actions.append({"label": "전체 스튜디오 보기", "page": "explore"})
+            answer = (
+                "공개 스튜디오를 등록된 시작가가 낮은 순으로 보여드려요."
+                if candidates else "현재 견적을 문의할 수 있는 공개 스튜디오가 없어요."
+            )
+            return {"answer": answer, "actions": actions, "references": []}
         matched = _matched_studios(body.message, all_studios)
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:

@@ -171,6 +171,7 @@ try {
   console.log("PASS two-column recommendation cards and category-specific questions");
 
   const studios = await ask("원피스 촬영 스튜디오 추천해줘");
+  await chat.locator(".chatbotStudioRecommendation").filter({ hasText: /^1위/ }).last().waitFor();
   assert.deepEqual(studios.actions.filter((action) => action.studioId).map((action) => action.studioId), [1, 6, 109]);
   await button("스튜디오 온도에 견적 문의하기").waitFor();
   await mkdir("../evidence", { recursive: true });
@@ -388,6 +389,11 @@ try {
       await picker.getByRole("button", { name, exact: true }).waitFor();
     }
     assert.ok(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert.ok(await picker.evaluate(el => {
+      const short = [...el.querySelectorAll("button")].find(button => button.textContent === "의류");
+      const long = [...el.querySelectorAll("button")].find(button => button.textContent === "잡화 (ACC)");
+      return short.getBoundingClientRect().width < long.getBoundingClientRect().width;
+    }));
     const received = page.waitForResponse(r => r.url().endsWith("/api/chatbot"));
     await picker.getByRole("button", { name: category, exact: true }).click();
     const response = await received;
@@ -421,9 +427,41 @@ try {
   await open.click();
   const alternative = await chooseQuick(["스튜디오 추천", "키즈 촬영 스튜디오 추천해줘", "키즈"]);
   const offer = alternative.actions.find(action => action.studioId);
+  assert.equal(offer.recommendation.rank, null);
+  await chat.locator(".chatbotStudioRecommendation").filter({ hasText: "촬영 가능 여부 문의" }).last().waitFor();
   await button(offer.label).click();
   await page.getByRole("heading", { name: "새 촬영 의뢰" }).waitFor();
   console.log("PASS mobile categories: matching studios, alternatives, explore filters and quote action");
+
+  let pinterestConnected = false;
+  await page.route("**/api/pinterest/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/complete")) {
+      assert.deepEqual(route.request().postDataJSON(), { state: "ppa-pinterest-demo", code: "test-code" });
+      pinterestConnected = true;
+    } else if (path.endsWith("/disconnect")) {
+      pinterestConnected = false;
+    }
+    const data = path.endsWith("/pins")
+      ? { items: [{ id: "101", title: "제품 레퍼런스", image: null, link: "https://www.pinterest.com/pin/101/" }], cursor: null }
+      : path.endsWith("/boards")
+        ? { items: [{ id: "10", name: "제품 촬영 보드" }], cursor: null }
+        : { available: true, connected: pinterestConnected };
+    await route.fulfill({ json: data });
+  });
+  await page.goto("/brand?state=ppa-pinterest-demo&code=test-code");
+  const pinterest = chat.getByRole("region", { name: "Pinterest 촬영 레퍼런스" });
+  await pinterest.getByRole("button", { name: "제품 촬영 보드" }).click();
+  assert.equal(new URL(page.url()).search, "");
+  const originalPin = pinterest.getByRole("link", { name: /제품 레퍼런스/ });
+  assert.equal(await originalPin.getAttribute("href"), "https://www.pinterest.com/pin/101/");
+  await pinterest.getByRole("button", { name: "계정 연결 해제" }).click();
+  await pinterest.getByRole("button", { name: "Pinterest 계정 연결" }).waitFor();
+  await pinterest.getByRole("button", { name: "돌아가기" }).click();
+  await button("촬영 레퍼런스").click();
+  await button("내 Pinterest 보드").click();
+  await pinterest.getByRole("button", { name: "Pinterest 계정 연결" }).waitFor();
+  console.log("PASS Pinterest callback, board selection, original Pin link and disconnect");
 
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);

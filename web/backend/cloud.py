@@ -132,6 +132,9 @@ def check_schema(db):
         require_migration(db, "20261228000100_admin_operations.sql",
             "SELECT joined_at, login_at, review_status, review_reason, review_version FROM users LIMIT 0")
     require_migration(db, "20261224000100_ppadeon.sql", "SELECT id FROM users LIMIT 0")
+    if os.getenv("PPA_PINTEREST_CLIENT_ID"):
+        require_migration(db, "20261229000100_pinterest_sessions.sql",
+                          "SELECT session_token, state, expires, access_token FROM pinterest_sessions LIMIT 0")
     require_migration(
         db, "20261226000100_photo_content_digest.sql",
         "SELECT content_digest FROM photos LIMIT 0",

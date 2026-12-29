@@ -58,7 +58,9 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
     })
     assert response.status_code == 200
     assert response.json()["actions"] == [
-        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
+        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901, "recommendation": {
+            "name": "가상 가방 스튜디오", "rank": 1, "reason": "잡화 (ACC) 분야 등록", "startingPrice": 20000,
+        }},
         {"label": "잡화 (ACC) 스튜디오 찾기", "page": "explore", "category": "잡화 (ACC)"},
     ]
 
@@ -69,14 +71,24 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
     assert response.status_code == 200
     assert "다른 분야의 스튜디오" in response.json()["answer"]
     assert response.json()["actions"] == [
-        {"label": "가상 의류 스튜디오에 견적 문의하기", "studioId": 902},
-        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
+        {"label": "가상 의류 스튜디오에 견적 문의하기", "studioId": 902, "recommendation": {
+            "name": "가상 의류 스튜디오", "rank": None, "reason": "촬영 가능 여부 문의", "startingPrice": 1,
+        }},
+        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901, "recommendation": {
+            "name": "가상 가방 스튜디오", "rank": None, "reason": "촬영 가능 여부 문의", "startingPrice": 20000,
+        }},
         {"label": "전체 스튜디오 보기", "page": "explore"},
     ]
 
     typed = brand.post("/api/chatbot", json={"message": outdoor_question["message"]})
     assert typed.status_code == 200
     assert typed.json() == response.json()
+
+    general = brand.post("/api/chatbot", json={"message": "스튜디오를 추천해 주세요!"})
+    assert general.status_code == 200
+    assert [(action["studioId"], action["recommendation"]["rank"]) for action in general.json()["actions"][:-1]] == [
+        (902, 1), (901, 2),
+    ]
 
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE id IN (901, 902)")
@@ -92,7 +104,9 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
     response = brand.post("/api/chatbot", json=outdoor_question)
     assert response.status_code == 200
     assert response.json()["actions"] == [
-        {"label": "QA 아웃도어 스튜디오에 견적 문의하기", "studioId": 903},
+        {"label": "QA 아웃도어 스튜디오에 견적 문의하기", "studioId": 903, "recommendation": {
+            "name": "QA 아웃도어 스튜디오", "rank": 1, "reason": "아웃도어 분야 등록", "startingPrice": 1,
+        }},
         {"label": "아웃도어 스튜디오 찾기", "page": "explore", "category": "아웃도어"},
     ]
 

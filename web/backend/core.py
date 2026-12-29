@@ -85,6 +85,13 @@ def init():
         CREATE TABLE IF NOT EXISTS inquiries(id INTEGER PRIMARY KEY, company TEXT, email TEXT, message TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS support_request_receipts(brand_id INTEGER NOT NULL, request_id TEXT NOT NULL, payload_digest TEXT NOT NULL, PRIMARY KEY(brand_id,request_id));
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
+        CREATE TABLE IF NOT EXISTS pinterest_sessions(
+            session_token TEXT PRIMARY KEY, state TEXT NOT NULL, expires REAL NOT NULL, access_token TEXT
+        );
+        CREATE TRIGGER IF NOT EXISTS pinterest_session_cleanup AFTER DELETE ON sessions
+        BEGIN
+            DELETE FROM pinterest_sessions WHERE session_token=OLD.token;
+        END;
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, msg TEXT);
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER, content_digest TEXT);

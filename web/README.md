@@ -85,6 +85,18 @@ npm run build
 - 로컬 시연에서 Supabase 테스트용 대화와 문의를 연결하려면 `requirements-cloud.txt`를 설치하고 `PPA_DEMO=1`, `PPA_SUPPORT_SUPABASE_TEST=1`, 테스트 DB의 `PPA_DATABASE_URL`을 설정합니다. 테스트 스키마에는 `ppadeon_chatbot_test.chat_turns`와 `ppadeon_chatbot_test.inquiries`가 필요합니다. 공유 테스트 DB에는 가상 데이터만 사용합니다.
 - 클라우드 배포 전에 `supabase/migrations/20261225000100_chat_history.sql`을 배포 담당자와 검토하고 기존 마이그레이션 다음에 적용합니다. 팀의 외부 이미지 제한에 따라 기본 시연은 로컬 예시 이미지와 Pinterest 검색 링크를 사용합니다. 실제 외부 이미지 검색은 제공사 연동 및 표시 정책 확인이 필요합니다.
 
+### 자연어 촬영 레퍼런스 검색
+
+챗봇에 **따듯한 무드의 바지 래퍼런스 찾아줘**처럼 입력하면, `site:pinterest.com`을 앞에 붙여 Google 이미지에서 검색합니다. 서버의 비밀 환경변수 `SERPAPI_API_KEY`를 설정하면 Pinterest 핀 최대 6개를 챗봇 카드로 표시합니다. 키가 없거나 결과를 불러올 수 없으면 같은 검색어로 Google 이미지를 여는 버튼을 표시합니다. 분야 선택 버튼과 Pinterest 보드 연결은 별도로 동작합니다.
+
+### Pinterest 보드 레퍼런스
+
+브랜드 계정으로 챗봇을 열고 **촬영 레퍼런스 → 내 Pinterest 보드**에서 계정을 연결합니다. 연결 계정의 공개 보드를 선택하면 핀과 원본 링크를 볼 수 있습니다. 핀은 조회할 때만 불러오며 챗봇 기록이나 AI 모델에 전달하지 않습니다. 연결은 현재 빠던 로그인 세션에만 적용됩니다. 로그아웃하거나 연결이 만료되면 다시 연결합니다.
+
+- Pinterest 개발자 앱을 등록하고, **Redirect URIs**에 빠던 웹 주소 뒤 `/brand`를 붙여 등록합니다. 예를 들어 `https://example.com/brand`를 사용합니다. 승인된 Pinterest 앱에서 읽기 권한 `boards:read`와 `pins:read`를 사용합니다.
+- 서버 환경변수로 `PPA_PINTEREST_CLIENT_ID`, `PPA_PINTEREST_CLIENT_SECRET`, `PPA_PINTEREST_REDIRECT_URI`, `PPA_PINTEREST_TOKEN_KEY`를 설정합니다. 마지막 값은 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`로 별도 생성한 키입니다. 여러 서버에서 같은 데이터베이스를 쓸 경우 같은 키를 서버 비밀 설정에 넣습니다.
+- PostgreSQL 환경에서는 연결 설정을 켜기 전에 `supabase/migrations/20261229000100_pinterest_sessions.sql`을 적용합니다. 별도 데모 스키마를 선택한 경우 해당 앱 스키마와 역할에 같은 테이블 및 권한을 적용합니다. SQLite 환경에서는 앱 시작 시 생성합니다.
+
 ### 챗봇 임시 답변 복구
 
 프로세스 종료 후 답변 복구를 활성화하려면 대화 DB와 독립된 PostgreSQL에 [임시 답변 스키마](../supabase/chatbot-recovery/001_answer_checkpoints.sql)를 적용합니다. 환경별로 별도 DB를 사용하고 모든 웹 서버에 같은 전용 로그인 DSN을 `PPA_CHAT_CHECKPOINT_DSN`으로 설정합니다. 인증서 검증이 가능한 호스트와 CA를 설정해야 합니다. 전용 로그인에는 스키마 사용 권한과 임시 답변 테이블의 조회·추가·수정·삭제 권한만 부여합니다.

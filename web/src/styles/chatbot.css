@@ -177,6 +177,35 @@
   padding: 6px 10px;
   font-size: 13px;
 }
+.chatbotStudioRecommendation {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 6px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 1px solid #c9d8ff;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.chatbotStudioRecommendation small {
+  color: #475569;
+}
+.chatbotPinterest {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.chatbotPinterest p {
+  margin: 0;
+}
+.chatbotPinterest .chatbotAction {
+  align-self: flex-start;
+}
 .chatbotError {
   margin: 0;
   color: #b42318;
@@ -231,6 +260,17 @@
 .chatbotQuick button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+.chatbotCategories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chatbotCategories .chatbotCategoryHeader {
+  flex-basis: 100%;
+}
+.chatbotCategories button {
+  min-height: 36px;
 }
 .chatbotCategoryHeader {
   grid-column: 1 / -1;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Headset, History, MessageCircle, Send, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -6,6 +6,7 @@ import { api, ApiError } from "../api";
 import fashionGroups from "../components/FashionGroups";
 import { photo } from "../components/fields";
 import ChatbotVoiceInput from "./ChatbotVoiceInput";
+import PinterestReferences, { pinterestReturning } from "./PinterestReferences";
 import "../styles/chatbot.css";
 
 type ChatAction = {
@@ -14,6 +15,7 @@ type ChatAction = {
   jobId?: number;
   projectAction?: string;
   studioId?: number;
+  recommendation?: { name: string; rank: number | null; reason: string; startingPrice: number | null };
   url?: string;
   support?: boolean;
   category?: string;
@@ -68,7 +70,9 @@ export default function BrandChatbot({
   request: (studio?: any) => void;
   initiallyOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(initiallyOpen);
+  const [open, setOpen] = useState(initiallyOpen || pinterestReturning);
+  const [pinterestOpen, setPinterestOpen] = useState(pinterestReturning);
+  const [pinterestAvailable, setPinterestAvailable] = useState(false);
   const [categoryAction, setCategoryAction] = useState<"reference" | "studio" | null>(null);
   const pendingKey = `ppadeon:chat:pending:${brandId}`;
   const [pendingRequests, setPendingRequests] = useState<string[]>([]);
@@ -92,6 +96,17 @@ export default function BrandChatbot({
   const retryQuestions = useRef<Partial<Record<QuickAction | "free", QuestionRetry>>>({});
   const supportRetryRef = useRef<{ message: string; email: string; id: string } | null>(null);
   const sendingRef = useRef(false);
+
+  useEffect(() => {
+    setPinterestAvailable(false);
+    if (!open || categoryAction !== "reference" || pinterestOpen) return;
+    let current = true;
+    api("pinterest/status").then(
+      (status) => { if (current) setPinterestAvailable(status.available === true); },
+      () => {},
+    );
+    return () => { current = false; };
+  }, [open, categoryAction, pinterestOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -417,14 +432,14 @@ export default function BrandChatbot({
         </div></div>
         <div className="chatbotHeaderActions">
           <button aria-label={historyView ? "새 대화로 돌아가기" : "대화 내역"}
-            title={historyView ? "새 대화로 돌아가기" : "대화 내역"} disabled={busy || deletingId !== null || (historyView && historyLoading)}
+            title={historyView ? "새 대화로 돌아가기" : "대화 내역"} disabled={pinterestOpen || busy || deletingId !== null || (historyView && historyLoading)}
             onClick={() => showHistory(!historyView)}>
             <History size={20} /><span>{historyView ? "새 대화" : "대화 내역"}</span>
           </button>
           <button
             aria-label="운영사 고객센터 문의 열기"
             title="운영사 고객센터"
-            disabled={historyView || busy}
+            disabled={pinterestOpen || historyView || busy}
             onClick={() => setSupportOpen((value) => !value)}
           >
             <Headset size={20} />
@@ -435,6 +450,7 @@ export default function BrandChatbot({
         </div>
       </header>
 
+      {pinterestOpen ? <PinterestReferences onClose={() => setPinterestOpen(false)} /> : <>
       <div className="chatbotMessages" ref={listRef} aria-live="polite">
         {historyView && <div className="chatbotHistoryTitle"><strong>대화 내역</strong><small>계정에 저장된 최근 질문과 답변이에요.</small></div>}
         {historyView && historyLoading && <p>이전 대화를 불러오고 있어요…</p>}
@@ -504,16 +520,30 @@ export default function BrandChatbot({
             )}
             {(!!message.actions?.length || (message.role === "assistant" && message.turnId)) && (
               <div className="chatbotActions">
-                {message.actions?.map((action) => (
-                  <button
-                    className="chatbotAction"
-                    key={`${action.label}-${action.studioId || action.jobId || action.url || ""}`}
-                    onClick={() => runAction(action, message)}
-                    disabled={busy || deletingId !== null}
-                  >
-                    {action.label}
-                  </button>
-                ))}
+                {message.actions?.map((action) => {
+                  const recommendation = action.recommendation;
+                  const key = `${action.label}-${action.studioId || action.jobId || action.url || ""}`;
+                  const button = (
+                    <button className="chatbotAction" type="button"
+                      aria-label={recommendation ? action.label : undefined}
+                      onClick={() => runAction(action, message)}
+                      disabled={busy || deletingId !== null}>
+                      {recommendation ? "견적 문의" : action.label}
+                    </button>
+                  );
+                  if (!recommendation) return <Fragment key={key}>{button}</Fragment>;
+                  return (
+                    <div className="chatbotStudioRecommendation" key={key}>
+                      <strong>{recommendation.rank != null && `${recommendation.rank}위 · `}{recommendation.name}</strong>
+                      <small>
+                        {recommendation.reason} · {recommendation.startingPrice == null
+                          ? "시작가 미등록"
+                          : `시작가 ${recommendation.startingPrice.toLocaleString("ko-KR")}원`}
+                      </small>
+                      {button}
+                    </div>
+                  );
+                })}
                 {message.role === "assistant" && message.turnId && (
                   <button className="chatbotDelete" type="button" disabled={busy || deletingId !== null}
                     aria-label="이 질문과 답변 삭제" onClick={() => deleteTurn(message.turnId!)}>
@@ -590,6 +620,9 @@ export default function BrandChatbot({
                 <strong>{categoryAction === "reference" ? "촬영 레퍼런스 분야" : "스튜디오 추천 분야"}</strong>
                 <button type="button" onClick={() => setCategoryAction(null)}>돌아가기</button>
               </div>
+              {categoryAction === "reference" && pinterestAvailable && (
+                <button type="button" disabled={busy} onClick={() => setPinterestOpen(true)}>내 Pinterest 보드</button>
+              )}
               {fashionGroups.map(({ name }) => (
                 <button
                   type="button"
@@ -664,6 +697,7 @@ export default function BrandChatbot({
         레퍼런스를 직접 입력하면 Google 이미지에서 Pinterest 핀을 찾아요.
         승인·반려는 해당 화면에서 진행해 주세요.
       </small>
+      </>}
     </section>
   );
 }
