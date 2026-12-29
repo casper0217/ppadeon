@@ -105,15 +105,15 @@ try {
   );
   assert.equal(grid, 2);
   const quickQuestions = [
-    ["촬영 레퍼런스", "미니멀한 화장품 컷 무드 레퍼런스 찾아줘"],
-    ["스튜디오 추천", "패션 의류 촬영 스튜디오 추천해줘"],
+    ["촬영 레퍼런스", "의류 촬영 레퍼런스 찾아줘", "의류"],
+    ["스튜디오 추천", "의류 촬영 스튜디오 추천해줘", "의류"],
     ["내 프로젝트", "지금 내가 처리해야 할 일이 뭐야?"],
     ["고객센터", "운영사 고객센터에 문의하고 싶어"],
   ];
-  async function chooseQuick([label, question], baseline = false) {
+  async function chooseQuick([label, question, category], baseline = false) {
     const matches = "**/api/chatbot";
     const stripQuickAction = route => {
-      const { quickAction, ...payload } = route.request().postDataJSON();
+      const { quickAction, category: _category, ...payload } = route.request().postDataJSON();
       assert.ok(quickAction);
       return route.continue({ postData: JSON.stringify(payload) });
     };
@@ -125,8 +125,13 @@ try {
     );
     const started = performance.now();
     await button(label).click();
+    if (category) {
+      const picker = chat.getByRole("group", { name: "촬영 분야 선택" });
+      await picker.getByRole("button", { name: category, exact: true }).click();
+    }
     const received = await response;
     assert.equal(received.request().postDataJSON().message, question);
+    assert.equal(received.request().postDataJSON().category, baseline ? undefined : category);
     assert.equal(received.status(), 200);
     const result = await received.json();
     await answers.nth(count).waitFor();
@@ -137,15 +142,15 @@ try {
   }
   const reference = await chooseQuick(quickQuestions[0]);
   assert.equal(await chat.locator(".chatbotMessage.user p").last().evaluate((element) => getComputedStyle(element).color), "rgb(255, 255, 255)");
-  await chat.getByText("빠던 촬영 예시", { exact: true }).waitFor();
+  await chat.getByText("의류 촬영 예시 1", { exact: true }).waitFor();
   assert.equal(await chat.locator(".chatbotReferences a").count(), 2);
   for (const image of await chat.locator(".chatbotReferences img").all()) {
     assert.ok(await image.evaluate((element) => element.complete && element.naturalWidth > 0));
   }
-  assert.deepEqual(reference.references, []);
+  assert.equal(reference.references.length, 2);
   const referenceTarget = new URL(reference.actions.find((action) => action.url).url);
   assert.equal(referenceTarget.hostname, "kr.pinterest.com");
-  assert.match(referenceTarget.searchParams.get("q"), /화장품/);
+  assert.match(referenceTarget.searchParams.get("q"), /의류/);
   await page.evaluate(() => {
     window.open = (url) => { window.demoOpenedUrl = url; return null; };
   });
@@ -163,7 +168,7 @@ try {
       console.log(`BENCH ${quickQuestion[0]} ${baseline.elapsed}ms -> ${fast[index]}ms`);
     }
   }
-  console.log("PASS two-column recommendation cards send the original four questions");
+  console.log("PASS two-column recommendation cards and category-specific questions");
 
   const studios = await ask("원피스 촬영 스튜디오 추천해줘");
   assert.deepEqual(studios.actions.filter((action) => action.studioId).map((action) => action.studioId), [1, 6, 109]);
@@ -355,6 +360,43 @@ try {
   } finally {
     await peer.close();
   }
+
+  await page.setViewportSize({ width: 320, height: 760 });
+  await signIn(9, "/brand");
+  await open.click();
+  const outdoor = await chooseQuick(["촬영 레퍼런스", "아웃도어 촬영 레퍼런스 찾아줘", "아웃도어"]);
+  assert.match(new URL(outdoor.actions[0].url).searchParams.get("q"), /아웃도어/);
+  await chat.getByText("아웃도어 촬영 예시 1", { exact: true }).waitFor();
+  assert.equal(await chat.locator(".chatbotReferences img").count(), 2);
+  for (const category of ["잡화 (ACC)", "키즈"]) {
+    await signIn(9, "/brand");
+    await open.click();
+    await button("스튜디오 추천").click();
+    const picker = chat.getByRole("group", { name: "촬영 분야 선택" });
+    for (const name of ["의류", "잡화 (ACC)", "이너웨어", "아웃도어", "키즈"]) {
+      await picker.getByRole("button", { name, exact: true }).waitFor();
+    }
+    assert.ok(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    const received = page.waitForResponse(r => r.url().endsWith("/api/chatbot"));
+    await picker.getByRole("button", { name: category, exact: true }).click();
+    const response = await received;
+    assert.equal(response.status(), 200);
+    const answer = await response.json();
+    const recommendedIds = answer.actions.filter(action => action.studioId).map(action => action.studioId);
+    assert.equal(recommendedIds.length > 0, category !== "키즈");
+    await button(`${category} 스튜디오 찾기`).click();
+    await page.waitForURL(url => url.pathname === "/explore" && url.searchParams.get("category") === category);
+    const selected = page.locator(".tabs").getByRole("button", { name: category, exact: true, pressed: true });
+    await selected.waitFor();
+    const state = await (await context.request.get("/api/state")).json();
+    for (const id of recommendedIds) {
+      await page.getByRole("heading", { name: state.studios.find(studio => studio.id === id).name, exact: true }).waitFor();
+    }
+    if (!recommendedIds.length) await page.getByText("해당 품목에 등록된 스튜디오가 없습니다.").waitFor();
+    await page.reload();
+    await selected.waitFor();
+  }
+  console.log("PASS mobile categories: matching studios, empty results, and retained explore filter");
 
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);

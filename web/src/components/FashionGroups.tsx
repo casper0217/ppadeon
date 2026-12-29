@@ -1,39 +1,7 @@
 import { categoriesOf, type StudioProfile } from "./studio";
+import fashionGroups from "../../backend/fashion-groups.json";
 
-const groups = [
-  {
-    name: "의류",
-    icon: "의류",
-    items: ["상의", "팬츠", "스커트", "원피스", "투피스/세트", "아우터"],
-    MEN: ["top-2", "outer-1", "pants-2", "outer-2"],
-    WOMEN: ["dress-1", "top-3", "outer-3", "pants-0"],
-  },
-  {
-    name: "잡화 (ACC)",
-    icon: "잡화(ACC)",
-    items: ["잡화", "ACC", "가방", "신발"],
-    ACC: ["bag-0", "shoes-1", "bag-4", "shoes-3"],
-  },
-  {
-    name: "이너웨어",
-    icon: "이너웨어",
-    items: ["이너웨어/잠옷"],
-    MEN: ["top-0", "top-2", "top-1", "top-4"],
-    WOMEN: ["inner-0", "inner-1", "inner-3", "inner-7"],
-  },
-  {
-    name: "아웃도어",
-    icon: "아웃도어",
-    items: ["트레이닝", "아우터"],
-    MEN: ["training-7", "training-4", "outer-1", "training-6"],
-    WOMEN: ["outer-6", "training-5", "outer-4", "training-1"],
-  },
-  {
-    name: "키즈",
-    icon: "키즈",
-    items: ["아동복", "유아복", "KIDS"],
-  },
-];
+const groups = fashionGroups;
 export default groups;
 
 export function groupFor(selection: string) {
@@ -47,7 +15,7 @@ export function matchesItem(selection: string, item: string) {
   if (group && gender) {
     const side = selection.split("/")[1];
     return (
-      name.replace("(", " (") === group.name && (!side || side === gender)
+      name.replace(/\s*\(/, " (") === group.name && (!side || side === gender)
     );
   }
   return (
@@ -61,13 +29,11 @@ export function matchesItem(selection: string, item: string) {
 }
 
 export function matchesGroup(selection: string, studio: StudioProfile) {
+  const legacyCover = groupFor(selection)?.legacyCover;
   return (
     selection === "전체" ||
     categoriesOf(studio).some((item) => matchesItem(selection, item)) ||
-    (studio.category === "패션" &&
-      ((studio.cover === "/photos/11.webp" &&
-        selection.split("/")[0] === "의류") ||
-        (studio.cover === "/photos/5.webp" && selection === "잡화 (ACC)")))
+    (studio.category === "패션" && Boolean(legacyCover) && studio.cover === legacyCover)
   );
 }
 
