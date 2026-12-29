@@ -1,6 +1,7 @@
 """Web entry point for uvicorn server:app."""
 
 from html import escape
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -14,6 +15,7 @@ from backend import (
     auth,
     chatbot,
     cloud,
+    deliveries,
     media,
     projects,
     questions,
@@ -21,7 +23,7 @@ from backend import (
     social,
     storage,
 )
-from backend.core import ROOT, init, require
+from backend.core import DEMO, ROOT, init, require
 from backend.media_trace import MediaTraceMiddleware
 from backend.policy import WebPolicy
 
@@ -74,7 +76,7 @@ async def unexpected_request_error(request: Request, exc: Exception):
     return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
 
-for module in (auth, accounts, chatbot, media, projects, questions, social):
+for module in (auth, accounts, chatbot, deliveries, media, projects, questions, social):
     app.include_router(module.router)
 
 
@@ -89,6 +91,7 @@ def health():
 
 
 def local_routes():
+    static = ROOT / ("build/zip-preview" if DEMO and os.getenv("PPA_ZIP_PREVIEW") == "1" else "build24")
     app.include_router(report.router)
 
     @app.get("/{route}")
@@ -116,12 +119,13 @@ def local_routes():
                 "signup",
                 "guide",
                 "profile",
+                "studio-tools",
             ],
             code=404,
         )
-        return FileResponse(ROOT / "build24/index.html")
+        return FileResponse(static / "index.html")
 
-    app.mount("/", StaticFiles(directory=ROOT / "build24", html=True, check_dir=False))
+    app.mount("/", StaticFiles(directory=static, html=True, check_dir=False))
 
 
 if not cloud.CLOUD:

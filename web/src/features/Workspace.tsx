@@ -21,6 +21,7 @@ type Job = {
   due: string;
   quotes: { due: string }[];
   returnState: string;
+  deliveries?: unknown[];
 };
 type Props = {
   brand: boolean;
@@ -54,6 +55,7 @@ const actions: Record<string, [string, string]> = {
   "수정 요청": ["", "수정본 제출"],
 };
 function nextJob(j: Job, brand: boolean) {
+  if (j.deliveries?.length && j.status === "납품 검수" && brand) return "ZIP 검수";
   if (j.status === "완료") {
     if (brand && j.returnState === "반환 발송") return "반환 확인";
     if (!brand && j.returnState === "반환 대기") return "제품 반환";

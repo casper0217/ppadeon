@@ -135,8 +135,10 @@ def limit_login(req: Request, b: Login):
 @router.post("/api/auth")
 def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
     if cloud.LOCAL_POSTGRES and b.mode == "admin":
-        require(req.client and req.client.host == "127.0.0.1" and req.url.hostname == "127.0.0.1",
-                "관리자 로그인은 서버 PC에서만 가능합니다.")
+        require(
+            req.scope.get("qa_admin_allowed", False),
+            "관리자 로그인이 허영되지 않은 PC입니다."
+        )
     if b.mode == "out":
         db.execute("DELETE FROM sessions WHERE token=?", (session_id(req),))
         res.delete_cookie(COOKIE)

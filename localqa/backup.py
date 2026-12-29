@@ -5,6 +5,7 @@ import json
 import shutil
 import sys
 import zipfile
+from uuid import UUID
 from datetime import datetime
 from pathlib import Path
 
@@ -32,6 +33,17 @@ def migrations(db):
     return dict(db.execute("SELECT name, digest FROM public.localqa_migrations"))
 
 
+def delivery_keys(db, schema):
+    for (doc,) in db.execute(sql.SQL("SELECT doc FROM {}.jobs").format(sql.Identifier(schema))):
+        if isinstance(doc, str):
+            doc = json.loads(doc)
+        for item in doc.get("deliveries", []):
+            key = UUID(item["id"])
+            if key.version != 4 or str(key) != item["id"]:
+                raise ValueError("Invalid delivery ID")
+            yield f"{key}.zip"
+
+
 def write_backup():
     folder = HOME / "backups"
     folder.mkdir(exist_ok=True)
@@ -53,6 +65,12 @@ def write_backup():
             raw = (MEDIA / key).read_bytes()
             meta["images"][key] = hashlib.sha256(raw).hexdigest()
             out.writestr("photos/" + key, raw)
+        meta["deliveries"] = {}
+        for key in delivery_keys(db, "ppadeon"):
+            path = MEDIA / "deliveries" / key
+            with path.open("rb") as stream:
+                meta["deliveries"][key] = hashlib.file_digest(stream, "sha256").hexdigest()
+            out.write(path, "deliveries/" + key)
         out.writestr("manifest.json", json.dumps(meta))
     check(tmp)
     tmp.rename(dest)
@@ -106,8 +124,20 @@ def check(path, restore=False):
             raw = data.read("photos/" + key)
             if hashlib.sha256(raw).hexdigest() != meta["images"][key]:
                 raise ValueError("Photo contents mismatch")
+        packages = set(delivery_keys(db, "ppadeon" if restore else "pg_temp"))
+        if packages != set(meta.get("deliveries", {})):
+            raise ValueError("Delivery references mismatch")
+        for key in packages:
+            with data.open("deliveries/" + key) as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != meta["deliveries"][key]:
+                    raise ValueError("Delivery contents mismatch")
         if restore:
             reset_sequences(db)
+            if packages:
+                (MEDIA / "deliveries").mkdir()
+                for key in packages:
+                    with data.open("deliveries/" + key) as src, (MEDIA / "deliveries" / key).open("xb") as dst:
+                        shutil.copyfileobj(src, dst)
             for key in refs:
                 with (MEDIA / key).open("xb") as dest:
                     dest.write(data.read("photos/" + key))

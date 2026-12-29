@@ -10,6 +10,7 @@ import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
 import Workspace from "./features/Workspace";
 import Project from "./features/Project";
+import { StudioTools } from "./features/StudioTools";
 import { useRef, useEffect, useState as state } from "react";
 import { createRoot } from "react-dom/client";
 import lens from "./components/lens.svg";
@@ -18,6 +19,7 @@ import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
 import "./styles/studio.css";
+import "./styles/deliveries.css";
 import Discover from "./features/Discover";
 import BrandChatbot from "./features/BrandChatbot";
 
@@ -341,6 +343,7 @@ function App() {
     : studio
       ? [
           ["studio", "작업 관리"],
+          ...(u.active && data.localDelivery ? [["studio-tools", "프로그램 설치"]] : []),
           ["profile", u.cover ? "입점 정보" : "입점 등록"],
           ["guide", "이용 가이드"],
         ]
@@ -383,7 +386,7 @@ function App() {
     if (u.role === "chat_viewer") return <DemoChatViewer />;
     if (
       page != u.role &&
-      !(studio && page == "profile") &&
+      !(studio && (page == "profile" || (page == "studio-tools" && u.active && data.localDelivery))) &&
       !(admin && ["members", "audit", "reviews", "catalog"].includes(page))
     )
       return (
@@ -393,6 +396,7 @@ function App() {
         </div>
       );
     if (admin) return <Admin {...{ page, data, u, labels, dialog, go, run, load, busy }} />;
+    if (page == "studio-tools") return <StudioTools go={go} />;
     if (page == "profile")
       return (
         <Profile
@@ -409,6 +413,8 @@ function App() {
     if (job)
       return (
         <Project
+          key={job.id}
+          localDelivery={data.localDelivery}
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
           refresh={load}
         />
@@ -489,7 +495,7 @@ function App() {
   if (data.user === undefined)
     return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
   if (page === "business") return <Business {...{ u, go }} />;
-  const accessPage = ["studio", "profile", "projects"].includes(page)
+  const accessPage = ["studio", "profile", "projects", "studio-tools"].includes(page)
     ? "login"
     : page;
   if (!u && ["login", "company", "signup", "email"].includes(accessPage))

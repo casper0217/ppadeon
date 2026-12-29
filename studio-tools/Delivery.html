@@ -1,0 +1,77 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>빠던 · 납품 도구</title>
+<style>
+body{background:#eff4fa;color:#233751;font:16px/1.65 'Malgun Gothic',sans-serif;margin:6vh auto;padding:0 20px;max-width:820px}
+main{padding:clamp(20px,5vw,52px);background:white;border-radius:25px}
+h1{letter-spacing:-.06em;margin-bottom:6px}p{margin:0 0 24px;color:#536981}
+label{display:grid;gap:10px;place-items:center;border:2px dashed #b9cee6;border-radius:18px;background:#f7faff;padding:28px;cursor:pointer}
+button{border:none;background:#365b87;color:white;padding:14px 22px;font:inherit;font-weight:bold;border-radius:10px;cursor:pointer}button:disabled{opacity:.4}
+footer{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:18px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:16px}
+figure{margin:0;font-size:12px;overflow-wrap:anywhere}img{width:100%;height:110px;object-fit:contain;background:#f5f7fa;border-radius:8px}small{color:#266858}
+</style>
+<main><b>ppadeon　/　STUDIO</b>
+<h1>편집본 ZIP 만들기</h1>
+<p>같은 발주의 JPG · PNG만 선택하세요. 원본 파일은 변경되지 않습니다.</p>
+<label>사진을 끌어 놓거나 선택하세요<input type="file" accept="image/jpeg,image/png" multiple></label>
+<p>최대 100장 · 장당 24MB · ZIP 128MB 이하</p>
+<div id="list"></div>
+<footer><strong role="status">선택된 사진이 없습니다.</strong><button disabled>ZIP 저장</button></footer>
+<hr><small>오프라인 작업 · 저장한 ZIP을 빠던 웹의 해당 프로젝트에서 제출하세요.</small></main>
+<script>
+// Stored ZIP writer shared with the Otgyeol editor (no remote scripts).
+const crcTable=Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i&1)?0xedb88320^(i>>>1):i>>>1;return i>>>0});
+async function pack(entries){
+ let body=[],dirs=[],off=0,total=0;
+ const u16=v=>[v&255,v>>>8&255],u32=v=>[...u16(v),...u16(v>>>16)];
+ let now=new Date(),day=(now.getFullYear()-1980)*512+(now.getMonth()+1)*32+now.getDate(),time=now.getHours()*2048+now.getMinutes()*32+Math.floor(now.getSeconds()/2);
+ for(let [name,b] of entries){
+  let a=new Uint8Array(await b.arrayBuffer()),crc=-1;
+  for(let x of a)crc=crcTable[(crc^x)&255]^(crc>>>8);
+  let f=new TextEncoder().encode(name);
+  const core=[...u16(20),...u16(2048),0,0,...u16(time),...u16(day),...u32(~crc),...u32(a.length),...u32(a.length),...u16(f.length),0,0];
+  let head=new Uint8Array([...u32(0x04034b50),...core,...f]);
+  let dir=new Uint8Array([...u32(0x02014b50),20,0,...core,0,0,0,0,0,0,0,0,0,0,...u32(off),...f]);
+  body.push(head,b);dirs.push(dir);total+=dir.length;off+=head.length+b.size;
+  if(off+total>4294967000)throw Error('용량이 커요. 사진을 나눠 저장해 주세요.')
+ }
+ const n=entries.length;
+ return new Blob([...body,...dirs,new Uint8Array([...u32(0x06054b50),0,0,0,0,...u16(n),...u16(n),...u32(total),...u32(off),0,0])],{type:'application/zip'})
+}
+const input=document.querySelector('input'), info=document.querySelector('strong'), list=document.querySelector('#list'), save=document.querySelector('button');
+let selected=[], urls=[];
+function choose(files){
+  save.disabled=true;
+  urls.forEach(url=>URL.revokeObjectURL(url)); urls=[];list.replaceChildren();
+  selected=Array.from(files);
+  const size=selected.reduce((n,f)=>n+f.size,0);
+  if(!selected.length || selected.length>100 || size>128000000 || selected.some(f=>!/\.(jpe?g|png)$/i.test(f.name)||!f.size||f.size>24000000)){
+    info.textContent='사진 종류와 용량, 장수를 확인하세요.'; return;
+  }
+  if(new Set(selected.map(f=>f.name.normalize().toLowerCase())).size!==selected.length){
+    info.textContent='같은 이름의 사진이 있습니다.';return;
+  }
+  for(const f of selected){
+    const tile=document.createElement('figure'),image=new Image();
+    image.src=URL.createObjectURL(f);urls.push(image.src);
+    tile.append(image,document.createTextNode(f.name));list.append(tile);
+  }
+  info.textContent=selected.length+'장 · '+(size/1000000).toFixed(2)+' MB';
+  save.disabled=false;
+}
+input.onchange=()=>choose(input.files);
+document.ondragover=e=>e.preventDefault();
+document.ondrop=e=>{e.preventDefault();if(!input.disabled)choose(e.dataTransfer.files)};
+save.onclick=async()=>{
+  save.disabled=input.disabled=true;
+  try{
+    const zip=await pack(selected.map(f=>[f.name,f]));
+    if(zip.size>128000000)throw Error('128MB를 초과했습니다.');
+    const a=document.createElement('a');a.href=URL.createObjectURL(zip);a.download='ppadeon-delivery.zip';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    info.textContent='저장 후 웹에서 ZIP을 제출하세요.';
+  }catch(e){info.textContent=e.message}finally{save.disabled=input.disabled=false}
+};
+</script></html>

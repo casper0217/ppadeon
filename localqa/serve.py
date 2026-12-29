@@ -13,6 +13,13 @@ STOP = HOME / "stop"
 PORT = 8715
 
 
+def run_qa(address):
+    # Windows Proactor can raise WinError 10054 in shutdown() after the
+    # peer has already reset the connection. Use selector sockets for
+    # this small Windows QA service only, without filtering other errors.
+    asyncio.run(run(address), loop_factory=asyncio.SelectorEventLoop)
+
+
 def certificate(ip):
     openssl = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
     cert = HOME / f"lan-{ip}.crt"
@@ -145,6 +152,6 @@ if __name__ == "__main__":
         start_db()
         migrate()
         try:
-            asyncio.run(run(sys.argv[1] if len(sys.argv) > 1 else None))
+            run_qa(sys.argv[1] if len(sys.argv) > 1 else None)
         except KeyboardInterrupt:
             pass

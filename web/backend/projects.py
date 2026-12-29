@@ -450,9 +450,19 @@ def update_job(b, u, db, trace):
         elif action == "start":
             allow("studio", "샘플 승인")
             status = "본 촬영"
+        elif action in ("approveZip", "reviseZip"):
+            allow("brand", "납품 검수")
+            require(u["active"] and row["brand"] == u["id"] and j.get("deliveries"))
+            package = j["deliveries"][-1]
+            require(package["id"] == b.get("packageId") and package["status"] == "검토 중"
+                    and package["studio"] == row["studio"] and package["brand"] == row["brand"])
+            status = "완료" if action == "approveZip" else "수정 요청"
+            package.update(status="승인" if status == "완료" else status,
+                           note=string(b, "note") if status == "수정 요청" else "")
         elif action == "deliver":
             trace.stage = "delivery_validation"
             allow("studio", "본 촬영", "수정 요청")
+            check(not j.get("deliveries"), "ZIP 납품은 수정본도 ZIP으로 제출하세요.")
             photos = b.get("photos")
             check(isinstance(photos, dict), "컷별로 제출할 사진을 선택해 주세요.")
             valid_indices = {str(i) for i in range(len(j["cuts"]))}
@@ -505,6 +515,7 @@ def update_job(b, u, db, trace):
             status = "납품 검수"
         elif action in ["pass", "reject"]:
             allow("brand", "납품 검수")
+            check(not j.get("deliveries"), "ZIP 전체를 검수해 주세요.")
             require(u["active"], "검수 구독이 중지되었습니다.")
             i = b.get("index")
             check(type(i) == int and 0 <= i < len(j["files"]))
@@ -524,6 +535,8 @@ def update_job(b, u, db, trace):
     )
     if action in ["return", "confirmReturn"]:
         note = j["returnState"]
+    if action in ("approveZip", "reviseZip"):
+        note = f"ZIP v{len(j['deliveries'])} {package['status']} {package['note']}".strip()
     if action in ["pass", "reject"]:
         note = j["cuts"][i] + " " + item["result"] + " " + note
     j["status"] = status
