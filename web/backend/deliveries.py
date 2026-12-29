@@ -16,7 +16,10 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
+from contextlib import nullcontext
+from .packages import build_tool
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
@@ -45,68 +48,18 @@ def studio_only(u):
 @router.get("/api/studio/tools/{tool}")
 def tools(tool: str, u: Annotated[Any, Depends(me)]):
     studio_only(u)
-    require(not cloud.remote_storage(), "로컬 검증 전용입니다.", 503)
-    root = core.ROOT.parent
-    editor = root / "otgyeol"
-    files = root / "studio-tools"
-    if tool == "delivery":
-        sources = [(files / name, name) for name in ("Install.cmd", "Delivery.html")]
-    elif tool == "otgyeol":
-        sources = [
-            (files / name, name) for name in ("Install-Editor.cmd", "Start-Editor.cmd")
-        ]
-        sources += [
-            (editor / name, name)
-            for name in (
-                "requirements-win312-tested.txt",
-                "install_assets.py",
-                "assets.json",
-                "Otgyeol-Photoshop.jsx",
-                "4.0 안내.txt",
-            )
-        ]
-        sources += [
-            (editor / "app" / name, "app/" + name)
-            for name in (
-                "balance.py",
-                "cut.py",
-                "detail.py",
-                "engine.py",
-                "local_ai.py",
-                "pearls.py",
-                "precision.py",
-                "start.py",
-                "studio.py",
-                "editor.js",
-                "index.html",
-                "mark.ico",
-                "style.css",
-                "work-order.html",
-                "work-order.js",
-                "AI-sources.txt",
-                "BiRefNet-LICENSE.txt",
-                "SAM2-LICENSE.txt",
-            )
-        ]
+    require(cloud.delivery_enabled(), "지원되지 않는 저장소입니다.", 503)
+    require(tool in ("delivery", "otgyeol"), code=404)
+    if cloud.AWS:
+        from .aws_store import ZIP, store, release_key
+        payload = store().read(release_key(f"installers/{tool}.zip"), ZIP)
     else:
-        raise HTTPException(404)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
-        for source, name in sources:
-            require(
-                source.is_file() and not source.is_symlink(),
-                "설치 파일을 준비 중입니다.",
-                503,
-            )
-            if name.endswith(".cmd"):
-                archive.writestr(
-                    name,
-                    source.read_text(encoding="utf-8").replace("\n", "\r\n") + "\r\n",
-                )
-            else:
-                archive.write(source, name)
+        try:
+            payload = build_tool(core.ROOT.parent, tool)
+        except OSError:
+            raise HTTPException(503, "설치 파일을 준비 중입니다.") from None
     return Response(
-        buf.getvalue(),
+        payload,
         media_type="application/zip",
         headers={
             **PRIVATE,
@@ -290,6 +243,11 @@ def publish(req, job_id, revision, pair, raw, folder):
                 images >= len(doc["cuts"]),
                 f"요청한 {len(doc['cuts'])}컷 이상을 포함해 주세요.",
             )
+            if cloud.AWS:
+                from .aws_store import ZIP, store
+                # Store only the inspected archive. Never delete on an unknown DB commit.
+                with dest.open("rb") as stream:
+                    store().put("deliveries/" + dest.name, stream, ZIP)
             when = datetime.now().strftime("%Y.%m.%d %H:%M")
             packages = doc.setdefault("deliveries", [])
             packages.append(
@@ -323,7 +281,7 @@ def publish(req, job_id, revision, pair, raw, folder):
 @router.post("/api/jobs/{job_id}/deliveries")
 async def upload(req: Request, job_id: int, revision: int):
     job_id = positive_id(job_id)
-    require(not cloud.remote_storage(), "로컬 검증 전용입니다.", 503)
+    require(cloud.delivery_enabled(), "지원되지 않는 저장소입니다.", 503)
     check(
         req.headers.get("content-type") == "application/zip", "ZIP 파일만 가능합니다."
     )
@@ -336,20 +294,21 @@ async def upload(req: Request, job_id: int, revision: int):
         429,
     )
     try:
-        folder = core.DATA / "deliveries"
-        folder.mkdir(mode=0o700, exist_ok=True)
-        with tempfile.TemporaryFile(dir=folder) as raw:
-            received = 0
-            async with asyncio.timeout(180):
-                async for chunk in req.stream():
-                    received += len(chunk)
-                    require(received <= length, "전송 용량이 일치하지 않습니다.", 413)
-                    if chunk:
-                        await run_in_threadpool(raw.write, chunk)
-            check(received == length, BAD_ZIP)
-            return await run_in_threadpool(
-                publish, req, job_id, revision, pair, raw, folder
-            )
+        with (tempfile.TemporaryDirectory() if cloud.AWS else nullcontext(None)) as staging:
+            folder = Path(staging) if staging else core.DATA / "deliveries"
+            folder.mkdir(mode=0o700, exist_ok=True)
+            with tempfile.TemporaryFile(dir=folder) as raw:
+                received = 0
+                async with asyncio.timeout(180):
+                    async for chunk in req.stream():
+                        received += len(chunk)
+                        require(received <= length, "전송 용량이 일치하지 않습니다.", 413)
+                        if chunk:
+                            await run_in_threadpool(raw.write, chunk)
+                check(received == length, BAD_ZIP)
+                return await run_in_threadpool(
+                    publish, req, job_id, revision, pair, raw, folder
+                )
     except TimeoutError:
         raise HTTPException(408, "전송 시간이 초과되었습니다.") from None
     except OSError:
@@ -365,7 +324,7 @@ def download(
     u: Annotated[Any, Depends(me)],
     db: Annotated[Any, Depends(tx)],
 ):
-    require(not cloud.remote_storage(), "로컬 검증 전용입니다.", 503)
+    require(cloud.delivery_enabled(), "지원되지 않는 저장소입니다.", 503)
     require(u and u["active"] and u["role"] in ("brand", "studio"))
     job_id = positive_id(job_id)
     column = "brand" if u["role"] == "brand" else "studio"
@@ -383,6 +342,19 @@ def download(
             missing,
             404,
         )
+        if cloud.AWS:
+            from .aws_store import ZIP, store
+            body = store().open(f"deliveries/{key}.zip", ZIP, size=entry["size"])
+            def chunks():
+                try:
+                    yield from body.iter_chunks(256 * 1024)
+                finally:
+                    body.close()
+            return StreamingResponse(
+                chunks(), media_type=ZIP, background=BackgroundTask(body.close),
+                headers={**PRIVATE, "Content-Length": str(entry["size"]),
+                         "Content-Disposition": f'attachment; filename="ppadeon-{job_id}-v{version}.zip"'},
+            )
         path = core.DATA / "deliveries" / f"{key}.zip"
         require(path.is_file() and not path.is_symlink(), missing, 404)
         return FileResponse(

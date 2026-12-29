@@ -1,4 +1,4 @@
-"""Deployment boundary. A Cloud Run instance must never fall back to disk."""
+"""Explicit environments. A remote deployment must never fall back to disk."""
 
 import json
 import os
@@ -7,7 +7,11 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-CLOUD = os.getenv("PPA_CLOUD") == "1" or bool(os.getenv("K_SERVICE"))
+TARGET = os.getenv("PPA_TARGET", "").strip()
+if TARGET not in ("", "aws"):
+    raise RuntimeError("Unknown PPA_TARGET")
+AWS = TARGET == "aws"
+CLOUD = AWS or os.getenv("PPA_CLOUD") == "1" or bool(os.getenv("K_SERVICE"))
 ORIGIN = os.getenv("PPA_PUBLIC_URL", "").rstrip("/")
 BUCKET = "ppadeon-photos"
 DEMO_POSTGRES = os.getenv("PPA_DEMO_POSTGRES") == "1"
@@ -22,6 +26,18 @@ def postgres():
 
 def remote_storage():
     return postgres() and not LOCAL_POSTGRES
+
+
+def delivery_enabled():
+    return AWS or not remote_storage()
+
+
+def admin_allowed(req):
+    if LOCAL_POSTGRES:
+        return req.scope.get("qa_admin_allowed", False)
+    if AWS:
+        return req.scope.get("aws_admin_allowed", False)
+    return True
 
 
 def demo_database_options():
@@ -45,6 +61,11 @@ def validate():
         raise RuntimeError("Disable demo and LAN modes for cloud deployment")
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+", ORIGIN):
         raise RuntimeError("PPA_PUBLIC_URL must be the HTTPS Hosting origin")
+    if AWS:
+        from .aws_store import validate_config, database_options
+        validate_config()
+        database_options(os.environ["PPA_DATABASE_URL"], api=True)
+        return
     if not re.fullmatch(
         r"https://[a-z0-9-]+\.supabase\.co", os.getenv("SUPABASE_URL", "")
     ):
@@ -105,7 +126,7 @@ def check_support_schema(db, *, legacy=False):
 
 def check_schema(db):
     if CLOUD or LOCAL_POSTGRES:
-        if LOCAL_POSTGRES:
+        if LOCAL_POSTGRES or AWS:
             require_migration(db, "20261228000300_questions.sql", "SELECT id FROM questions LIMIT 0")
         require_migration(db, "20261228000200_qa_members.sql", "SELECT is_qa FROM users LIMIT 0")
         require_migration(db, "20261228000100_admin_operations.sql",
@@ -139,6 +160,11 @@ def transaction(*, history=False, read_only=False):
             options = dict(host="127.0.0.1", hostaddr="127.0.0.1", port=55432,
                            dbname="ppadeon_local", user="ppadeon_api",
                            password=os.environ["PPA_LOCAL_DB_PASSWORD"], sslmode="disable")
+        elif AWS:
+            from .aws_store import database_options
+            dsn = os.environ["PPA_DATABASE_URL"]
+            options = database_options(dsn, api=True)
+            schemas = "ppadeon"
         elif DEMO_POSTGRES:
             dsn, certificate = demo_database_options()
             ca = Path(temp) / "supabase-ca.crt"
@@ -148,7 +174,7 @@ def transaction(*, history=False, read_only=False):
             dsn = os.environ["PPA_DATABASE_URL"]
             ca = Path(__file__).with_name("prod-ca-2021.crt")
             schemas = "ppadeon"
-        if not LOCAL_POSTGRES:
+        if not LOCAL_POSTGRES and not AWS:
             options = dict(sslmode="verify-full", sslrootcert=str(ca))
         # Supavisor transaction pooling cannot retain session settings or prepared statements.
         with psycopg.connect(

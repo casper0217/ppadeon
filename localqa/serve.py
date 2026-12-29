@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from database import HOME, MEDIA, ROOT, migrate, start_db
+from social_settings import social_settings
 
 STOP = HOME / "stop"
 PORT = 8715
@@ -95,6 +96,7 @@ async def run(address):
             or name == "K_SERVICE"
         ):
             os.environ.pop(name)
+    os.environ.update(social_settings(ROOT / ".env"))
     os.environ.update(
         PPA_LOCAL_POSTGRES="1",
         PPA_DATA=str(MEDIA),

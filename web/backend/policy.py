@@ -43,7 +43,18 @@ class WebPolicy:
                 scope, receive, respond
             )
 
-        if cloud.CLOUD and not path.startswith("/api/"):
+        if cloud.AWS:
+            # Only the private reverse proxy can reach this port. It replaces this header.
+            from .aws_store import admin_ips
+            clients = headers.getlist("x-ppa-client")
+            scope["aws_admin_allowed"] = len(clients) == 1 and clients[0] in admin_ips()
+            if path.startswith("/api/admin/") and not scope["aws_admin_allowed"]:
+                return await deny(403, "관리자 접근이 제한됩니다.")
+            if path.startswith("/api/admin/qa-login/"):
+                return await deny(404, "경로를 찾을 수 없습니다.")
+        if cloud.CLOUD and not path.startswith("/api/") and not (
+            cloud.AWS and path.startswith("/photos/samples/") and scope["method"] == "GET"
+        ):
             return await deny(404, "경로를 찾을 수 없습니다.")
         hosts = os.getenv("PPA_LAN_HOSTS")
         if cloud.LOCAL_POSTGRES:
@@ -100,7 +111,7 @@ class WebPolicy:
             ):
                 return await deny(403, "허용되지 않은 요청입니다.")
             limit = 12_100_000 if path.rstrip("/") == "/api/upload" else 64_000
-            if not cloud.remote_storage() and re.fullmatch(r"/api/jobs/[0-9]{1,15}/deliveries/?", path):
+            if cloud.delivery_enabled() and re.fullmatch(r"/api/jobs/[0-9]{1,15}/deliveries/?", path):
                 limit = ZIP_LIMIT
             length = headers.get("content-length", "")
             if length and (not length.isdecimal() or len(length) > 10):
@@ -108,7 +119,7 @@ class WebPolicy:
             if length and int(length) > limit:
                 return await deny(413, "전송 용량을 초과했습니다.")
             if not length or "transfer-encoding" in headers:
-                if not cloud.CLOUD:
+                if not cloud.CLOUD or (cloud.AWS and limit == ZIP_LIMIT):
                     return await deny(411, "요청 크기를 확인할 수 없습니다.")
                 # Hosting may forward a chunked request. Bound it before parsing.
                 body = bytearray()

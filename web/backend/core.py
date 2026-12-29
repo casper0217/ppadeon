@@ -193,8 +193,10 @@ def me(req: Request, db=Depends(tx)):
         "SELECT users.* FROM users JOIN sessions ON users.id=uid WHERE token=? AND expires>?",
         (session_id(req), time.time()),
     ).fetchone()
-    if cloud.LOCAL_POSTGRES and user and user["role"] == "admin":
-        require(req.scope.get("qa_admin_allowed", False))
+    if user and cloud.AWS:
+        require(user["active"] and not is_qa(user))
+    if user and user["role"] == "admin":
+        require(cloud.admin_allowed(req))
     return user
 
 

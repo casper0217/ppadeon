@@ -36,7 +36,21 @@ py -3.13 -m venv web\.venv
 - 서버는 루프백 HTTP와 지정한 사설 IPv4의 HTTPS에만 바인딩한다. 허용 대역은 /24 또는 더 좁은 범위다. 관리자 로그인은 기본적으로 서버 PC에서만 가능하다. 필요한 경우 담당자가 `QA_ADMIN_IP`에 내부망 IP 하나를 지정할 수 있다. `run-ppadeon-lan.cmd`는 환경 변수가 없으면 로컬 `runtime/qa-admin-ip.txt` 첫 줄을 사용한다. QA 비밀번호 확인과 보고서 다운로드는 계속 서버 PC 전용이다.
 - 자체 서명 인증서를 사용한다. 담당자는 실행 창에 나온 SHA-256 지문과 `runtime/localqa/lan-서버IP.crt` 공개 인증서를 별도 채널로 전달한다. 팀원은 지문이 일치하는지 확인 후 조직에서 허용하는 방식으로 해당 서버 인증서를 신뢰한다. 개인 키 파일은 공유하지 않는다. 주소나 인증서가 바뀌면 다시 확인한다.
 - 방화벽에서 차단될 때 서버를 실행한 상태에서 관리자 PowerShell로 `.\localqa\allow-lan.ps1 -Address 192.168.0.123`을 실행한다. 실제 IP로 바꾼다. 이 도우미는 /24 전용이다. 같은 명령 뒤에 `-Remove`를 추가하면 규칙을 삭제한다. 공용 장소의 Wi-Fi에서는 팀 서버를 실행하지 않는다.
-- 외부 클라우드 환경 설정을 자동으로 가져오지 않는다. 인터넷 소셜 로그인과 유료 AI 호출을 제외하고 이메일 계정으로 검증한다. 운영 데이터에 자동 반영되지 않는다.
+- QA 서버는 루트 `.env`에서 아래 소셜 로그인 설정만 가져온다. 유료 AI와 클라우드 배포 설정은 읽지 않는다. 가입 및 로그인 기록은 로컬 PostgreSQL에 저장된다.
+
+### 소셜 로그인 테스트
+
+서버 담당자는 [환경 변수 예시](../.env.example)의 `PPA_GOOGLE_`, `PPA_KAKAO_`, `PPA_NAVER_`로 시작하는 `CLIENT_ID`와 `CLIENT_SECRET` 여섯 항목만 루트 `.env`에 설정한다. Google은 웹 애플리케이션 ID, 카카오는 REST API 키, 네이버는 PC 웹 클라이언트 ID를 사용한다. 키를 팀원에게 전달하거나 Git에 올리지 않는다.
+
+각 개발자 콘솔에 테스트할 주소를 한 줄씩 등록한다. 내부망 주소는 예시이며 실제 서버 IP와 인증서가 일치하고 해당 제공자가 주소 등록을 허용해야 한다.
+
+| 제공자 | 서버 PC 콜백 | 내부망 콜백 예시 |
+|---|---|---|
+| Google | `http://127.0.0.1:8715/api/social/google/callback` | [Google 정책](https://developers.google.com/identity/protocols/oauth2/web-server)에 따라 사설 IP는 사용할 수 없다. |
+| 카카오 | `http://127.0.0.1:8715/api/social/kakao/callback` | `https://192.168.0.186:8715/api/social/kakao/callback` |
+| 네이버 | `http://127.0.0.1:8715/api/social/naver/callback` | `https://192.168.0.186:8715/api/social/naver/callback` |
+
+설정 변경 후 `.\run-qa.cmd stop`으로 종료하고 `.\run-ppadeon-lan.cmd`로 다시 시작한다. [설정 확인](http://127.0.0.1:8715/api/social/providers)의 `true`는 서버가 필요한 값을 읽었다는 뜻이다. [로그인 화면](http://127.0.0.1:8715/login)에서 테스트 계정으로 동의 → 최초 가입 → 로그아웃 → 재로그인까지 확인한다. 제공자 설정이나 테스트 계정 권한에 따라 인증이 거부될 수 있다.
 
 ## 스튜디오 포트폴리오와 ZIP 납품
 
@@ -56,7 +70,7 @@ py -3.13 -m venv web\.venv
 
 적용하려면 명령 끝에 `--apply`를 붙인다. 기존 계정의 이름, 지역, 비밀번호와 발주 이력은 유지한다. **재실행하면 해당 QA 포트폴리오와 소개, 상품 및 가격이 #28의 예시 기준으로 교체된다.** 첫 실행에는 `../QA-members/accounts.clixml`의 30개 계정을 읽고 신규 스튜디오 20개를 더해 같은 Windows 사용자 전용 `runtime/localqa/accounts.clixml`을 만든다. 서버를 재시작한다. 계정 보관 파일은 DB 백업과 별개이며 Git이나 메신저로 공유하지 않는다.
 
-원본 PNG는 비공개로, 메타데이터를 제거한 표시용 JPG는 공개 포트폴리오로 등록한다. 사진과 회원의 연결은 PostgreSQL의 `photos.owner` 및 `users.profile`에 저장된다. 매핑 검증용 파일은 `runtime/localqa/portfolio-map.csv`다. 실제 납품 ZIP은 `photos/deliveries/`에 따로 보관하며 UUID 및 검수 기록은 `jobs.doc`에 있다. 클라우드 파일 전송 기능은 이 로컬 검증 범위에서 제외된다.
+원본 PNG는 비공개로, 메타데이터를 제거한 표시용 JPG는 공개 포트폴리오로 등록한다. 사진과 회원의 연결은 PostgreSQL의 `photos.owner` 및 `users.profile`에 저장된다. 매핑 검증용 파일은 `runtime/localqa/portfolio-map.csv`다. 실제 납품 ZIP은 `photos/deliveries/`에 따로 보관하며 UUID 및 검수 기록은 `jobs.doc`에 있다. 일반 실행은 로컬 파일만 사용한다. [AWS 이전 리허설과 보안 변경](aws-transition.md)은 별도 절차로 확인한다.
 
 ## 백업과 복구
 

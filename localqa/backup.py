@@ -71,10 +71,18 @@ def write_backup():
             with path.open("rb") as stream:
                 meta["deliveries"][key] = hashlib.file_digest(stream, "sha256").hexdigest()
             out.write(path, "deliveries/" + key)
+        mapping = HOME / "portfolio-map.csv"
+        if mapping.is_file() and not mapping.is_symlink():
+            raw = mapping.read_bytes()
+            meta["portfolio_map"] = hashlib.sha256(raw).hexdigest()
+            out.writestr("portfolio-map.csv", raw)
         out.writestr("manifest.json", json.dumps(meta))
     check(tmp)
     tmp.rename(dest)
     print("Verified backup:", dest)
+    with dest.open("rb") as src:
+        print("SHA256:", hashlib.file_digest(src, "sha256").hexdigest())
+    return dest
 
 
 def check_key(key):
@@ -89,6 +97,12 @@ def check(path, restore=False):
         meta = json.loads(data.read("manifest.json"))
         if data.testzip() or meta["migrations"] != migrations(db):
             raise ValueError("Damaged backup or mismatched migrations")
+        if "portfolio_map" in meta:
+            raw = data.read("portfolio-map.csv")
+            if hashlib.sha256(raw).hexdigest() != meta["portfolio_map"]:
+                raise ValueError("Portfolio map mismatch")
+            if restore and (HOME / "portfolio-map.csv").exists():
+                raise ValueError("Refusing to overwrite portfolio map")
         if restore and any(MEDIA.iterdir()):
             raise ValueError("Restore needs an empty photos directory")
         for table in TABLES:
@@ -133,6 +147,9 @@ def check(path, restore=False):
                     raise ValueError("Delivery contents mismatch")
         if restore:
             reset_sequences(db)
+            if "portfolio_map" in meta:
+                with (HOME / "portfolio-map.csv").open("xb") as dst:
+                    dst.write(data.read("portfolio-map.csv"))
             if packages:
                 (MEDIA / "deliveries").mkdir()
                 for key in packages:

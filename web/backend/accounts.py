@@ -36,7 +36,7 @@ class QAReauth(BaseModel):
 def show_qa_login(uid: int, b: QAReauth, req: Request, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "admin" and u["active"] and u["pw"])
     local = cloud.LOCAL_POSTGRES and req.client and req.client.host == "127.0.0.1" and req.url.hostname == "127.0.0.1"
-    require(cloud.CLOUD or local)
+    require(not cloud.AWS and (cloud.CLOUD or local))
     # A separate committed rate limit also counts failed reauthentication attempts.
     throttle(req, f"qa-login:{u['id']}")
     require(verify(u, b.password.get_secret_value()), "관리자 비밀번호를 확인해 주세요.")
@@ -82,7 +82,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             r["savedCount"] += demo_catalog.sample_saves(r["id"])
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
     if u and u["role"] in ("studio", "brand"):
-        data["localDelivery"] = not cloud.remote_storage()
+        data["deliveryEnabled"] = cloud.delivery_enabled()
+        data["localDelivery"] = data["deliveryEnabled"]  # Older cached web bundles.
     if DEMO:
         data["demoStudios"] = [row[0] for row in demo_catalog.STUDIOS]
     if u:

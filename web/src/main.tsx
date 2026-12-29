@@ -358,7 +358,7 @@ function App() {
     : studio
       ? [
           ["studio", "작업 관리"],
-          ...(u.active && data.localDelivery ? [["studio-tools", "프로그램 설치"]] : []),
+          ...(u.active && data.deliveryEnabled ? [["studio-tools", "프로그램 설치"]] : []),
           ["profile", u.cover ? "입점 정보" : "입점 등록"],
           ["guide", "이용 가이드"],
         ]
@@ -401,7 +401,7 @@ function App() {
     if (u.role === "chat_viewer") return <DemoChatViewer />;
     if (
       page != u.role &&
-      !(studio && (page == "profile" || (page == "studio-tools" && u.active && data.localDelivery))) &&
+      !(studio && (page == "profile" || (page == "studio-tools" && u.active && data.deliveryEnabled))) &&
       !(admin && ["members", "audit", "reviews"].includes(page))
     )
       return (
@@ -429,7 +429,7 @@ function App() {
       return (
         <Project
           key={job.id}
-          localDelivery={data.localDelivery}
+          deliveryEnabled={data.deliveryEnabled}
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
           refresh={load}
         />

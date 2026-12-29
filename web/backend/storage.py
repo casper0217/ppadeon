@@ -1,4 +1,4 @@
-"""Server-side access to a private Supabase Storage bucket."""
+"""Private remote storage. The default provider remains Supabase."""
 
 import os
 import re
@@ -14,6 +14,8 @@ LIST_PAGE_SIZE = 100
 
 
 def bucket_name():
+    if cloud.AWS:
+        return os.environ["PPA_S3_BUCKET"]
     return "ppadeon-demo-private" if cloud.DEMO_POSTGRES else BUCKET
 
 
@@ -56,6 +58,9 @@ def _request(method, path, **kwargs):
 
 
 def check_bucket():
+    if cloud.AWS:
+        from .aws_store import store
+        return store().check()
     name = bucket_name()
     bucket = _request("GET", f"bucket/{name}").json()
     if bucket.get("public") is not False or bucket.get("id") != name:
@@ -69,6 +74,10 @@ def content_type(key):
 
 
 def list_root_objects():
+    if cloud.AWS:
+        from .aws_store import store
+        yield from store().photos()
+        return
     offset = 0
     seen = set()
     while True:
@@ -102,6 +111,9 @@ def list_root_objects():
 
 
 def put(key, raw):
+    if cloud.AWS:
+        from .aws_store import store
+        return store().put("photos/" + key, raw, content_type(key))
     _request(
         "POST",
         f"object/{bucket_name()}/{key}",
@@ -129,6 +141,9 @@ def put_or_reuse(key, raw):
 
 def get(key):
     expected = content_type(key)
+    if cloud.AWS:
+        from .aws_store import store
+        return store().read("photos/" + key, expected)
     base_url, secret = _connection()
     try:
         with httpx.stream(
@@ -149,4 +164,7 @@ def get(key):
 
 def delete(key):
     content_type(key)
+    if cloud.AWS:
+        from .aws_store import store
+        return store().remove_photo(key)
     _request("DELETE", f"object/{bucket_name()}", json={"prefixes": [key]})

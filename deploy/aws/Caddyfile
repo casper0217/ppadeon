@@ -1,0 +1,23 @@
+{$PPA_HOST} {
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    @backend path /api/* /photos/samples/*
+    handle @backend {
+        reverse_proxy api:8080 {
+            header_up X-Ppa-Client {remote_host}
+        }
+    }
+    handle /assets/* {
+        root * /srv
+        file_server
+    }
+    handle {
+        header Cache-Control "no-cache"
+        root * /srv
+        rewrite * /index.html
+        file_server
+    }
+}

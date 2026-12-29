@@ -32,7 +32,7 @@ PROVIDERS = {
         "https://openapi.naver.com/v1/nid/me",
     ),
 }
-COOKIE = "__session" if cloud.CLOUD else ("ppd_flow_demo" if DEMO else "ppd_flow")
+COOKIE = "__session" if cloud.CLOUD and not cloud.AWS else ("ppd_flow_demo" if DEMO else "ppd_flow")
 BASE = os.getenv("PPA_PUBLIC_URL", "http://127.0.0.1:8715").rstrip("/")
 
 
@@ -52,16 +52,29 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def redirect(provider):
-    return BASE + "/api/social/" + provider + "/callback"
+def login_origin(request):
+    if cloud.CLOUD:
+        return BASE
+    current = str(request.base_url).rstrip("/")
+    if current == BASE:
+        return BASE
+    # The QA launcher validates and pins one private IPv4 address.
+    host = os.getenv("PPA_LAN_HOSTS")
+    if cloud.LOCAL_POSTGRES and host and current == f"https://{host}:8715":
+        return f"https://{host}:8715"
+    return None
 
 
-def remember(res, token):
+def redirect(provider, origin):
+    return origin + "/api/social/" + provider + "/callback"
+
+
+def remember(res, token, origin):
     res.set_cookie(
         COOKIE,
         token,
         httponly=True,
-        secure=BASE.startswith("https:"),
+        secure=origin.startswith("https:"),
         samesite="lax",
         max_age=600,
     )
@@ -78,10 +91,13 @@ def start(provider: str, request: Request, role: str = "brand"):
     require(provider in PROVIDERS and role in ("brand", "studio"), code=404)
     if not enabled(provider):
         return RedirectResponse("/login?social=setup", 303)
-    parts = urlsplit(BASE)
-    require(parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1"))
-    if not cloud.CLOUD and str(request.base_url).rstrip("/") != BASE:
+    origin = login_origin(request)
+    if not origin:
         return RedirectResponse("/login?social=origin", 303)
+    if provider == "google" and origin != BASE:
+        return RedirectResponse("/login?social=google_lan", 303)
+    parts = urlsplit(origin)
+    require(parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1"))
     if cloud.CLOUD:
         require(
             request.headers.get("sec-fetch-site", "same-origin")
@@ -97,24 +113,24 @@ def start(provider: str, request: Request, role: str = "brand"):
         )
     params = dict(
         client_id=credentials(provider)[0],
-        redirect_uri=redirect(provider),
+        redirect_uri=redirect(provider, origin),
         state=state,
         response_type="code",
     )
     if provider == "google":
         params["scope"] = "openid profile"
     return remember(
-        RedirectResponse(PROVIDERS[provider][0] + "?" + urlencode(params), 303), token
+        RedirectResponse(PROVIDERS[provider][0] + "?" + urlencode(params), 303), token, origin
     )
 
 
-def identity(provider, code, state):
+def identity(provider, code, state, origin):
     client, secret = credentials(provider)
     payload = dict(
         client_id=client,
         code=code,
         grant_type="authorization_code",
-        redirect_uri=redirect(provider),
+        redirect_uri=redirect(provider, origin),
     )
     if secret:
         payload["client_secret"] = secret
@@ -140,7 +156,8 @@ def identity(provider, code, state):
 @router.get("/{provider}/callback")
 def callback(provider: str, request: Request, state: str = "", code: str = ""):
     fail = RedirectResponse("/login?social=failed", 303)
-    if provider not in PROVIDERS or not enabled(provider):
+    origin = login_origin(request)
+    if not origin or provider not in PROVIDERS or not enabled(provider):
         return fail
     with transaction() as db:
         flow = db.execute(
@@ -150,7 +167,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
     if not flow or not code:
         return fail
     try:
-        sub = identity(provider, code, state)
+        sub = identity(provider, code, state, origin)
     except (httpx.HTTPError, TypeError, KeyError, ValueError):
         return fail
     with transaction() as db:
@@ -160,7 +177,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
         ).fetchone()
         if user:
             res = RedirectResponse("/" + user["role"], 303)
-            if not cloud.CLOUD:
+            if not cloud.CLOUD or cloud.AWS:
                 res.delete_cookie(COOKIE)
             issue(db, res, request, user["id"])
             return res
@@ -169,7 +186,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
             "INSERT INTO social_flows VALUES (?,?,?,?,?,?)",
             (digest(token), provider, None, flow["role"], sub, time.time() + 600),
         )
-        return remember(RedirectResponse("/signup?role=" + flow["role"], 303), token)
+        return remember(RedirectResponse("/signup?role=" + flow["role"], 303), token, origin)
 
 
 @router.post("/complete")
@@ -195,7 +212,7 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
         "INSERT INTO social_accounts VALUES(?,?,?)",
         (flow["provider"], flow["subject"], uid),
     )
-    if not cloud.CLOUD:
+    if not cloud.CLOUD or cloud.AWS:
         res.delete_cookie(COOKIE)
     issue(db, res, request, uid, joined=True)
     return public(db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())

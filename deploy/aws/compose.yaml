@@ -1,0 +1,58 @@
+name: ppadeon-aws
+services:
+  api:
+    image: ppadeon-api:${PPA_RELEASE:?required}
+    pull_policy: never
+    build:
+      context: ../../web
+      args:
+        REQUIREMENTS: requirements-aws.txt
+    restart: unless-stopped
+    environment:
+      PPA_TARGET: aws
+      PPA_PUBLIC_URL: https://${PPA_HOST:?required}
+      PPA_ADMIN_IPS: ${PPA_ADMIN_IPS:?required}
+      PPA_DATABASE_URL: ${PPA_DATABASE_URL:?required}
+      PPA_DB_CA: /run/rds-ca.pem
+      PPA_S3_BUCKET: ${PPA_S3_BUCKET:?required}
+      PPA_AWS_ACCOUNT: ${PPA_AWS_ACCOUNT:?required}
+      AWS_REGION: ${AWS_REGION:?required}
+      PPA_RELEASE: ${PPA_RELEASE:?required}
+      PPA_GOOGLE_CLIENT_ID: ${PPA_GOOGLE_CLIENT_ID:-}
+      PPA_GOOGLE_CLIENT_SECRET: ${PPA_GOOGLE_CLIENT_SECRET:-}
+      PPA_KAKAO_CLIENT_ID: ${PPA_KAKAO_CLIENT_ID:-}
+      PPA_KAKAO_CLIENT_SECRET: ${PPA_KAKAO_CLIENT_SECRET:-}
+      PPA_NAVER_CLIENT_ID: ${PPA_NAVER_CLIENT_ID:-}
+      PPA_NAVER_CLIENT_SECRET: ${PPA_NAVER_CLIENT_SECRET:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ${PPA_DB_CA:?absolute CA path required}:/run/rds-ca.pem:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=768m,mode=1777,nosuid,nodev,noexec
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=8)"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      PPA_HOST: ${PPA_HOST:?required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../web/build24/assets:/srv/assets:ro
+      - ../../web/build24/index.html:/srv/index.html:ro
+      - tls:/data
+      - config:/config
+volumes:
+  tls:
+  config:

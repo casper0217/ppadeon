@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 export function SocialButtons({ role }) {
-  const [ready, set] = useState<Record<string, boolean>>({});
+  const [ready, set] = useState<Record<string, boolean> | null>(null);
   const [notice, message] = useState("");
   useEffect(() => {
     api("social/providers")
@@ -9,6 +9,10 @@ export function SocialButtons({ role }) {
       .catch(() => message("로그인 설정을 불러오지 못했습니다."));
   }, []);
   const status = new URLSearchParams(location.search).get("social");
+  const errors = {
+    origin: "등록된 서비스 주소로 접속하세요.",
+    google_lan: "Google 로그인은 내부망 IP에서 사용할 수 없습니다. 서버 PC에서 http://127.0.0.1:8715/login 을 열거나 다른 로그인 방법을 선택하세요.",
+  };
   return (
     <div className="social">
       {Object.entries({
@@ -20,8 +24,9 @@ export function SocialButtons({ role }) {
           type="button"
           className={k}
           key={k}
+          disabled={ready === null}
           onClick={() =>
-            ready[k]
+            ready?.[k]
               ? location.assign("/api/social/" + k + "/start?role=" + role)
               : message(
                   v +
@@ -50,10 +55,9 @@ export function SocialButtons({ role }) {
       ))}
       {(notice || status) && (
         <p role="status">
-          {notice ||
-            (status === "origin"
-              ? "등록된 서비스 주소로 접속하세요."
-              : "인증이 완료되지 않았습니다. 다시 시도하세요.")}
+          {notice || (status === "origin" || status === "google_lan"
+            ? errors[status]
+            : "인증이 완료되지 않았습니다. 다시 시도하세요.")}
         </p>
       )}
     </div>

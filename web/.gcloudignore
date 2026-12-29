@@ -3,6 +3,7 @@
 !.dockerignore
 !requirements.txt
 !requirements-cloud.txt
+!requirements-aws.txt
 !server.py
 !backend/
 backend/*
