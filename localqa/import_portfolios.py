@@ -45,7 +45,10 @@ EXISTING = [
     "M03",
     "M04",
 ]
-PACKS = EXISTING + sorted(set(catalog.PRODUCTS) - set(EXISTING))
+PACKS = EXISTING + sorted(
+    # The private export predates the kids packs.
+    {p for p in catalog.PRODUCTS if not p.startswith("K")} - set(EXISTING)
+)
 VAULT = HOME / "accounts.clixml"
 
 

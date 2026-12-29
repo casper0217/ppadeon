@@ -13,7 +13,7 @@ CATEGORIES = {
     f"{group} {gender}"
     for group in ("의류", "잡화(ACC)", "이너웨어", "아웃도어")
     for gender in ("MEN", "WOMEN")
-}
+} | {"키즈"}
 SPECIALTIES = {"의류 누끼컷", "잡화 누끼컷", "고스트컷", "마네킨컷"}
 UNITS = {"컷", "건", "시간"}
 FIELDS = set(

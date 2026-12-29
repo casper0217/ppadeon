@@ -383,7 +383,7 @@ try {
     assert.equal(response.status(), 200);
     const answer = await response.json();
     const recommendedIds = answer.actions.filter(action => action.studioId).map(action => action.studioId);
-    assert.equal(recommendedIds.length > 0, category !== "키즈");
+    assert.ok(recommendedIds.length > 0);
     await button(`${category} 스튜디오 찾기`).click();
     await page.waitForURL(url => url.pathname === "/explore" && url.searchParams.get("category") === category);
     const selected = page.locator(".tabs").getByRole("button", { name: category, exact: true, pressed: true });
