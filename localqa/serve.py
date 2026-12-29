@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from database import HOME, MEDIA, ROOT, migrate, start_db
-from social_settings import social_settings
+from social_settings import qa_settings
 
 STOP = HOME / "stop"
 PORT = 8715
@@ -93,10 +93,10 @@ async def run(address):
             name.startswith(
                 ("PPA_", "SUPABASE_", "OPENAI_", "GEMINI_", "GOOGLE_", "MODEL_API_")
             )
-            or name == "K_SERVICE"
+            or name in ("K_SERVICE", "SERPAPI_API_KEY")
         ):
             os.environ.pop(name)
-    os.environ.update(social_settings(ROOT / ".env"))
+    os.environ.update(qa_settings(ROOT / ".env"))
     os.environ.update(
         PPA_LOCAL_POSTGRES="1",
         PPA_DATA=str(MEDIA),

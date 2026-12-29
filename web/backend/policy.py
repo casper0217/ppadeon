@@ -27,7 +27,7 @@ class WebPolicy:
             if message["type"] == "http.response.start":
                 h = MutableHeaders(scope=message)
                 h["Content-Security-Policy"] = (
-                    "default-src 'self'; img-src 'self' data: blob:; "
+                    "default-src 'self'; img-src 'self' data: blob: https://i.pinimg.com https://serpapi.com/searches/; "
                     "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
                 )
                 h["Referrer-Policy"] = "no-referrer"

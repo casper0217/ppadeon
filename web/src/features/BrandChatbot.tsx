@@ -661,8 +661,8 @@ export default function BrandChatbot({
         </>
       )}
       <small className="chatbotNote">
-        레퍼런스는 핀터레스트 검색으로 연결돼요. 승인·반려 같은 처리는 화면에서
-        직접 진행해 주세요.
+        레퍼런스를 직접 입력하면 Google 이미지에서 Pinterest 핀을 찾아요.
+        승인·반려는 해당 화면에서 진행해 주세요.
       </small>
     </section>
   );

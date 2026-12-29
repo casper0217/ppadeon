@@ -1,4 +1,4 @@
-"""The QA server imports only local social-login settings, without expansion."""
+"""Read allowlisted QA settings without expanding values from the local environment."""
 
 import re
 from pathlib import Path
@@ -7,10 +7,10 @@ FIELDS = {
     f"PPA_{provider}_CLIENT_{field}"
     for provider in ("GOOGLE", "KAKAO", "NAVER")
     for field in ("ID", "SECRET")
-}
+} | {"SERPAPI_API_KEY"}
 
 
-def social_settings(path: Path) -> dict[str, str]:
+def qa_settings(path: Path) -> dict[str, str]:
     if not path.is_file():
         return {}
     settings = {}

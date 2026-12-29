@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlencode, urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -329,6 +329,7 @@ def _job_summary(row) -> dict:
 
 REFERENCE_WORDS = (
     "레퍼런스",
+    "래퍼런스",
     "무드",
     "핀터레스트",
     "pinterest",
@@ -410,8 +411,9 @@ def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
 
 
 def _reference_query(message: str) -> str:
+    message = re.sub(r"(?i)(?<!\S)-?site\s*:\s*[^\s]+|\bOR\b|[|()]", " ", message)
     query = re.sub(
-        r"(핀터레스트에서|핀터레스트|pinterest(?:에서)?|레퍼런스(?:를|가|는|은)?|검색어(?:를|가|는|은)?|찾아주세요|찾아줘|찾을|찾는|보여주세요|보여줘|검색해주세요|검색해줘|추천해주세요|추천해줘|추천해\s*주세요|추천해\s*줘)",
+        r"(핀터레스트에서|핀터레스트|pinterest(?:에서)?|[레래]퍼런스(?:를|가|는|은)?|검색어(?:를|가|는|은)?|찾아\s*(?:주세요|줘)|찾을|찾는|보여\s*(?:주세요|줘)|검색해\s*(?:주세요|줘)|추천해\s*(?:주세요|줘))",
         " ",
         message,
         flags=re.IGNORECASE,
@@ -426,77 +428,54 @@ def _reference_query(message: str) -> str:
     return query[:120]
 
 
-_pinterest_cache: dict[str, tuple[float, list[dict]]] = {}
-_PINTEREST_CACHE_SECONDS = 600
+def _google_reference_action(query):
+    return {
+        "label": "Google 이미지에서 더 보기",
+        "url": "https://www.google.com/search?" + urlencode({"tbm": "isch", "q": f"site:pinterest.com {query}"}),
+    }
 
 
-def _pinterest_references(query: str) -> list[dict]:
-    """Fetch reference pin images through the official Pinterest API.
-
-    Pinterest's public keyword search (partner pins) is a restricted
-    beta, so this only runs when the operator configured an approved
-    access token in PINTEREST_ACCESS_TOKEN. Without it (or on any
-    failure) the caller falls back to a Pinterest search link instead
-    of scraping Pinterest pages, which their terms prohibit.
-    """
-    token = _setting("PINTEREST_ACCESS_TOKEN")
-    if not token:
+def _pinterest_references(query):
+    key = _setting("SERPAPI_API_KEY")
+    if not key:
         return []
-    if len(_pinterest_cache) > 200:
-        _pinterest_cache.clear()
-    cached = _pinterest_cache.get(query)
-    if cached and time.monotonic() - cached[0] < _PINTEREST_CACHE_SECONDS:
-        return cached[1]
     try:
-        response = httpx.get(
-            "https://api.pinterest.com/v5/search/partner/pins",
-            headers={"Authorization": f"Bearer {token}"},
-            params={"term": query, "page_size": 12},
-            timeout=15,
-        )
+        response = httpx.get("https://serpapi.com/search", params={
+            "engine": "google_images", "q": f"site:pinterest.com {query}",
+            "hl": "ko", "gl": "kr", "api_key": key,
+        }, timeout=8)
         response.raise_for_status()
-        items = response.json().get("items") or []
+        items = response.json().get("images_results", [])
     except (httpx.HTTPError, ValueError, AttributeError):
+        return []
+    if not isinstance(items, list):
         return []
     references = []
     seen = set()
     for item in items:
-        if not isinstance(item, dict) or len(references) >= 6:
+        if not isinstance(item, dict):
             continue
-        media = item.get("media") or {}
-        images = media.get("images") or {}
-        image = ""
-        for size in ("600x", "400x300", "736x", "originals", "150x150"):
-            candidate = images.get(size) or {}
-            if isinstance(candidate, dict) and candidate.get("url"):
-                image = candidate["url"]
-                break
-        link = item.get("link") or (
-            f"https://kr.pinterest.com/pin/{item['id']}/" if item.get("id") else ""
-        )
-        if not str(image).startswith("https://i.pinimg.com/"):
+        try:
+            source = urlsplit(str(item.get("link") or ""))
+        except ValueError:
             continue
-        from urllib.parse import urlparse
-
-        parsed = urlparse(str(link))
-        host = parsed.hostname or ""
-        if parsed.scheme != "https" or not (
-            host == "pinterest.com"
-            or host.endswith(".pinterest.com")
-            or host == "pinterest.co.kr"
-            or host.endswith(".pinterest.co.kr")
-        ):
-            link = f"https://kr.pinterest.com/pin/{item['id']}/" if item.get("id") else ""
-        if image and link and image not in seen:
-            seen.add(image)
-            references.append(
-                {
-                    "title": str(item.get("title") or "핀터레스트 레퍼런스")[:80],
-                    "image": image,
-                    "link": link,
-                }
-            )
-    _pinterest_cache[query] = (time.monotonic(), references)
+        host = source.hostname or ""
+        if source.scheme != "https" or not (host == "pinterest.com" or host.endswith(".pinterest.com")):
+            continue
+        pin = re.fullmatch(r"/pin/([0-9]+)/?", source.path)
+        if not pin or pin[1] in seen:
+            continue
+        original, thumbnail = str(item.get("original") or ""), str(item.get("thumbnail") or "")
+        image = original if original.startswith("https://i.pinimg.com/") else thumbnail
+        if not image.startswith(("https://i.pinimg.com/", "https://serpapi.com/searches/")):
+            continue
+        seen.add(pin[1])
+        references.append({
+            "title": str(item.get("title") or "Pinterest 촬영 레퍼런스")[:80],
+            "image": image, "link": f"https://www.pinterest.com/pin/{pin[1]}/",
+        })
+        if len(references) == 6:
+            break
     return references
 
 
@@ -1020,6 +999,20 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
         studios = matched + [st for st in all_studios if st not in matched][: 30 - len(matched)]
         if body.quickAction:
             return _quick_answer(body.quickAction, body.message, jobs, studios)
+        lowered = body.message.lower()
+        reference_request = any(word in lowered for word in REFERENCE_WORDS)
+        if (
+            reference_request
+            and re.search(r"찾아|보여|검색|추천|이미지 찾기|사진 찾기", lowered)
+            and not any(word in lowered for word in STUDIO_WORDS)
+        ):
+            query = _reference_query(body.message)
+            references = _pinterest_references(query)
+            answer = (
+                "Google 이미지에서 찾은 Pinterest 촬영 레퍼런스예요."
+                if references else "Google 이미지에서 Pinterest 촬영 레퍼런스를 찾아볼 수 있어요."
+            )
+            return {"answer": answer, "actions": [_google_reference_action(query)], "references": references}
         history = [
             ChatMessage(role=m.role, content=m.content[:2000])
             for m in body.history[-MAX_HISTORY:]
@@ -1030,9 +1023,12 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
             if save_answer is not None:
                 save_answer(answer)
         references = []
-        if any(word in body.message.lower() for word in REFERENCE_WORDS):
-            references = _pinterest_references(_reference_query(body.message))
-        return {"answer": answer, "actions": _actions(body.message, jobs, studios), "references": references}
+        actions = _actions(body.message, jobs, studios)
+        if reference_request:
+            query = _reference_query(body.message)
+            references = _pinterest_references(query)
+            actions[0] = _google_reference_action(query)
+        return {"answer": answer, "actions": actions, "references": references}
 
     def check_history_session(history_db):
         if cloud.CLOUD:
