@@ -18,7 +18,7 @@ type ChatAction = {
   support?: boolean;
   category?: string;
 };
-type Reference = { title: string; image: string; link: string };
+type Reference = { title: string; image: string; thumbnail?: string; link: string; source?: "google" };
 type Message = {
   role: "user" | "assistant";
   content: string;
@@ -196,13 +196,10 @@ export default function BrandChatbot({
     const retryKey = quickAction ?? "free";
     const previous = retryQuestions.current[retryKey];
     const retryId = previous?.message === message ? previous.id : undefined;
-    // While another response is pending, only retry this tab's matching request.
-    const retryPending = retryId && pendingRequests.includes(retryId);
-    if (!quickAction && pendingRecovery && !allowNewQuestion && !retryPending) return;
     const requestId = retryId ?? crypto.randomUUID();
     const pendingEntry = quickAction ? "" : requestId;
     if (pendingEntry) {
-      setAllowNewQuestion(false);
+      setAllowNewQuestion(pendingRecovery);
       try {
         localStorage.setItem(`${pendingKey}:${requestId}`, `${Date.now()}:${requestId}`);
       } catch {
@@ -477,9 +474,12 @@ export default function BrandChatbot({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    <img src={reference.image} alt={reference.title} />
+                    <img src={reference.image} alt={reference.title} onError={event => {
+                      const img = event.currentTarget;
+                      if (reference.thumbnail && img.src !== reference.thumbnail) img.src = reference.thumbnail;
+                    }} />
                     <span>{reference.title}</span>
-                    <small>Pinterest에서 보기 ↗</small>
+                    <small>{reference.source === "google" ? "Google 이미지 · 원본 보기" : "Pinterest에서 보기"} ↗</small>
                   </a>
                 ))}
               </div></div>
@@ -504,7 +504,20 @@ export default function BrandChatbot({
             )}
             {(!!message.actions?.length || (message.role === "assistant" && message.turnId)) && (
               <div className="chatbotActions">
-                {message.actions?.map((action) => (
+                {message.actions?.map((action) => {
+                  const studio = action.studioId && studios.find(item => item.id === action.studioId);
+                  const work = studio && worksOf(studio).find(item => item.src);
+                  if (work) return (
+                    <button type="button" className="chatbotStudioCard" key={studio.id}
+                      aria-label={action.label} onClick={() => runAction(action, message)}
+                      disabled={busy || deletingId !== null}>
+                      <img src={work.src} alt={work.note} />
+                      <span><strong>{studio.name}</strong><span>{work.note}</span>
+                        {studio.portfolioCode && <small>AI 생성 포트폴리오 예시</small>}
+                        <small>견적 문의하기 ↗</small></span>
+                    </button>
+                  );
+                  return (
                   <button
                     className="chatbotAction"
                     key={`${action.label}-${action.studioId || action.jobId || action.url || ""}`}
@@ -513,7 +526,8 @@ export default function BrandChatbot({
                   >
                     {action.label}
                   </button>
-                ))}
+                  );
+                })}
                 {message.role === "assistant" && message.turnId && (
                   <button className="chatbotDelete" type="button" disabled={busy || deletingId !== null}
                     aria-label="이 질문과 답변 삭제" onClick={() => deleteTurn(message.turnId!)}>
@@ -532,7 +546,7 @@ export default function BrandChatbot({
         {notice && <p className="chatbotNotice">{notice}</p>}
         {pendingRecovery && !allowNewQuestion && !historyView && !supportOpen && (
           <div className="chatbotNotice" role="status">
-            <p>이전 질문의 응답을 확인하지 못했어요. 대화 내역에서 저장된 답변을 확인할 수 있어요.</p>
+            <p>이전 질문의 응답을 확인하지 못했어요. 저장된 답변을 확인하거나 아래 입력창에서 질문을 보낼 수 있어요.</p>
             <button type="button" onClick={() => showHistory(true)}>대화 내역에서 확인</button>
             <button type="button" onClick={() => {
               delete retryQuestions.current.free;
@@ -643,7 +657,7 @@ export default function BrandChatbot({
                 rows={2}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
                     send(input);
                   }
@@ -667,3 +681,4 @@ export default function BrandChatbot({
     </section>
   );
 }
+import { worksOf } from "../components/studio";

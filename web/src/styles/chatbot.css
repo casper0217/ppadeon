@@ -177,6 +177,25 @@
   padding: 6px 10px;
   font-size: 13px;
 }
+.chatbotStudioCard {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid #dce4ef;
+  border-radius: 12px;
+  background: white;
+}
+.chatbotStudioCard img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.chatbotStudioCard > span { display: grid; gap: 3px; }
+.chatbotStudioCard small { color: var(--blue); }
 .chatbotError {
   margin: 0;
   color: #b42318;
