@@ -531,7 +531,7 @@ def test_chatbot_essential_feature_actions(tmp_path, monkeypatch):
     )
     assert reference.status_code == 200, reference.text
     assert any(
-        action.get("url", "").startswith("https://kr.pinterest.com/search/pins/?q=")
+        action.get("url", "").startswith("https://www.google.com/search?tbm=isch&q=site%3Apinterest.com")
         for action in reference.json()["actions"]
     )
     assert reference.json()["references"] == []
@@ -646,41 +646,64 @@ def test_muse_provider_priority(tmp_path, monkeypatch):
 def test_pinterest_references_fetch_images(monkeypatch):
     from backend import chatbot
 
-    monkeypatch.setenv("PINTEREST_ACCESS_TOKEN", "test-token")
-    chatbot._pinterest_cache.clear()
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
     calls = {}
+    payload = {"images_results": [
+        {"link": "https://kr.pinterest.com/pin/1/", "original": "https://i.pinimg.com/a.jpg"},
+        {"link": "https://pinterest.com.evil.com/pin/2/", "original": "https://i.pinimg.com/b.jpg"},
+        {"link": "https://www.pinterest.com/pin/3/", "thumbnail": "https://serpapi.com/searches/c.png"},
+        {"link": "https://www.pinterest.com/pin/1/", "original": "https://i.pinimg.com/duplicate.jpg"},
+    ]}
 
-    class FakeResponse:
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return {"items": [
-                {"id": "1", "title": "무드 A", "media": {"images": {
-                    "600x": {"url": "https://i.pinimg.com/a.jpg"}}}},
-                {"id": "2", "title": "무드 B", "link": "https://example.test/pin",
-                 "media": {"images": {"originals": {"url": "https://i.pinimg.com/b.jpg"}}}},
-                {"id": "3", "title": "이미지 없음", "media": {"images": {}}},
-            ]}
-
-    def fake_get(url, headers, params, timeout):
-        calls.update(url=url, headers=headers, params=params)
-        return FakeResponse()
+    def fake_get(url, **kwargs):
+        calls.update(url=url, **kwargs)
+        return chatbot.httpx.Response(200, json=payload, request=chatbot.httpx.Request("GET", url))
 
     monkeypatch.setattr(chatbot.httpx, "get", fake_get)
-    refs = chatbot._pinterest_references("미니멀 화장품")
+    query = chatbot._reference_query("따듯한 무드의 바지 래퍼런스 찾아줘 site:example.com")
+    refs = chatbot._pinterest_references(query)
+    assert calls["params"]["engine"] == "google_images"
+    assert calls["params"]["q"] == "site:pinterest.com 따듯한 무드의 바지 제품 촬영"
+    assert [r["link"] for r in refs] == [
+        "https://www.pinterest.com/pin/1/", "https://www.pinterest.com/pin/3/",
+    ]
     assert [r["image"] for r in refs] == [
-        "https://i.pinimg.com/a.jpg", "https://i.pinimg.com/b.jpg"]
-    assert refs[0]["link"] == "https://kr.pinterest.com/pin/1/"
-    assert calls["headers"]["Authorization"] == "Bearer test-token"
-    assert calls["params"]["term"] == "미니멀 화장품"
-    # second call is served from cache
-    calls.clear()
-    assert chatbot._pinterest_references("미니멀 화장품") == refs
-    assert calls == {}
-    monkeypatch.delenv("PINTEREST_ACCESS_TOKEN")
-    monkeypatch.setattr(chatbot, "_setting", lambda name, default="": "")
-    assert chatbot._pinterest_references("다른 검색") == []
+        "https://i.pinimg.com/a.jpg", "https://serpapi.com/searches/c.png",
+    ]
+
+
+def test_pinterest_search_for_a_regular_brand_account(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+
+    brand = client()
+    joined = brand.post("/api/auth", json={
+        "mode": "join", "role": "brand", "agree": True, "name": "일반 브랜드",
+        "email": "regular-brand@example.test", "password": "test-only-passphrase",
+    })
+    assert joined.status_code == 200
+    assert not joined.json().get("isQA")
+    monkeypatch.setenv("SERPAPI_API_KEY", "qa-test-key")
+
+    def no_model(*args):
+        pytest.fail("An ordinary brand must be able to search without an AI model")
+
+    def google_images(url, *, params, timeout):
+        assert params["q"] == "site:pinterest.com 따듯한 무드의 바지 제품 촬영"
+        return chatbot.httpx.Response(200, request=chatbot.httpx.Request("GET", url), json={
+            "images_results": [{
+                "link": "https://www.pinterest.com/pin/42/",
+                "original": "https://i.pinimg.com/trousers.jpg",
+            }],
+        })
+
+    monkeypatch.setattr(chatbot, "_ask_llm", no_model)
+    monkeypatch.setattr(chatbot.httpx, "get", google_images)
+    request = {"message": "따듯한 무드의 바지 래퍼런스 찾아줘"}
+    result = brand.post("/api/chatbot", json=request)
+    assert result.status_code == 200
+    assert [ref["link"] for ref in result.json()["references"]] == ["https://www.pinterest.com/pin/42/"]
+    assert client().post("/api/chatbot", json=request).status_code == 403
 
 
 def test_matched_studios_cheap_and_own_quote():
@@ -848,21 +871,3 @@ def test_ollama_chat_and_unavailable_server(tmp_path, monkeypatch):
         chatbot._check_rate_limit(777, "support")
     chatbot._check_rate_limit(777, "chat")  # must not raise
     chatbot._rate_hits.clear()
-
-
-def test_pinterest_link_hostname_allowlist(monkeypatch):
-    from backend import chatbot
-
-    payload = {"items": [{
-        "id": "123", "title": "t",
-        "link": "https://pinterest.com.evil.com/phish",
-        "media": {"images": {"600x": {"url": "https://i.pinimg.com/a.jpg"}}},
-    }]}
-    class Resp:
-        def raise_for_status(self): pass
-        def json(self): return payload
-    monkeypatch.setattr(chatbot, "_setting", lambda name: "token")
-    monkeypatch.setattr(chatbot.httpx, "get", lambda *a, **k: Resp())
-    chatbot._pinterest_cache.clear()
-    refs = chatbot._pinterest_references("테스트 쿼리 유니크")
-    assert refs and refs[0]["link"] == "https://kr.pinterest.com/pin/123/"

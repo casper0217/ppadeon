@@ -6,17 +6,18 @@ import pytest
 from test_policy import env as env
 
 
-def test_local_social_settings(tmp_path, monkeypatch):
+def test_local_qa_settings(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "localqa"))
-    from social_settings import social_settings
+    from social_settings import qa_settings
 
     path = tmp_path / ".env"
-    assert social_settings(path) == {}
+    assert qa_settings(path) == {}
     expected = {
         f"PPA_{provider}_CLIENT_{field}": "test=val"
         for provider in ("GOOGLE", "KAKAO", "NAVER")
         for field in ("ID", "SECRET")
     }
+    expected["SERPAPI_API_KEY"] = "qa-test-key"
     path.write_text(
         "\n".join(f'{key} = "{value}" # comment' for key, value in expected.items())
         + "\nexport PPA_NAVER_CLIENT_ID=test=val\nPPA_PUBLIC_URL=https://invalid.test"
@@ -24,7 +25,7 @@ def test_local_social_settings(tmp_path, monkeypatch):
         + "\nSUPABASE_SECRET_KEY=ignored\nPPA_GOOGLE_CLIENT_ID_EXTRA=test",
         encoding="utf-8-sig",
     )
-    assert social_settings(path) == expected
+    assert qa_settings(path) == expected
 
 
 @pytest.mark.parametrize("provider", ["google", "kakao", "naver"])
