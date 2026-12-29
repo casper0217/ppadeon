@@ -36,7 +36,21 @@ py -3.13 -m venv web\.venv
 - 서버는 루프백 HTTP와 지정한 사설 IPv4의 HTTPS에만 바인딩한다. 허용 대역은 /24 또는 더 좁은 범위다. 관리자 로그인은 기본적으로 서버 PC에서만 가능하다. 필요한 경우 담당자가 `QA_ADMIN_IP`에 내부망 IP 하나를 지정할 수 있다. `run-ppadeon-lan.cmd`는 환경 변수가 없으면 로컬 `runtime/qa-admin-ip.txt` 첫 줄을 사용한다. QA 비밀번호 확인과 보고서 다운로드는 계속 서버 PC 전용이다.
 - 자체 서명 인증서를 사용한다. 담당자는 실행 창에 나온 SHA-256 지문과 `runtime/localqa/lan-서버IP.crt` 공개 인증서를 별도 채널로 전달한다. 팀원은 지문이 일치하는지 확인 후 조직에서 허용하는 방식으로 해당 서버 인증서를 신뢰한다. 개인 키 파일은 공유하지 않는다. 주소나 인증서가 바뀌면 다시 확인한다.
 - 방화벽에서 차단될 때 서버를 실행한 상태에서 관리자 PowerShell로 `.\localqa\allow-lan.ps1 -Address 192.168.0.123`을 실행한다. 실제 IP로 바꾼다. 이 도우미는 /24 전용이다. 같은 명령 뒤에 `-Remove`를 추가하면 규칙을 삭제한다. 공용 장소의 Wi-Fi에서는 팀 서버를 실행하지 않는다.
-- 외부 클라우드 환경 설정을 자동으로 가져오지 않는다. 인터넷 소셜 로그인과 유료 AI 호출을 제외하고 이메일 계정으로 검증한다. 운영 데이터에 자동 반영되지 않는다.
+- QA 서버는 루트 `.env`에서 아래 소셜 로그인 설정만 가져온다. 유료 AI와 클라우드 배포 설정은 읽지 않는다. 가입 및 로그인 기록은 로컬 PostgreSQL에 저장된다.
+
+### 소셜 로그인 테스트
+
+서버 담당자는 [환경 변수 예시](../.env.example)의 `PPA_GOOGLE_`, `PPA_KAKAO_`, `PPA_NAVER_`로 시작하는 `CLIENT_ID`와 `CLIENT_SECRET` 여섯 항목만 루트 `.env`에 설정한다. Google은 웹 애플리케이션 ID, 카카오는 REST API 키, 네이버는 PC 웹 클라이언트 ID를 사용한다. 키를 팀원에게 전달하거나 Git에 올리지 않는다.
+
+각 개발자 콘솔에 테스트할 주소를 한 줄씩 등록한다. 내부망 주소는 예시이며 실제 서버 IP와 인증서가 일치하고 해당 제공자가 주소 등록을 허용해야 한다.
+
+| 제공자 | 서버 PC 콜백 | 내부망 콜백 예시 |
+|---|---|---|
+| Google | `http://127.0.0.1:8715/api/social/google/callback` | [Google 정책](https://developers.google.com/identity/protocols/oauth2/web-server)에 따라 사설 IP는 사용할 수 없다. |
+| 카카오 | `http://127.0.0.1:8715/api/social/kakao/callback` | `https://192.168.0.186:8715/api/social/kakao/callback` |
+| 네이버 | `http://127.0.0.1:8715/api/social/naver/callback` | `https://192.168.0.186:8715/api/social/naver/callback` |
+
+설정 변경 후 `.\run-qa.cmd stop`으로 종료하고 `.\run-ppadeon-lan.cmd`로 다시 시작한다. [설정 확인](http://127.0.0.1:8715/api/social/providers)의 `true`는 서버가 필요한 값을 읽었다는 뜻이다. [로그인 화면](http://127.0.0.1:8715/login)에서 테스트 계정으로 동의 → 최초 가입 → 로그아웃 → 재로그인까지 확인한다. 제공자 설정이나 테스트 계정 권한에 따라 인증이 거부될 수 있다.
 
 ## 스튜디오 포트폴리오와 ZIP 납품
 
