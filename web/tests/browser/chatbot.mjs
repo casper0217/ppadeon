@@ -383,20 +383,36 @@ try {
     assert.equal(response.status(), 200);
     const answer = await response.json();
     const recommendedIds = answer.actions.filter(action => action.studioId).map(action => action.studioId);
-    assert.equal(recommendedIds.length > 0, category !== "키즈");
-    await button(`${category} 스튜디오 찾기`).click();
-    await page.waitForURL(url => url.pathname === "/explore" && url.searchParams.get("category") === category);
-    const selected = page.locator(".tabs").getByRole("button", { name: category, exact: true, pressed: true });
-    await selected.waitFor();
+    assert.ok(recommendedIds.length > 0);
+    const hasMatch = category !== "키즈";
+    if (!hasMatch) {
+      await chat.getByText(/다른 분야의 스튜디오에 촬영 가능 여부/).waitFor();
+    }
+    await button(hasMatch ? `${category} 스튜디오 찾기` : "전체 스튜디오 보기").click();
+    await page.waitForURL(url =>
+      url.pathname === "/explore" && url.searchParams.get("category") === (hasMatch ? category : null),
+    );
+    const tabs = page.locator(".tabs");
+    const selected = tabs.getByRole("button", hasMatch
+      ? { name: category, exact: true, pressed: true }
+      : { pressed: true });
+    const filterState = hasMatch ? "visible" : "hidden";
+    await tabs.waitFor();
+    await selected.waitFor({ state: filterState });
     const state = await (await context.request.get("/api/state")).json();
     for (const id of recommendedIds) {
       await page.getByRole("heading", { name: state.studios.find(studio => studio.id === id).name, exact: true }).waitFor();
     }
-    if (!recommendedIds.length) await page.getByText("해당 품목에 등록된 스튜디오가 없습니다.").waitFor();
     await page.reload();
-    await selected.waitFor();
+    await tabs.waitFor();
+    await selected.waitFor({ state: filterState });
   }
-  console.log("PASS mobile categories: matching studios, empty results, and retained explore filter");
+  await open.click();
+  const alternative = await chooseQuick(["스튜디오 추천", "키즈 촬영 스튜디오 추천해줘", "키즈"]);
+  const offer = alternative.actions.find(action => action.studioId);
+  await button(offer.label).click();
+  await page.getByRole("heading", { name: "새 촬영 의뢰" }).waitFor();
+  console.log("PASS mobile categories: matching studios, alternatives, explore filters and quote action");
 
   if (process.env.PP_CHAT_PREVIEW) {
     await page.goto(pathToFileURL(process.env.PP_CHAT_PREVIEW).href);

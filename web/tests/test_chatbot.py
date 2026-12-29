@@ -28,7 +28,9 @@ def _clients(tmp_path, monkeypatch):
     return client
 
 
-def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkeypatch):
+def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path, monkeypatch):
+    from collections import defaultdict, deque
+
     brand = _clients(tmp_path, monkeypatch)(9)
     from backend import chatbot, core
 
@@ -37,14 +39,19 @@ def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkey
 
     monkeypatch.setattr(chatbot, "_ask_llm", unexpected_call)
     monkeypatch.setattr(chatbot, "_pinterest_references", unexpected_call)
+    monkeypatch.setattr(chatbot, "_rate_hits", defaultdict(deque))
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE role='studio'")
         for sid, name, profile in (
             (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/samples/A03_01_main.webp", "price": 20000}),
             (902, "가상 의류 스튜디오", {"categories": ["상의"], "cover": "/photos/samples/W03_01_main.webp", "price": 1}),
+            (903, "QA 아웃도어 스튜디오", {"categories": ["아웃도어 MEN"], "cover": "/photos/samples/O02_01_main.webp", "price": 1}),
+            (904, "심사 중인 아웃도어 스튜디오", {"categories": ["아웃도어 WOMEN"], "cover": "/photos/samples/O02_01_main.webp", "price": 1}),
         ):
             db.execute("INSERT INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
                        (sid, name, core.encode(profile)))
+        db.execute("UPDATE users SET is_qa=1 WHERE id=903")
+        db.execute("UPDATE users SET review_status='pending' WHERE id=904")
 
     response = brand.post("/api/chatbot", json={
         "quickAction": "studio", "category": "잡화 (ACC)", "message": "잡화 (ACC) 촬영 스튜디오 추천해줘",
@@ -55,13 +62,38 @@ def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkey
         {"label": "잡화 (ACC) 스튜디오 찾기", "page": "explore", "category": "잡화 (ACC)"},
     ]
 
-    response = brand.post("/api/chatbot", json={
-        "quickAction": "studio", "category": "키즈", "message": "키즈 촬영 스튜디오 추천해줘",
-    })
+    outdoor_question = {
+        "quickAction": "studio", "category": "아웃도어", "message": "아웃도어 촬영 스튜디오 추천해줘",
+    }
+    response = brand.post("/api/chatbot", json=outdoor_question)
     assert response.status_code == 200
-    assert "아직 없어요" in response.json()["answer"]
+    assert "다른 분야의 스튜디오" in response.json()["answer"]
     assert response.json()["actions"] == [
-        {"label": "키즈 스튜디오 찾기", "page": "explore", "category": "키즈"},
+        {"label": "가상 의류 스튜디오에 견적 문의하기", "studioId": 902},
+        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
+        {"label": "전체 스튜디오 보기", "page": "explore"},
+    ]
+
+    typed = brand.post("/api/chatbot", json={"message": outdoor_question["message"]})
+    assert typed.status_code == 200
+    assert typed.json() == response.json()
+
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=0 WHERE id IN (901, 902)")
+    response = brand.post("/api/chatbot", json=outdoor_question)
+    assert response.status_code == 200
+    assert "공개 스튜디오가 없어요" in response.json()["answer"]
+    assert response.json()["actions"] == [
+        {"label": "전체 스튜디오 보기", "page": "explore"},
+    ]
+
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=9")
+    response = brand.post("/api/chatbot", json=outdoor_question)
+    assert response.status_code == 200
+    assert response.json()["actions"] == [
+        {"label": "QA 아웃도어 스튜디오에 견적 문의하기", "studioId": 903},
+        {"label": "아웃도어 스튜디오 찾기", "page": "explore", "category": "아웃도어"},
     ]
 
     response = brand.post("/api/chatbot", json={
