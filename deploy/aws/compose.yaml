@@ -25,7 +25,10 @@ services:
       PPA_NAVER_CLIENT_ID: ${PPA_NAVER_CLIENT_ID:-}
       PPA_NAVER_CLIENT_SECRET: ${PPA_NAVER_CLIENT_SECRET:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PPA_OPENAI_MODEL: ${PPA_OPENAI_MODEL:-}
+      PPA_CHATBOT_PROVIDER: ${PPA_CHATBOT_PROVIDER:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
     volumes:
       - ${PPA_DB_CA:?absolute CA path required}:/run/rds-ca.pem:ro
     read_only: true
