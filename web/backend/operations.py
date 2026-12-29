@@ -17,7 +17,7 @@ def review_enabled():
 def qa_login(row):
     if cloud.AWS or not is_qa(row) or not row["pw"]:
         return None
-    studio = r"studio(0[1-9]|[1-3][0-9]|40)" if cloud.LOCAL_POSTGRES else r"studio(0[1-9]|1[0-9]|20)"
+    studio = r"studio(0[1-9]|[1-3][0-9]|4[0-6])" if cloud.LOCAL_POSTGRES else r"studio(0[1-9]|1[0-9]|20)"
     patterns = {"studio": studio, "brand": r"brand(0[1-9]|10)"}
     prefix = patterns.get(row["role"])
     if prefix and re.fullmatch(prefix + r"@qa\.ppadeon\.example", row["email"] or ""):

@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "web"))
 from backend import demo_catalog as catalog
 
 # Existing accounts retain their login, activity name, city and project history.
-# Prefer their previous specialties. The old kids group has no matching export.
+# Keep the original 40 login numbers stable when adding K01 through K06.
 EXISTING = [
     "W03",
     "W02",
@@ -45,25 +45,27 @@ EXISTING = [
     "M03",
     "M04",
 ]
-PACKS = EXISTING + sorted(
-    # The private export predates the kids packs.
-    {p for p in catalog.PRODUCTS if not p.startswith("K")} - set(EXISTING)
-)
+KIDS = [f"K{n:02}" for n in range(1, 7)]
+BASE = EXISTING + sorted(set(catalog.PRODUCTS) - set(KIDS) - set(EXISTING))
+PACKS = BASE + KIDS
 VAULT = HOME / "accounts.clixml"
+MAP = HOME / "portfolio-map.csv"
 
 
 def email(n):
     return f"studio{n:02}@qa.ppadeon.example"
 
 
-def credentials():
+def credentials(first, last, directory):
     """Generate only missing QA identities. Keep secrets inside the host user's DPAPI vault."""
     script = r"""
     $ErrorActionPreference = 'Stop'
     $accounts = @(Import-Clixml -LiteralPath $env:QA_SEED_VAULT)
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $added = @{}
-    foreach ($number in 21..40) {
+    $first = [int]$env:QA_FIRST
+    $last = [int]$env:QA_LAST
+    foreach ($number in $first..$last) {
         $login = 'studio{0:00}@qa.ppadeon.example' -f $number
         $matchesForLogin = @($accounts | Where-Object { $_.UserName -ceq $login })
         if ($matchesForLogin.Count -gt 1) { throw 'Duplicate QA account' }
@@ -76,11 +78,10 @@ def credentials():
         } else { $item = $matchesForLogin[0] }
         $added[$login] = $item.GetNetworkCredential().Password
     }
-    if (!(Test-Path -LiteralPath $env:QA_NEW_VAULT)) {
-        $accounts | Export-Clixml -LiteralPath $env:QA_NEW_VAULT -NoClobber
-    }
+    $accounts | Export-Clixml -LiteralPath $env:QA_NEW_VAULT -NoClobber
     $saved = @(Import-Clixml -LiteralPath $env:QA_NEW_VAULT)
-    if ($saved.Count -ne 50 -or ($saved.UserName | Sort-Object -Unique).Count -ne 50) {
+    $expected = $last + 10
+    if ($saved.Count -ne $expected -or ($saved.UserName | Sort-Object -Unique).Count -ne $expected) {
         throw 'Check local QA vault'
     }
     foreach ($account in $saved) {
@@ -93,7 +94,9 @@ def credentials():
     """
     seed = VAULT if VAULT.exists() else ROOT.parent / "QA-members/accounts.clixml"
     # Let Windows PowerShell load its own Security module, even under pwsh 7.
-    env = dict(os.environ, QA_SEED_VAULT=str(seed), QA_NEW_VAULT=str(VAULT))
+    staged = directory / "accounts.clixml"
+    env = dict(os.environ, QA_SEED_VAULT=str(seed), QA_NEW_VAULT=str(staged),
+               QA_FIRST=str(first), QA_LAST=str(last))
     env.pop("PSMODULEPATH", None)
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -104,12 +107,18 @@ def credentials():
     )
     if result.returncode:
         raise RuntimeError("Could not verify QA vault for this Windows user")
-    return json.loads(result.stdout)
+    values = json.loads(result.stdout)
+    if set(values) != {email(n) for n in range(first, last + 1)}:
+        raise RuntimeError("Unexpected new accounts")
+    # Persist before DB commit, so a retry can reuse the same credentials.
+    staged.replace(VAULT)
+    return values
 
 
-def sources(folder):
+def sources(folder, packs):
     files = {}
-    for index in folder.glob("*/index.csv"):
+    indexes = [folder / "index.csv"] if packs == KIDS else folder.glob("*/index.csv")
+    for index in indexes:
         with index.open(encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
                 code = row["상품번호"]
@@ -131,12 +140,11 @@ def sources(folder):
                     raise ValueError(f"Unexpected path or duplicate: {rel}")
                 files[code, role] = path
     if (
-        len(PACKS) != 40
-        or len(set(PACKS)) != 40
-        or set(files) != {(p, r) for p in PACKS for r, _ in catalog.ROLES}
-        or len(list(folder.rglob("*.png"))) != 200
+        len(BASE) != 40 or len(set(PACKS)) != 46
+        or set(files) != {(p, r) for p in packs for r, _ in catalog.ROLES}
+        or len(list(folder.rglob("*.png"))) != len(packs) * 5
     ):
-        raise ValueError("Expected exactly 40 portfolios with five photos per studio")
+        raise ValueError(f"Expected {len(packs)} portfolios with five photos per studio")
     return files
 
 
@@ -171,10 +179,10 @@ def existing(db, lock=False):
         SELECT id,email,name,profile,role,is_qa,active,review_status FROM ppadeon.users
         WHERE email = ANY(%s) ORDER BY email"""
         + (" FOR UPDATE" if lock else ""),
-        ([email(n) for n in range(1, 41)],),
+        ([email(n) for n in range(1, len(PACKS) + 1)],),
     ).fetchall()
-    if len(rows) not in (20, 40):
-        raise ValueError("Expected 20 initial or 40 imported QA studios")
+    if len(rows) not in (20, len(BASE), len(PACKS)):
+        raise ValueError("Expected 20, 40 or 46 QA studios")
     for n, (_, login, _, profile, role, qa, active, status) in enumerate(rows, 1):
         if (
             login != email(n)
@@ -214,21 +222,22 @@ def save_photo(db, owner, path, checksum, visible, created):
     return key
 
 
-def apply(pairs, before):
+def apply(pairs, before, packs, report, directory):
     samples = {uid: (name, profile) for uid, name, profile in catalog.profiles()}
     templates = {item[-1]: samples[item[0]] for item in catalog.STUDIOS}
-    if len(before) == 20:
-        secrets_by_email = credentials()
-        hasher = PasswordHasher()
-        hashes = {login: hasher.hash(pw) for login, pw in secrets_by_email.items()}
     created = []
-    report = []
     try:
         with connect() as db:
             db.execute("SET LOCAL lock_timeout='5s'")
             if existing(db, lock=True) != before:
                 raise RuntimeError("QA profiles changed, run again")
-            for n, pack in enumerate(PACKS, 1):
+            last = PACKS.index(packs[-1]) + 1
+            if len(before) < last:
+                secrets_by_email = credentials(len(before) + 1, last, directory)
+                hasher = PasswordHasher()
+                hashes = {login: hasher.hash(pw) for login, pw in secrets_by_email.items()}
+            for pack in packs:
+                n = PACKS.index(pack) + 1
                 name, template = templates[pack]
                 profile = dict(template, portfolioCode=pack)
                 profile.pop("demo", None)
@@ -262,8 +271,13 @@ def apply(pairs, before):
                     WHERE id=%s AND profile IS DISTINCT FROM %s""",
                     (Jsonb(profile), uid, Jsonb(profile)),
                 )
-            if len(existing(db)) != 40:
+            if len(existing(db)) != last:
                 raise RuntimeError("Check imported accounts")
+            staged_map = directory / MAP.name
+            with staged_map.open("x", newline="", encoding="utf-8-sig") as out:
+                writer = csv.writer(out)
+                writer.writerow(["코드", "회원번호", "스튜디오", "구분", "원본", "웹", "원본 SHA256"])
+                writer.writerows(report)
     except BaseException:
         # Never delete an existing file. On a lost commit acknowledgement retain files for recovery.
         with connect() as db:
@@ -273,30 +287,42 @@ def apply(pairs, before):
                 ).fetchone():
                     path.unlink(missing_ok=True)
         raise
-    with (HOME / "portfolio-map.csv").open(
-        "w", newline="", encoding="utf-8-sig"
-    ) as out:
-        writer = csv.writer(out)
-        writer.writerow(
-            ["코드", "회원번호", "스튜디오", "구분", "원본", "웹", "원본 SHA256"]
-        )
-        writer.writerows(report)
+    staged_map.replace(MAP)
     print(
-        f"40 QA studios, 200 private originals and 200 public previews. New files: {len(created)}"
+        f"{last} QA studios. Processed {len(pairs)} photo pairs. New files: {len(created)}"
     )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--kids-only", action="store_true", help="Only update K01-K06 after the first 40 studios")
     args = parser.parse_args()
-    files = sources(ROOT / "사진")
+    folder = ROOT / "사진"
+    packs = PACKS if (folder / "Studio_KIDS_30").is_dir() else BASE
+    report = []
     with connect() as db:
         before = existing(db)
+    if args.kids_only:
+        if len(before) < len(BASE) or not VAULT.is_file():
+            raise ValueError("Import the first 40 studios and verify the local vault first")
+        packs = KIDS
+        folder = folder / "Studio_KIDS_30"
+        with MAP.open(encoding="utf-8-sig", newline="") as stream:
+            rows = csv.reader(stream)
+            next(rows)
+            report = [row for row in rows if row[0] not in KIDS]
+        expected = {(p, str(row[0]), label) for p, row in zip(BASE, before)
+                    for _, label in catalog.ROLES}
+        if len(report) != len(expected) or {(r[0], r[1], r[3]) for r in report} != expected:
+            raise ValueError("Existing QA portfolio map does not match the database")
+    elif len(before) > len(packs):
+        raise ValueError("Missing kids export for an existing 46-studio database")
+    files = sources(folder, packs)
     print(f"Checked {len(files)} photos; existing studios: {len(before)}", flush=True)
     if args.apply:
         with TemporaryDirectory(dir=HOME) as folder:
-            apply(stage(files, Path(folder)), before)
+            apply(stage(files, Path(folder)), before, packs, report, Path(folder))
 
 
 if __name__ == "__main__":

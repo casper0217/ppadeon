@@ -60,8 +60,9 @@ def test_extra_studio_credentials_are_local_only(monkeypatch):
         return {"email": f"studio{n:02}@qa.ppadeon.example", "role": "studio", "is_qa": 1, "pw": "hash"}
 
     monkeypatch.setattr(cloud, "LOCAL_POSTGRES", True)
-    assert all(operations.qa_login(studio(n)) for n in range(1, 41))
-    assert not operations.qa_login(studio(41))
+    assert all(operations.qa_login(studio(n)) for n in range(1, 47))
+    assert not operations.qa_login(studio(47))
+    assert not operations.qa_login({**studio(46), "is_qa": 0})
     assert not operations.qa_login({**studio(21), "is_qa": 0})
     monkeypatch.setattr(cloud, "LOCAL_POSTGRES", False)
     assert not operations.qa_login(studio(21))
