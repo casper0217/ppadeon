@@ -5,7 +5,6 @@ param(
     [ValidatePattern('^[a-z0-9]{20}$')][string]$SupabaseRef,
     [ValidatePattern('^https://[a-z0-9.-]+$')][string]$Origin,
     [switch]$CheckCloud,
-    [ValidateSet("0","1")][string]$PreviewCatalog,
     [switch]$Deploy
 )
 
@@ -123,7 +122,6 @@ try {
         return
     }
     $runtimeEnv = "PPA_CLOUD=1,PPA_DEMO=0,PPA_PUBLIC_URL=$Origin,SUPABASE_URL=https://$SupabaseRef.supabase.co"
-    if ($PreviewCatalog) { $runtimeEnv += ",PPA_PREVIEW_CATALOG=$PreviewCatalog" }
     Invoke-CheckedCommand $gcloudTool @(
         "run","deploy",$run.serviceId,"--quiet","--source=web","--project=$ProjectId","--region=$($run.region)",
         "--service-account=$account","--allow-unauthenticated","--memory=2Gi","--cpu=1",

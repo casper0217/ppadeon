@@ -4,21 +4,7 @@ try {
   const p = await browser.newPage({ viewport: { width: 1400, height: 990 } });
   p.on("pageerror", console.error);
   await p.goto("http://127.0.0.1:8715/", { waitUntil: "networkidle" });
-  const { studios } = await (
-    await p.request.get("http://127.0.0.1:8715/api/state")
-  ).json();
-  if (!studios.length) {
-    await p.locator(".photoExamples .folio img").first().waitFor();
-    const images = p.locator(".photoExamples .folio img");
-    if ((await images.count()) !== 3) throw Error("Missing sample photos");
-    await images.evaluateAll((list) =>
-      Promise.all(list.map((img) => img.decode())),
-    );
-    await images.first().click();
-    await p.getByRole("button", { name: "다음 사진" }).click();
-    await p.locator("dialog[open] img[alt='운동화 · 컬러 배경']").waitFor();
-    await p.keyboard.press("Escape");
-  }
+  if (await p.locator(".photoExamples").count()) throw Error("Unexpected example gallery");
   await p.screenshot({ path: "data/desktop.png", fullPage: true });
   for (const width of [320, 360, 390, 430, 768, 1080]) {
     await p.setViewportSize({ width, height: 850 });
@@ -27,13 +13,11 @@ try {
   }
   await p.setViewportSize({ width: 390, height: 850 });
   await p.screenshot({ path: "data/mobile.png" });
-  if (!studios.length) {
-    await p.locator(".shortcuts").getByText("잡화 (ACC)", { exact: true }).click();
-    await p.locator(".groupLooks figcaption").filter({ hasText: "잡화" }).waitFor();
-    if ((await p.locator(".groupLooks img").count()) !== 4)
-      throw Error("Category mismatch");
-    await p.locator(".logo").click();
-  }
+  await p.locator(".shortcuts").getByText("잡화 (ACC)", { exact: true }).click();
+  await p.locator("input.search, .search input").first().waitFor();
+  if (await p.locator(".groupLooks img, .photoExamples").count())
+    throw Error("Unexpected category examples");
+  await p.locator(".logo").click();
   await p.getByText("회원가입/로그인").click({ timeout: 3000 });
   await p.locator("button.kakao").waitFor();
   for (const route of ["login", "company", "business"]) {

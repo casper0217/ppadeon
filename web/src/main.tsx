@@ -163,8 +163,6 @@ function App() {
   }
   // 목록의 검색어와 분야, 스크롤 위치를 남겨 두고 스튜디오 페이지로 이동한다.
   function openStudio(st, start = 0, tab = "") {
-    // 체험관의 가상 업체는 회원이 아니라서 견적 체험 창으로 보여 준다.
-    if (st.isFictional) return dialog("detail", { ...st, start });
     listScroll.current = window.scrollY;
     visit("studios", st.id);
     select({ ...st, start, tab });
@@ -285,7 +283,7 @@ function App() {
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
-        !pick?.isFictional && (intent === "request" || pick?.cover) &&
+        (intent === "request" || pick?.cover) &&
         ["login", "company", "email"].includes(page)
       )
         dialog("new", pick && !!pick.isQA === !!a.isQA ? pick : undefined);
@@ -336,7 +334,6 @@ function App() {
     else window.scrollTo(0, 0);
   }
   function request(st?: any) {
-    if (st?.isFictional) return dialog("detail", st);
     if (brand && st && !!st.isQA !== !!u.isQA) return dialog("detail", st);
     if (!brand) {
       if (!u) loginIntent.current = "request";
@@ -356,7 +353,6 @@ function App() {
         ["admin", "운영 현황"],
         ["members", "회원 관리"],
         ["reviews", "입점 심사"],
-        ["catalog", "체험 업체"],
         ["audit", "변경 이력"],
       ]
     : studio
@@ -406,7 +402,7 @@ function App() {
     if (
       page != u.role &&
       !(studio && (page == "profile" || (page == "studio-tools" && u.active && data.localDelivery))) &&
-      !(admin && ["members", "audit", "reviews", "catalog"].includes(page))
+      !(admin && ["members", "audit", "reviews"].includes(page))
     )
       return (
         <div className="empty">
@@ -578,7 +574,6 @@ function App() {
         )}
         {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
           <Discover
-            examples={data.examples}
             page={!u && page === "brand" ? "" : page}
             {...{
               studios,
@@ -589,7 +584,6 @@ function App() {
               dialog,
               request,
               as,
-              cats,
               cat,
               filter: filterExplore,
               query,

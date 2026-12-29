@@ -478,27 +478,7 @@ body:has(.edition) footer {
   font-size: 14px;
   letter-spacing: 0.06em;
 }
-.groupLooks figure {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: clamp(5px, 1vw, 14px);
-  margin: 20px 0;
-}
-.groupLooks figcaption {
-  grid-column: 1/-1;
-  font-size: 14px;
-  font-weight: 650;
-}
-.groupLooks img {
-  width: 100%;
-  aspect-ratio: 1.5;
-  object-fit: cover;
-  border-radius: 7px;
-}
 @media (max-width: 600px) {
-  .groupLooks img {
-    aspect-ratio: 0.85;
-  }
   .groupLooks button {
     flex: 1;
   }

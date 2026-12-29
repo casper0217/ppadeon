@@ -14,21 +14,6 @@ def review_enabled():
     )
 
 
-def catalog_enabled():
-    return (cloud.CLOUD or cloud.LOCAL_POSTGRES) and os.getenv("PPA_PREVIEW_CATALOG") == "1"
-
-
-def examples(db, admin=False):
-    rows = db.execute("""
-        SELECT s.profile, COALESCE(v.visible,1) AS visible
-        FROM ppadeon_preview.studios s LEFT JOIN preview_visibility v ON s.code=v.code
-        WHERE s.profile @> '{"isFictional":true}' AND (s.profile->>'id')::int < 0
-        ORDER BY s.position LIMIT 100""")
-    if admin:
-        return [dict(r["profile"], visible=bool(r["visible"])) for r in rows]
-    return [r["profile"] for r in rows if r["visible"]]
-
-
 def qa_login(row):
     if not is_qa(row) or not row["pw"]:
         return None
@@ -95,24 +80,4 @@ def decide(db, admin, b):
     audit(
         db, admin, f"입점 #{uid} · " + ("승인" if approved else "보완 요청 · " + reason)
     )
-    return {"ok": True}
-
-
-def visibility(db, admin, b):
-    require(admin and admin["role"] == "admin" and catalog_enabled())
-    code = string(b, "code", 80)
-    check(type(b.get("visible")) is bool)
-    check(
-        db.execute(
-            """SELECT 1 FROM ppadeon_preview.studios
-        WHERE code=? AND profile @> '{"isFictional":true}' AND (profile->>'id')::int < 0""",
-            (code,),
-        ).fetchone()
-    )
-    db.execute(
-        """INSERT INTO preview_visibility(code,visible) VALUES(?,?)
-        ON CONFLICT(code) DO UPDATE SET visible=excluded.visible""",
-        (code, int(b["visible"])),
-    )
-    audit(db, admin, f"체험 업체 {code} · " + ("공개" if b["visible"] else "숨김"))
     return {"ok": True}

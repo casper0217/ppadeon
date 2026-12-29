@@ -49,7 +49,9 @@ def test_review_is_private_until_approval(env, monkeypatch):
     body = dict(id=1, decision="approved", version=1)
     for c in [guest, brand, s]:
         assert c.post("/api/admin/review", json=body).status_code == 403
-        assert c.post("/api/admin/visibility", json={}).status_code == 403
+    for client in [guest, brand, s, admin]:
+        assert "examples" not in client.get("/api/state").json()
+        assert client.post("/api/admin/visibility", json={}).status_code in (404, 405)
     assert (
         admin.post(
             "/api/admin/review", json=dict(body, decision="returned")
@@ -70,6 +72,7 @@ def test_review_is_private_until_approval(env, monkeypatch):
         admin.post("/api/admin/review", json=dict(body, version=2)).status_code == 200
     )
     assert guest.get(photo).status_code == 200
+    assert any(r["id"] == 1 for r in guest.get("/api/state").json()["studios"])
     assert brand.post("/api/bookmark", json={"id": 1, "saved": True}).status_code == 200
     assert len(admin.get("/api/state").json()["logs"]) == 2
 

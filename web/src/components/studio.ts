@@ -65,44 +65,6 @@ export const pictureOf = (studio: StudioProfile, product: string) => {
   return (works.find((w) => w.shot === product) || works[0]).src;
 };
 
-export type Work<T extends StudioProfile = StudioProfile> = {
-  src: string;
-  category: string;
-  shot: string;
-  note: string;
-  studio: T;
-  index: number;
-};
-
-/** 분야를 돌아가며 한 장씩 고른다. 아직 적게 나온 스튜디오를 먼저 보여 준다. */
-export function mixedWorks<T extends StudioProfile>(
-  studios: T[],
-  cats: string[],
-): Work<T>[] {
-  const groups = cats.map((category) =>
-    studios.flatMap((studio) =>
-      worksOf(studio)
-        .map((work, index) => ({ ...work, studio, index }))
-        .filter((work) => work.category === category),
-    ),
-  );
-  const used = new Map<number, number>();
-  const count = (w: Work<T>) => used.get(w.studio.id) || 0;
-  const result: Work<T>[] = [];
-  while (groups.some((g) => g.length))
-    for (const group of groups) {
-      if (!group.length) continue;
-      const least = Math.min(...group.map(count));
-      const [work] = group.splice(
-        group.findIndex((w) => count(w) === least),
-        1,
-      );
-      used.set(work.studio.id, least + 1);
-      result.push(work);
-    }
-  return result;
-}
-
 /** 촬영하는 의류가 많이 겹치고 가격대가 비슷한 스튜디오를 고른다. */
 export function similarStudios<T extends StudioProfile>(
   studios: T[],

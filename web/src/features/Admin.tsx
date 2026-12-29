@@ -210,12 +210,10 @@ export default function Admin({
             ? "변경 이력"
             : page === "reviews"
               ? "입점 심사"
-              : page === "catalog"
-                ? "체험 업체 관리"
-                : "운영 현황"}
+              : "운영 현황"}
       </h2>
-      {["reviews", "catalog"].includes(page) && (
-        <Operations key={page} {...{ page, data, run, load, busy }} />
+      {page === "reviews" && (
+        <Operations {...{ data, run, load, busy }} />
       )}
       {page === "members" && (
         <>
