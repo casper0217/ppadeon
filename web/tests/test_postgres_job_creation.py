@@ -33,7 +33,7 @@ def test_job_creation_replays_across_two_postgres_servers():
             (app_data / "supabase-ca.crt").write_bytes(certificate.read_bytes())
             studio = db.execute(
                 """INSERT INTO ppadeon_demo_app.users(name,role,profile)
-                   VALUES('Synthetic studio','studio','{"cover":"/photos/1.webp"}') RETURNING id""",
+                   VALUES('Synthetic studio','studio','{"cover":"/photos/samples/A03_01_main.webp"}') RETURNING id""",
             ).fetchone()[0]
             brand = db.execute(
                 "INSERT INTO ppadeon_demo_app.users(name,role) VALUES('Synthetic brand','brand') RETURNING id",

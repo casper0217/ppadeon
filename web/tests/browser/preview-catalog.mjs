@@ -39,11 +39,48 @@ try {
       0,
     );
   }
+  async function checkGuide() {
+    await page.goto("/guide");
+    await page.locator(".gstage").waitFor();
+    const images = page.locator(".gphoto img, .gterms img");
+    const seen = new Set();
+    for (const role of await page.locator(".groles button").all()) {
+      await role.click();
+      const steps = await page.locator(".gnav button").all();
+      assert.equal(steps.length, 5);
+      for (const step of steps) {
+        await step.click();
+        const paths = await images.evaluateAll((list) =>
+          Promise.all(
+            list.map(async (image) => {
+              await image.decode();
+              return new URL(image.src).pathname;
+            }),
+          ),
+        );
+        assert.equal(paths.length, 5);
+        for (const path of paths) {
+          assert.match(
+            path,
+            /^\/photos\/samples\/[AMOPW]\d{2}_0[1-5]_\w+\.webp$/,
+          );
+          seen.add(path);
+        }
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
+    }
+    assert.equal(seen.size, 9);
+  }
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await page.locator(".shortcuts").waitFor();
     await noExamples();
+    await checkGuide();
     await page.goto("/explore");
     const search = page.locator(".search input");
     await search.waitFor();

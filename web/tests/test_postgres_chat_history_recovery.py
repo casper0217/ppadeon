@@ -57,7 +57,7 @@ def test_chat_history_delete_and_lookup_recovery_in_edge(monkeypatch):
                 user = db.execute(
                     "INSERT INTO ppadeon_demo_app.users(name,role,profile) VALUES(%s,%s,%s) RETURNING id",
                     ("가상 스튜디오" if label == "studio" else "동명 가상 브랜드", role,
-                     json.dumps({"cover": "/photos/1.webp"} if label == "studio" else {})),
+                     json.dumps({"cover": "/photos/samples/A03_01_main.webp"} if label == "studio" else {})),
                 ).fetchone()[0]
                 db.execute(
                     "INSERT INTO ppadeon_demo_app.sessions(token,uid,expires) VALUES(%s,%s,%s)",

@@ -40,8 +40,8 @@ def test_shoot_category_quick_actions_use_only_matching_studios(tmp_path, monkey
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE role='studio'")
         for sid, name, profile in (
-            (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/2.webp", "price": 20000}),
-            (902, "가상 의류 스튜디오", {"categories": ["상의"], "cover": "/photos/3.webp", "price": 1}),
+            (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/samples/A03_01_main.webp", "price": 20000}),
+            (902, "가상 의류 스튜디오", {"categories": ["상의"], "cover": "/photos/samples/W03_01_main.webp", "price": 1}),
         ):
             db.execute("INSERT INTO users(id,name,role,profile) VALUES(?,?,'studio',?)",
                        (sid, name, core.encode(profile)))

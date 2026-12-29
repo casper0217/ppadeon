@@ -13,13 +13,13 @@ const python =
 function portfolioPhoto(id) {
   const buffer = execFileSync(python, [
     "-c",
-    "from PIL import Image;import sys;im=Image.open('public/photos/'+sys.argv[1]+'.webp');im.thumbnail((750,750));im.save(sys.stdout.buffer,'JPEG')",
+    "from PIL import Image;import sys;im=Image.open('public/photos/samples/'+sys.argv[1]+'.webp');im.thumbnail((750,750));im.save(sys.stdout.buffer,'JPEG')",
     String(id),
   ]);
   return { name: "studio" + id + ".jpg", mimeType: "image/jpeg", buffer };
 }
-const first = portfolioPhoto(1),
-  second = portfolioPhoto(2);
+const first = portfolioPhoto("A03_01_main"),
+  second = portfolioPhoto("A03_02_alternate");
 const proc = spawn(
   process.env.PYTHON ||
     (process.platform === "win32"
@@ -385,7 +385,7 @@ try {
   await upload(0);
   await click("결과물 제출");
   await p.locator(".toast").filter({ hasText: "같은 사진 파일이 중복되었습니다." }).waitFor();
-  await p.locator("input[type=file]").setInputFiles(portfolioPhoto(11));
+  await p.locator("input[type=file]").setInputFiles(portfolioPhoto("M08_01_main"));
   await click("결과물 제출");
   await switchTo("브랜드");
   await click("이 컷 승인");
