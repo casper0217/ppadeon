@@ -179,9 +179,11 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     admin_state = state(admin)
     assert {"users", "companies", "logs", "inquiries", "summary"} <= admin_state.keys()
     assert all(
-        set(item) == {"id", "status", "brand", "studio"}
+        set(item) == {"id", "status", "brand", "studio", "due"}
+        and (item["due"] is None or date.fromisoformat(item["due"]))
         for item in admin_state["summary"]
     )
+    assert all(title not in str(admin_state["summary"]) for title in titles)
     assert any("제품 반환 문의" in item["message"] for item in admin_state["inquiries"])
     for account in (brand_b, other_studio, guest):
         assert {"inquiries", "summary", "logs"}.isdisjoint(state(account))

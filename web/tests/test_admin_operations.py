@@ -23,6 +23,21 @@ def test_qa_projects_link_only_matching_test_accounts(env):
     assert a["jobs"][0]["sid"] == s["user"]["id"]
     summary = admin.get("/api/state").json()["summary"]
     assert (summary[0]["brand"], summary[0]["studio"]) == (9, 1)
+    assert summary[0]["due"] is None
+    assert "summary" not in a and "summary" not in s
+
+
+def test_admin_tracking_excludes_private_content_and_unconfirmed_deadlines(env):
+    from backend.operations import project_summary
+
+    doc = dict(title="촬영", due="2030-01-04", quotes=[{"due": "2030-01-06", "terms": "비공개"}],
+               files=["private.jpg"], deliveries=["private.zip"], criteria="private")
+    for status, due in [
+        ("재견적 요청", None), ("견적 검토", None), ("철회", None),
+        ("샘플 검토", "2030-01-06"), ("본 촬영", "2030-01-06"),
+    ]:
+        result = project_summary(dict(id=12, brand=9, studio=1, doc=dict(doc, status=status)))
+        assert result == dict(id=12, brand=9, studio=1, status=status, due=due)
 
 
 def test_review_is_private_until_approval(env, monkeypatch):

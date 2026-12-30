@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { Metrics, Operations, channels, stamp } from "./Operations";
+import { Operations, channels, stamp } from "./Operations";
+import { RefreshCw } from "lucide-react";
+import AdminDashboard, {
+  AuditList,
+  Scope,
+  Pager,
+  inScope,
+} from "./AdminDashboard";
 
 export function DemoChatViewer() {
   const [accounts, setAccounts] = useState<any[]>([]);
@@ -96,7 +103,9 @@ function QaLoginDialog({ member, close }) {
     const dialog = ref.current!;
     dialog.showModal();
     const hide = () => dialog.close();
-    const visibility = () => { if (document.hidden) hide(); };
+    const visibility = () => {
+      if (document.hidden) hide();
+    };
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", hide);
     return () => {
@@ -113,7 +122,9 @@ function QaLoginDialog({ member, close }) {
     e.preventDefault();
     if (pending) return;
     const input = e.currentTarget.elements.namedItem("reauth");
-    const request = api("admin/qa-login/" + member.id, { password: input.value });
+    const request = api("admin/qa-login/" + member.id, {
+      password: input.value,
+    });
     input.value = "";
     wait(true);
     notify("");
@@ -135,31 +146,52 @@ function QaLoginDialog({ member, close }) {
     }
   }
   return (
-    <dialog className="qa-login" ref={ref} onClose={close} aria-labelledby="qa-title">
+    <dialog
+      className="qa-login"
+      ref={ref}
+      onClose={close}
+      aria-labelledby="qa-title"
+    >
       <div className="between">
         <h3 id="qa-title">QA 로그인 정보</h3>
-        <button type="button" onClick={close}>닫기</button>
+        <button type="button" onClick={close}>
+          닫기
+        </button>
       </div>
-      <p>{member.name} · #{member.id}</p>
+      <p>
+        {member.name} · #{member.id}
+      </p>
       <small>이메일 아이디</small>
       <div className="qa-value">
         <code>{member.qaLogin}</code>
-        <button onClick={() => copy(member.qaLogin, "아이디")}>아이디 복사</button>
+        <button onClick={() => copy(member.qaLogin, "아이디")}>
+          아이디 복사
+        </button>
       </div>
       {password ? (
         <>
           <small>QA 비밀번호</small>
           <div className="qa-value">
             <code>{password}</code>
-            <button onClick={() => copy(password, "비밀번호")}>비밀번호 복사</button>
+            <button onClick={() => copy(password, "비밀번호")}>
+              비밀번호 복사
+            </button>
           </div>
           <p>30초 후 또는 탭을 벗어나면 창이 닫힙니다.</p>
         </>
       ) : (
         <form onSubmit={submit}>
-          <label>관리자 비밀번호
-            <input type="password" name="reauth" autoComplete="off" autoFocus
-              required maxLength={128} disabled={pending} />
+          <label>
+            관리자 비밀번호
+            <input
+              type="password"
+              name="reauth"
+              autoComplete="off"
+              autoFocus
+              required
+              maxLength={128}
+              disabled={pending}
+            />
           </label>
           <p>선택한 계정만 30초간 표시되며 조회 이력이 남습니다.</p>
           <button className="primary" disabled={pending}>
@@ -185,39 +217,88 @@ export default function Admin({
 }) {
   const [query, search] = useState("");
   const [kind, filter] = useState("all");
+  const [scope, choose] = useState("all");
+  const [index, turn] = useState(0);
+  const [updated, setUpdated] = useState(Date.now);
+  useEffect(() => setUpdated(Date.now()), [data]);
+  function reset(value: string) {
+    choose(value);
+    filter("all");
+    search("");
+    turn(0);
+  }
+  function showMembers(type: string, id?: number) {
+    filter(type);
+    search(id ? "#" + id : "");
+    turn(0);
+    go("members");
+  }
   const [selected, select] = useState<number | null>(null);
-  const selectedQA = data.users.find(a => a.id === selected && a.active && a.qaLogin);
+  const selectedQA = data.users.find(
+    (a) => a.id === selected && a.active && a.qaLogin,
+  );
   const byId = new Map<number, any>(data.users.map((a) => [a.id, a]));
   const account = (id) => (byId.get(id)?.name || "회원") + " #" + id;
   const related = (a) =>
     data.summary.filter((j) => j.brand === a.id || j.studio === a.id);
   const members = data.users.filter(
     (a) =>
-      a.role !== "admin" &&
-      (kind === "all" ||
-        kind === a.role ||
-        (kind === "qa" && a.isQA) ||
-        (kind === "paused" && !a.active)) &&
-      [a.name, "#" + a.id, a.qaLogin, a.portfolioCode].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+      inScope(a, scope) &&
+      (kind === "all" || kind === a.role || (kind === "paused" && !a.active)) &&
+      (/^#\d+$/.test(query.trim())
+        ? "#" + a.id === query.trim()
+        : [a.name, "#" + a.id, a.qaLogin, a.portfolioCode]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())),
   );
+  const start =
+    Math.min(index, Math.max(0, Math.ceil(members.length / 10) - 1)) * 10;
   return (
-    <section>
-      <small>플랫폼 관리자　/　{u.name}</small>
-      <h2>
-        {page === "members"
-          ? "회원 관리"
-          : page === "audit"
-            ? "변경 이력"
-            : page === "reviews"
-              ? "입점 심사"
-              : "운영 현황"}
-      </h2>
+    <section className="adRoot">
+      <div className="adTop">
+        <div>
+          <small>플랫폼 관리자　/　{u.name}</small>
+          <h2>
+            {page === "members"
+              ? "회원 관리"
+              : page === "audit"
+                ? "변경 이력"
+                : page === "reviews"
+                  ? "입점 심사"
+                  : "운영 현황"}
+          </h2>
+        </div>
+        <div className="adControls">
+          {page !== "audit" && <Scope value={scope} change={reset} />}
+          <button
+            className="adAction"
+            disabled={busy}
+            onClick={() => run(load)}
+            aria-label="관리자 새로고침"
+            title="한국 시간 기준 최근 갱신"
+          >
+            <RefreshCw size={15} />
+            {new Date(updated).toLocaleTimeString("ko-KR", {
+              timeZone: "Asia/Seoul",
+              hour12: false,
+            })}{" "}
+            갱신
+          </button>
+        </div>
+      </div>
       {page === "reviews" && (
-        <Operations {...{ data, run, load, busy }} />
+        <Operations
+          key={scope}
+          data={{ ...data, users: data.users.filter((u) => inScope(u, scope)) }}
+          {...{ run, load, busy }}
+        />
       )}
       {page === "members" && (
         <>
-          {selectedQA && <QaLoginDialog member={selectedQA} close={() => select(null)} />}
+          {selectedQA && (
+            <QaLoginDialog member={selectedQA} close={() => select(null)} />
+          )}
           <div className="panel">
             <div className="row adminsearch">
               <input
@@ -225,26 +306,38 @@ export default function Admin({
                 aria-label="회원 검색"
                 placeholder="회원명, 번호, 폴더 코드, QA 이메일 검색"
                 value={query}
-                onChange={(e) => search(e.target.value)}
+                onChange={(e) => {
+                  search(e.target.value);
+                  turn(0);
+                }}
               />
               <select
                 aria-label="회원 유형"
                 value={kind}
-                onChange={(e) => filter(e.target.value)}
+                onChange={(e) => {
+                  filter(e.target.value);
+                  turn(0);
+                }}
               >
                 <option value="all">전체 회원</option>
-                <option value="qa">QA 계정</option>
                 <option value="brand">브랜드</option>
                 <option value="studio">스튜디오</option>
                 <option value="paused">구독 중지</option>
               </select>
             </div>
-            <p>검색 결과 {members.length}명</p>
-            {members.map((a) => (
+            <div className="adHead">
+              <p>검색 결과 {members.length}명</p>
+              <button className="adAction" onClick={() => reset("all")}>
+                필터 초기화
+              </button>
+            </div>
+            {members.slice(start, start + 10).map((a) => (
               <div className="line" key={a.id}>
                 <b>
                   #{a.id} · {a.name} · {channels[a.provider]}
-                  {a.portfolioCode && <small>　포트폴리오 {a.portfolioCode}</small>}
+                  {a.portfolioCode && (
+                    <small>　포트폴리오 {a.portfolioCode}</small>
+                  )}
                   {a.qaLogin && (
                     <span className="qa-id">
                       <code>{a.qaLogin}</code>
@@ -304,69 +397,26 @@ export default function Admin({
                 </button>
               </div>
             ))}
+            <Pager
+              page={index}
+              change={turn}
+              total={members.length}
+              size={10}
+            />
           </div>
         </>
       )}
       {page === "admin" && (
-        <>
-          <div className="stats">
-            {["브랜드", "스튜디오", "구독 중지", "진행 중"].map((l, i) => (
-              <button
-                key={i}
-                onClick={() =>
-                  i === 3
-                    ? document.getElementById("summary")?.scrollIntoView()
-                    : (search(""),
-                      filter(["brand", "studio", "paused"][i]),
-                      go("members"))
-                }
-              >
-                <span>{l}</span>
-                <b>
-                  {i === 3
-                    ? data.summary.filter(
-                        (j) => !["거절", "완료", "철회"].includes(j.status),
-                      ).length
-                    : data.users.filter((a) =>
-                        i === 2 ? !a.active : labels[a.role] === l,
-                      ).length}
-                </b>
-              </button>
-            ))}
-          </div>
-          <Metrics users={data.users} go={go} />
-          <h3>기업 도입문의</h3>
-          <div className="panel">
-            {data.inquiries?.length
-              ? data.inquiries.map((q) => (
-                  <details key={q.id}>
-                    <summary>
-                      {q.company} · {q.created} UTC
-                    </summary>
-                    <p>{q.email}</p>
-                    <p>{q.message}</p>
-                  </details>
-                ))
-              : "접수된 문의가 없습니다."}
-          </div>
-          <h3 id="summary">프로젝트 현황</h3>
-          <div className="panel">
-            {data.summary.map((j) => (
-              <p key={j.id}>
-                의뢰 #{j.id} · {account(j.brand)} → {account(j.studio)} ·{" "}
-                {j.status}
-              </p>
-            ))}
-            {!data.summary.length && "의뢰가 없습니다."}
-          </div>
-        </>
+        <AdminDashboard
+          data={data}
+          scope={scope}
+          key={scope}
+          members={showMembers}
+          review={() => go("reviews")}
+          audit={() => go("audit")}
+        />
       )}
-      {page === "audit" &&
-        (!data.logs.length ? (
-          <p>기록된 변경 없음</p>
-        ) : (
-          data.logs.map((l, i) => <p key={i}>{l}</p>)
-        ))}
+      {page === "audit" && <AuditList logs={data.logs} />}
     </section>
   );
 }

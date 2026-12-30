@@ -150,13 +150,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             ],
         )
         data["summary"] = [
-            dict(
-                id=r["id"],
-                status=decode(r["doc"])["status"],
-                brand=r["brand"],
-                studio=r["studio"],
-            )
-            for r in db.execute("SELECT * FROM jobs")
+            operations.project_summary(r)
+            for r in db.execute("SELECT id,brand,studio,doc FROM jobs ORDER BY id DESC")
         ]
     elif u:
         for row in db.execute(

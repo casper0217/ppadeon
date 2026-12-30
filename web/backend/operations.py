@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timezone
 
 from . import cloud
-from .core import DEMO, check, is_qa, locked, positive_id, public, require, string
+from .core import DEMO, check, decode, is_qa, locked, positive_id, public, require, string
 
 
 def review_enabled():
@@ -66,6 +66,21 @@ def member_list(db, users):
             )
         )
     return result
+
+
+def project_summary(row):
+    """Expose only the administrative tracking fields, never messages or files."""
+    job = decode(row["doc"])
+    state = job["status"]
+    quotes = job.get("quotes") or []
+    confirmed = bool(quotes) and state not in {
+        "견적 요청", "재견적 요청", "견적 검토", "철회", "거절",
+    }
+    due = quotes[-1].get("due") if confirmed else None
+    if not isinstance(due, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", due):
+        due = None
+    return dict(id=row["id"], brand=row["brand"], studio=row["studio"],
+                status=state, due=due)
 
 
 def audit(db, admin, message):
