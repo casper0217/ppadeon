@@ -85,7 +85,7 @@ const shots = [
   ["A07_04_styled", "크림 스니커즈"],
   ["P01_05_campaign", "새틴 파자마"],
 ] as const;
-export function Editorial({ go }) {
+export function Editorial() {
   const [selected, pick] = useState(0);
   return (
     <>
@@ -119,28 +119,6 @@ export function Editorial({ go }) {
           </button>
           <img src={photo(shots[selected][0])} alt={shots[selected][1]} />
         </dialog>
-      </section>
-      <section className="steps">
-        <div className="between">
-          <h2>촬영 진행 순서</h2>
-          <button onClick={() => go("guide")}>
-            이용 가이드 <ArrowUpRight size={16} />
-          </button>
-        </div>
-        <ol>
-          {[
-            "촬영 의뢰",
-            "견적·일정 확정",
-            "샘플 승인",
-            "본 촬영·검수",
-            "최종 납품",
-          ].map((t, i) => (
-            <li key={t}>
-              <small>0{i + 1}</small>
-              {t}
-            </li>
-          ))}
-        </ol>
       </section>
     </>
   );

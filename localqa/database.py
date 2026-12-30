@@ -174,7 +174,7 @@ def migrate():
 
 
 def reset_sequences(db):
-    for name in ("users", "jobs", "logs", "inquiries", "questions", "chat_turns"):
+    for name in ("users", "jobs", "logs", "inquiries", "questions", "chat_turns", "project_messages"):
         db.execute(
             sql.SQL(
                 "SELECT setval(%s::regclass,coalesce(max(id),1),count(*)>0) FROM ppadeon.{}"
@@ -230,6 +230,7 @@ def import_sqlite(path):
             "users",
             "companies",
             "jobs",
+            "project_messages",
             "photos",
             "bookmarks",
             "logs",
@@ -237,6 +238,10 @@ def import_sqlite(path):
             "inquiries",
             "support_request_receipts",
         ):
+            if name == "project_messages" and not snapshot.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+            ).fetchone():
+                continue
             cur = snapshot.execute("SELECT * FROM " + name)
             cols = [c[0] for c in cur.description]
             stmt = sql.SQL(

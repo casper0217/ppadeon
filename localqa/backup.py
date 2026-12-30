@@ -18,6 +18,7 @@ TABLES = (
     "companies",
     "social_accounts",
     "jobs",
+    "project_messages",
     "photos",
     "bookmarks",
     "logs",

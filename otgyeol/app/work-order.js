@@ -54,7 +54,7 @@ orderInput.addEventListener("change", async () => {
 
   const stage = order.stage === "main" ? "본 촬영" : "수정 요청";
   orderStatus.textContent = `프로젝트 ${order.projectId} · ${stage} · 작업지시 버전 ${order.revision}`;
-  sampleStatus.textContent = `샘플 버전 ${order.approvedSample.version} · ${order.approvedSample.id}`;
+  sampleStatus.textContent = `테스트 촬영본 버전 ${order.approvedSample.version} · ${order.approvedSample.id}`;
   document.querySelector("#criteria").textContent = order.criteria?.notes ?? "";
   products.replaceChildren();
   for (const product of order.products) {
@@ -81,7 +81,7 @@ sampleInput.addEventListener("change", async () => {
   const dot = sample.id.lastIndexOf(".");
   const name = file.name.replace(/ \(\d+\)(?=\.(jpg|png)$)/, "");
   if (name !== sample.id) {
-    sampleStatus.textContent = `작업지시의 승인 샘플과 파일명이 다릅니다. ${sample.id} 파일을 선택해 주세요.`;
+    sampleStatus.textContent = `작업지시의 승인 테스트 촬영본과 파일명이 다릅니다. ${sample.id} 파일을 선택해 주세요.`;
     return;
   }
   const url = URL.createObjectURL(file);
@@ -92,11 +92,11 @@ sampleInput.addEventListener("change", async () => {
   } catch {
     if (sampleUrl === url) {
       clearSample();
-      sampleStatus.textContent = "샘플 이미지를 열 수 없습니다. 승인 샘플을 다시 받아 주세요.";
+      sampleStatus.textContent = "테스트 촬영본을 열 수 없습니다. 승인 테스트 촬영본을 다시 받아 주세요.";
     }
     return;
   }
   if (sampleUrl !== url) return;
   sampleImage.hidden = false;
-  sampleStatus.textContent = `승인 샘플 버전 ${sample.version}`;
+  sampleStatus.textContent = `승인 테스트 촬영본 버전 ${sample.version}`;
 });

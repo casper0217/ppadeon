@@ -199,7 +199,7 @@ def project(req, db, job_id, revision, lock=False):
         and not any(doc["files"])
         and doc["samples"]
         and doc["samples"][-1].get("result") == "샘플 승인",
-        "샘플 승인 후 본 촬영 단계에서 ZIP 납품을 시작할 수 있습니다.",
+        "테스트 촬영 승인 후 본 촬영 단계에서 ZIP 납품을 시작할 수 있습니다.",
         409,
     )
     require(len(packages) < 10, "프로젝트별 ZIP 10회 한도에 도달했습니다.", 409)

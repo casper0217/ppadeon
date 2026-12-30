@@ -86,6 +86,14 @@ def init():
         CREATE TABLE IF NOT EXISTS support_request_receipts(brand_id INTEGER NOT NULL, request_id TEXT NOT NULL, payload_digest TEXT NOT NULL, PRIMARY KEY(brand_id,request_id));
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
+        CREATE TABLE IF NOT EXISTS project_messages(
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+            sender INTEGER NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
+            body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000), sent_at REAL NOT NULL,
+            seen INTEGER NOT NULL DEFAULT 0 CHECK(seen IN (0,1)), UNIQUE(job_id,sender,request_id));
+        CREATE INDEX IF NOT EXISTS messages_by_job ON project_messages(job_id,id);
+        CREATE INDEX IF NOT EXISTS unseen_by_job ON project_messages(job_id,sender) WHERE seen=0;
+        CREATE INDEX IF NOT EXISTS messages_by_sender ON project_messages(sender,sent_at);
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, msg TEXT);
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER, content_digest TEXT);
         """)

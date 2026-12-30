@@ -74,7 +74,7 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
                 "action": "new",
                 "studio": 1,
                 "title": title,
-                "budget": "협의",
+                "budget": "500000",
                 "criteria": "흰 배경",
                 **dates,
                 "products": [
@@ -129,7 +129,6 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
         studio,
         "quote",
         **dates,
-        valid=today,
         arrival=today,
         reply=today,
         testCost=0,
@@ -146,6 +145,8 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     assert brand_a.get(sample).status_code == 403
     act(studio, "sample", photo=sample)
     act(brand_a, "accept")
+    act(studio, "proposeSchedule", shoot=today, due=today)
+    act(brand_a, "confirmSchedule")
     act(studio, "start")
     delivery = upload("blue")
     assert brand_a.get(delivery).status_code == 403
@@ -179,9 +180,11 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     admin_state = state(admin)
     assert {"users", "companies", "logs", "inquiries", "summary"} <= admin_state.keys()
     assert all(
-        set(item) == {"id", "status", "brand", "studio"}
+        set(item) == {"id", "status", "brand", "studio", "due"}
+        and (item["due"] is None or date.fromisoformat(item["due"]))
         for item in admin_state["summary"]
     )
+    assert all(title not in str(admin_state["summary"]) for title in titles)
     assert any("제품 반환 문의" in item["message"] for item in admin_state["inquiries"])
     for account in (brand_b, other_studio, guest):
         assert {"inquiries", "summary", "logs"}.isdisjoint(state(account))
@@ -396,7 +399,7 @@ def test_studio_bookmarks_and_views(env):
         action="new",
         studio=1,
         title="제품",
-        budget="협의",
+        budget="500000",
         sample=today,
         shoot=today,
         due=today,

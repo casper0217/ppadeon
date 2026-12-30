@@ -1,3 +1,4 @@
+import { testCopy } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import { Headset, History, Send, X } from "lucide-react";
 import lensIcon from "./chatbot-lens.webp";
@@ -76,6 +77,10 @@ export default function BrandChatbot({
   const [pendingRequests, setPendingRequests] = useState<string[]>([]);
   const [allowNewQuestion, setAllowNewQuestion] = useState(false);
   const pendingRecovery = pendingRequests.length > 0;
+  // Once the last retry resolves, a later request in another tab needs its own notice.
+  useEffect(() => {
+    if (!pendingRecovery) setAllowNewQuestion(false);
+  }, [pendingRecovery]);
   const [supportOpen, setSupportOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState("");
@@ -463,7 +468,7 @@ export default function BrandChatbot({
                       } catch {}
                       return safe ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>;
                     },
-                  }}>{message.content}</ReactMarkdown>
+                  }}>{testCopy(message.content)}</ReactMarkdown>
                 </div>
               ) : <p>{message.content}</p>}
             </div>
@@ -515,7 +520,7 @@ export default function BrandChatbot({
                     : works[0];
                   if (work) return (
                     <button type="button" className="chatbotStudioCard" key={studio.id}
-                      aria-label={action.label} onClick={() => runAction(action, message)}
+                      aria-label={testCopy(action.label)} onClick={() => runAction(action, message)}
                       disabled={busy || deletingId !== null}>
                       <img src={work.src} alt={work.note} />
                       <span><strong>{studio.name}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
@@ -530,7 +535,7 @@ export default function BrandChatbot({
                     onClick={() => runAction(action, message)}
                     disabled={busy || deletingId !== null}
                   >
-                    {action.label}
+                    {testCopy(action.label)}
                   </button>
                   );
                 })}

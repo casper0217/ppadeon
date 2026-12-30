@@ -9,6 +9,29 @@ from test_policy import env  # noqa: F401 - registers the shared pytest fixture
 pytestmark = pytest.mark.usefixtures("env")
 
 
+def test_local_team_pair_is_a_suggestion_only_for_active_qa(monkeypatch):
+    from backend import cloud, operations
+
+    monkeypatch.setattr(cloud, "LOCAL_POSTGRES", True)
+    brand = dict(id=7, role="brand", email="team-brand01@qa.ppadeon.example",
+                 name="Buyer", active=1, is_qa=1)
+    studio = dict(id=9, role="studio", email="team-studio01@qa.ppadeon.example",
+                  name="Photo", active=1, is_qa=1, review_status="approved",
+                  profile='{"cover":"image"}')
+    partner = operations.qa_partner
+    assert partner(brand, [studio]) == dict(number="01", name="Photo", id=9)
+    assert partner(studio, [brand]) == dict(number="01", name="Buyer")
+    for change in [dict(active=0), dict(is_qa=0), dict(role="brand"), dict(profile="{}"),
+                   dict(review_status="pending"), dict(email="team-studio02@qa.ppadeon.example")]:
+        assert partner(brand, [{**studio, **change}]) == dict(number="01")
+    for change in [dict(active=0), dict(is_qa=0), dict(role="admin"),
+                   dict(email="brand01@qa.ppadeon.example")]:
+        assert partner({**brand, **change}, [studio]) is None
+    assert partner(None, [studio]) is None
+    monkeypatch.setattr(cloud, "LOCAL_POSTGRES", False)
+    assert partner(brand, [studio]) is None
+
+
 def test_local_database_does_not_change_file_storage(monkeypatch):
     from backend import chatbot, cloud
 
@@ -60,8 +83,9 @@ def test_extra_studio_credentials_are_local_only(monkeypatch):
         return {"email": f"studio{n:02}@qa.ppadeon.example", "role": "studio", "is_qa": 1, "pw": "hash"}
 
     monkeypatch.setattr(cloud, "LOCAL_POSTGRES", True)
-    assert all(operations.qa_login(studio(n)) for n in range(1, 41))
-    assert not operations.qa_login(studio(41))
+    assert all(operations.qa_login(studio(n)) for n in range(1, 47))
+    assert not operations.qa_login(studio(47))
+    assert not operations.qa_login({**studio(46), "is_qa": 0})
     assert not operations.qa_login({**studio(21), "is_qa": 0})
     monkeypatch.setattr(cloud, "LOCAL_POSTGRES", False)
     assert not operations.qa_login(studio(21))
