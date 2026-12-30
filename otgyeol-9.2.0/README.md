@@ -2,6 +2,8 @@
 
 [실행용 ZIP 다운로드](https://github.com/casper0217/ppadeon/releases/download/otgyeol-v9.2.1/Otgyeol-9.2.1-Setup-x64.zip) · [릴리스와 SHA-256](https://github.com/casper0217/ppadeon/releases/tag/otgyeol-v9.2.1)
 
+[검수 개발 전 편집 현황과 업데이트 일정](옷결_이미지_현황과_검수_일정.md) · 이 브랜치의 추가 변경은 위 9.2.1 설치 ZIP에 포함되지 않습니다.
+
 ## 처음 실행하기
 
 1. Windows 10 또는 11 64비트 PC에 여유 공간을 6GB 이상 확보합니다. 작업 사진과 결과물은 별도 공간이 필요합니다.

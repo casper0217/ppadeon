@@ -103,7 +103,7 @@ def commit(root,item,image,export):
         try:folder.rmdir()
         except OSError:pass
 
-def inspect(root,src,item,flags,retry,export,log,curve_main=None):
+def inspect(root,src,item,flags,retry,export,log,curve_main=None,matte=None):
     path=qa.inside(root,item['outputs']['png']['path'])
     with Image.open(path) as saved:
         initial=saved.convert('RGBA')
@@ -135,7 +135,10 @@ def inspect(root,src,item,flags,retry,export,log,curve_main=None):
         import studio6
         if item['row'][0].endswith(('패딩','청재킷','상의')):
             image=studio6.recover(image,src,item)
-        image=studio6.run(image,item)
+        if item.get('pre_symmetry'):
+            item['studio6']=dict(events=['누끼 전 대칭 유지'],warnings=[])
+        else:
+            image=studio6.run(image,item)
         if item.get('edge_retry'):
             item['studio6']['warnings'].append('소매 재분리 확인' if item['edge_retry']['accepted'] else '소매 경계 불규칙 · 직접 확인')
         notes.extend(item['studio6']['events'])
@@ -144,11 +147,42 @@ def inspect(root,src,item,flags,retry,export,log,curve_main=None):
         if shaped is not image:
             notes.append('메인 누끼 곡선 보정')
             image=shaped
+    if matte is not None and item['row'][2] in ('정면','후면') and '--baseline' not in flags:
+        if item['row'][0].endswith('상의') and item['row'][2]=='정면':
+            try:
+                import hanger_stage
+                image,tail_note=hanger_stage.tail(image)
+                if tail_note:
+                    notes.append(tail_note)
+                    item['review66']['events'].append(tail_note)
+                    log(tail_note+' '+src.name)
+            except Exception as exc:log('뒷밑단 보류 · '+str(exc)[:90])
+        import detail_check
+        try:
+            if item.get('pre_symmetry'):
+                image=detail_check.test_candidate(src,image,item,matte)
+                report=item['detail_review']
+                if report['events']:
+                    notes.extend(report['events'])
+                    item['review66']['events'].extend(report['events'])
+                log('디테일 검수 · '+report['status']+' · '+src.name)
+            else:
+                item['detail_review']=dict(status='정렬 미확인 · 복원 보류')
+        except Exception as exc:
+            item['detail_review']=dict(status='판정 불가',warnings=['디테일 대조 오류 · '+type(exc).__name__])
+            log('디테일 대조 보류 · '+str(exc)[:120])
     if image is not initial:
         directory=control6.folder(root,src)
         directory.mkdir(exist_ok=True,parents=True)
         initial.save(directory/'최초.png',compress_level=1)
-        commit(root,item,image,export)
+        try:
+            commit(root,item,image,export)
+        except Exception:
+            detail=item.get('detail_review',{})
+            if detail.get('events'):
+                detail.update(status='저장 실패',events=[],warnings=['디테일 복원 저장 실패'])
+                for candidate in detail.get('comparison',[]):candidate['adopted']=False
+            raise
         item['review66']['changed']=True
         with Image.open(path) as saved:
             if item['row'][0].endswith('상의') and sleeve_regions(src,saved,item.get('studio6',{}).get('transform'))[0]:

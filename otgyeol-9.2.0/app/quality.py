@@ -74,6 +74,8 @@ def collect(root,items,dest):
 def final_review(root,items,log):
     import qa
     log('최종 검수 · 저장 파일과 제품 분류 확인 중')
+    import garment_profile
+    garment_profile.group_checks(items)
     groups={}
     for i in items:groups.setdefault(i['row'][0],[]).append(i)
     for group,rows in groups.items():
@@ -99,6 +101,7 @@ def final_review(root,items,log):
                             if '복원부 확인' in i.get('note',''):reasons.append('복원부 확대 확인')
                         if ext=='png':
                             with Image.open(p) as im:
+                                reasons.extend(garment_profile.review(i,im))
                                 reasons.extend(inspect(im,i.get('note','')))
                                 if group.endswith('_상의') and i['row'][2] in ('정면','후면'):
                                     import inspection68
@@ -119,6 +122,8 @@ def final_review(root,items,log):
                                 except Exception as e:reasons.append('검수표시 오류 '+str(e)[:60])
                     except Exception:reasons.append(ext+' 최종 검사 실패')
             elif state!='분류만':reasons.append('미완료')
+            reasons.extend(i.get('detail_review',{}).get('warnings',[]))
+            reasons.extend(i.get('garment',{}).get('pair_alerts',[]))
             reversible=any(q.get('classification_decision')=='리버서블' for q in rows)
             expected=2 if reversible else 1
             if roles.count('정면')!=expected or roles.count('후면')!=expected:reasons.append('리버서블 양면 구성 확인' if reversible else '정후면 구성 확인')

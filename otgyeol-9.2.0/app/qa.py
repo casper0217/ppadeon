@@ -122,12 +122,19 @@ class Audit:
     def finish(self,log):
         import io,html
         import quality
+        import garment_profile
+        def write_analysis():
+            try:garment_profile.report(self.root,self.data['items'])
+            except OSError as exc:log('의류분석.csv 저장 보류 · '+str(exc))
+            else:log('원본 분석 기록 · 의류분석.csv')
         if self.data.get('skip_review'):
+            write_analysis()
             self.save()
             counts=Counter(i['row'][3] for i in self.data['items'])
             log(f"작업 요약 · 파일 저장 {counts['성공']} · 검수 제외 · 처리 실패 {sum(counts[k] for k in ['실패','부분 성공','중단'])}")
             return
         quality.final_review(self.root,self.data['items'],log)
+        write_analysis()
         api_counts=Counter()
         for i in self.data['items']:
             review=i.get('api_review')

@@ -147,7 +147,7 @@ def color(c):
 
 import backend
 
-def extract(src, predict=None, closeup=False, skip_fit=0, role=None):
+def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=None):
     with Image.open(src) as raw:
         if raw.width*raw.height>65000000:raise ValueError('사진 크기 초과')
         icc=raw.info.get('icc_profile')
@@ -159,9 +159,28 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None):
     except Exception:shot=None
     kind=shot[0] if shot else None
     fit_note=''
-    if '--shape-fit' in sys.argv and kind and kind!='vest' and not closeup and skip_fit<2 and not control6.protect(image.convert('RGBA')):
+    early=role in ('정면','후면') and not closeup and '--baseline' not in sys.argv and '--shape-fit' in sys.argv and not skip_fit
+    if early:
+        import pre_sym
+        try:
+            original_image=image
+            image,fit_note=pre_sym.fit(image,kind,getattr(backend,'strength',1.),role)
+            if image is original_image:fit_note='선대칭 보류 · '+fit_note
+            del original_image
+        except Exception as exc:
+            image=original_image
+            fit_note='선대칭 보류 · '+str(exc)[:120]
+        if aligned is not None and fit_note.startswith('원본 선대칭'):aligned(image,fit_note)
+    elif not skip_fit and not closeup and role is None and '--shape-fit' in sys.argv and kind and kind!='vest' and not control6.protect(image.convert('RGBA')):
         import shape_fit
-        image,fit_note=shape_fit.fit(image,getattr(backend,'strength',1.),skip_fit==1)
+        image,fit_note=shape_fit.fit(image,getattr(backend,'strength',1.),False)
+    hanger_note=''
+    if early and fit_note.startswith('원본 선대칭'):
+        try:
+            import hanger_stage
+            image,hanger_note=hanger_stage.prepare(image,kind)
+        except Exception as exc:
+            hanger_note='옷걸이 선처리 보류 · '+str(exc)[:80]
     rgb=np.asarray(image)
     alpha=(predict or backend.predict)(rgb)
     if alpha.shape!=rgb.shape[:2] or not np.isfinite(alpha).all():
@@ -181,12 +200,14 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None):
     del alpha
     if mask.getextrema()[0]>64 or mask.getextrema()[1]<192:
         raise ValueError('분리 신뢰도 확인')
-    note='AI 원본 유지'
+    note=hanger_note or 'AI 원본 유지'
     # Only the wooden hanger and verified clamp area may override AI.
     w,h=image.size
     small=image.resize((1200,round(h*1200/w)),Image.Resampling.LANCZOS)
     wood=None if closeup else studio.hanger(np.asarray(small))
-    if wood:
+    if hanger_note.startswith('누끼 전 집게'):
+        wood=True
+    if wood and wood is not True:
         note='옷걸이·집게 확인 필요 · AI 원본 유지'
         try:
             pic,a,kind,wood=studio.segment(image)
@@ -280,7 +301,7 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None):
             if kind in ('top','long'):
                 import shoulder
                 note+=shoulder.tag(image,rgb)
-            if kind=='bottom' and '집게 2곳 보정' in note:
+            if kind=='bottom' and '집게 2곳 보정' in note and not hanger_note.startswith('누끼 전 집게'):
                 try:
                     import detail832
                     image,changed=detail832.waist(image,rgb,patches)
@@ -291,6 +312,12 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None):
             import trim696
             note+=trim696.preserve(image,kind)
             import views
+            if early:
+                if fit_note.startswith('원본 선대칭'):
+                    from soft_edge import soften
+                    adjusted=soften(image)
+                    if adjusted is not None:image=adjusted
+                return image,note
             protect,ref,box,decision=views.choose(np.asarray(image.getchannel('A').resize((500,750)))>130,role)
             note+=decision
             if control6.protect(image) or not kind or fit_note.startswith('형태 보정'):
@@ -391,6 +418,9 @@ class Session:
         else:role='세부'
         if role!='확인' and hasattr(self,'ai84'):
             f=self.ai84.check(p,f,self.flags)
+        if role!='확인' and not tag:
+            import garment_profile
+            f=garment_profile.reconcile(self,p,f,classify=False)
         if tag and f is None:
             self.hold_tag(p,tag)
             return
@@ -557,6 +587,8 @@ class Session:
         copies=[]
         for i,(p,role) in enumerate(rows,start):
             row=self.qa.add(folder,p,role,getattr(self,'flags',{}).get(p,'') or ('분류 확인' if role=='확인' or (self.anchor is None and not hasattr(self,'manual_name')) else ''))
+            import garment_profile
+            garment_profile.attach(self,p,self.qa.data['items'][-1],role)
             if p in getattr(self,'decisions',{}):
                 self.qa.data['items'][-1]['classification_decision']=self.decisions[p]
             dest=folder/'원본'/p.name
@@ -732,6 +764,17 @@ class Session:
             started=time.perf_counter()
             cpu=time.process_time()
             im=None
+            reference=src
+            temp_ref=None
+            def remember(photo,message):
+                nonlocal reference,temp_ref
+                import uuid
+                dest=self.root/'편집기록'/src.parent.parent.name/('.guide-'+uuid.uuid4().hex)/(src.stem+'.png')
+                dest.parent.mkdir(parents=True)
+                temp_ref=dest
+                photo.save(dest,compress_level=1)
+                reference=dest
+                self.log(src.name+' · '+message+' · 누끼 시작')
             try:
                 self.log('누끼 작업 중 '+src.name)
                 dst.parent.mkdir(exist_ok=True)
@@ -766,17 +809,21 @@ class Session:
                     if qa.digest(qa.inside(self.root,outputs['png']['path']))!=outputs['png']['sha256']:
                         raise ValueError('기존 PNG 변경 감지 · PSD 재생성 중지')
                 else:
-                    im,notes=extract(src,predictor,item['row'][2] in ('세부','확인'),role=item['row'][2])
+                    im,notes=extract(src,predictor,item['row'][2] in ('세부','확인'),role=item['row'][2],aligned=remember)
+                    item['pre_symmetry']=reference!=src
+                    item['hanger_prepared']='누끼 전 ' in notes
+                    if item['hanger_prepared']:self.log('옷걸이 선처리 완료 · '+src.name)
+                    if '선대칭 보류' in notes:self.log(src.name+' · '+notes)
                 skip=self.qa.data.get("skip_review",False)
                 item.pop('inspection_error',None)
                 if not skip and not item['timing'].get('cached_png') and item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
                     import restore
                     try:
                         import recheck
-                        im,notes=recheck.run(im,src,self.root,notes,sys.argv)
+                        im,notes=recheck.run(im,reference,self.root,notes,sys.argv)
                         if '--pins' in sys.argv and '마네킹 경계' not in notes:
                             import audit32
-                            im,extra=audit32.repair(self.root,src,im)
+                            im,extra=audit32.repair(self.root,reference,im)
                             notes+=extra
                     except Exception as err:
                         notes+=' · 복원 오류 확인 '+str(err)[:100]
@@ -785,7 +832,7 @@ class Session:
                 if profiles and initial and item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
                     import personal67
                     try:
-                        im,messages=personal67.batch(personal67.HOME,profiles,im,src,item,control6.folder(self.root,src),sys.argv)
+                        im,messages=personal67.batch(personal67.HOME,profiles,im,reference,item,control6.folder(self.root,src),sys.argv)
                     except Exception as exc:
                         messages=['학습 보정 보류 · 복원부 확인 '+str(exc)[:100]]
                     item['personal67']=messages
@@ -794,7 +841,7 @@ class Session:
                     if '--no-fringe' not in sys.argv:
                         im,n=control6.edge(im)
                         if n:notes+=f' · 경계 RGB {n}픽셀'
-                if initial and item['row'][2]=='정면' and '--baseline' not in sys.argv and '마네킹' not in notes:
+                if reference==src and initial and item['row'][2]=='정면' and '--baseline' not in sys.argv and '마네킹' not in notes:
                     try:
                         import fit710
                         im,extra=fit710.apply(im,item['row'][0],sys.argv)
@@ -820,14 +867,14 @@ class Session:
                 if initial and item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv and '--no-fringe' not in sys.argv:
                     try:
                         import edge82
-                        im,extra=edge82.refine(im,src)
+                        im,extra=edge82.refine(im,reference)
                         notes+=extra
                     except Exception as exc:
                         notes+=' · 경계 보정 보류 확인 '+str(exc)[:80]
                 if initial and item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
                     import detail832
                     kind='long' if item['row'][0].endswith('긴옷') else 'bottom' if item['row'][0].endswith('하의') else 'other'
-                    im,extra=detail832.finish(im,src,kind,'--pins' in sys.argv)
+                    im,extra=detail832.finish(im,reference,kind,'--pins' in sys.argv)
                     if kind in ('bottom','long') and '--shape-fit' not in sys.argv and (kind=='long' or '집게 2곳 보정' in notes):
                         try:
                             import fabric901
@@ -850,13 +897,13 @@ class Session:
                             item['repair852']=['민소매 보정 보류']
                         try:
                             import vest853
-                            im,item['repair853']=vest853.run(im,src,'--pins' in sys.argv)
+                            im,item['repair853']=vest853.run(im,reference,'--pins' in sys.argv)
                             if item['repair853']['events']:
                                 self.log('민소매 자동 재작업 · '+' / '.join(item['repair853']['events']))
                         except Exception as exc:
                             self.log('민소매 재작업 보류 · '+type(exc).__name__)
                             item['repair853']=dict(regions=[],warnings=['민소매 재작업 보류'],events=[],issues=[],attempts=0)
-                if '--shape-fit' in sys.argv and item['row'][0].endswith('민소매'):
+                if reference==src and '--shape-fit' in sys.argv and item['row'][0].endswith('민소매'):
                     try:
                         import ribfit
                         fitted=ribfit.fit(im)
@@ -869,7 +916,7 @@ class Session:
                 if initial and item['row'][2] in ('정면','후면') and not item['row'][0].endswith('하의') and '--baseline' not in sys.argv:
                     try:
                         import hanger920
-                        candidate,hr=hanger920.repair(im,item['row'][2]=='정면',src)
+                        candidate,hr=hanger920.repair(im,item['row'][2]=='정면',reference)
                         if hr.get('box'):
                             hanger920.compare(self.root,src,im,candidate,hr)
                             im=candidate
@@ -910,10 +957,10 @@ class Session:
                             import inspection68
                             def retry():
                                 return extract(src,None,False,2,item['row'][2])[0]
-                            im,extra=inspection68.inspect(self.root,src,item,sys.argv,
-                                retry if '--shape-fit' in sys.argv else None,lambda path,ext,img:export(path,ext,img,src),self.log,self.curve_main)
+                            im,extra=inspection68.inspect(self.root,reference,item,sys.argv,
+                                retry if reference==src and '--shape-fit' in sys.argv else None,lambda path,ext,img:export(path,ext,img,src),self.log,self.curve_main if reference==src else None,matte=initial[0])
                             if extra:notes+=' · '+extra
-                            control6.logedit(self.root,src,im,initial.pop(),item)
+                            control6.logedit(self.root,reference,im,initial.pop(),item)
                         elif item['timing'].get('cached_png'):
                             for fmt in qa.FORMATS:
                                 file=qa.inside(self.root,outputs[fmt]['path'])
@@ -1007,6 +1054,11 @@ class Session:
                 item['error']=str(err)[:200]
                 self.log('보정 확인 필요 '+src.name+' '+str(err))
             finally:
+                if temp_ref is not None:
+                    try:
+                        temp_ref.unlink(missing_ok=True)
+                        temp_ref.parent.rmdir()
+                    except OSError:self.log('대칭 임시 파일 정리 확인')
                 if im is not None:im.close()
                 self.progress(result=item['row'][3]=='성공')
                 elapsed=time.perf_counter()-started

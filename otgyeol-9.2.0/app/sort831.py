@@ -35,6 +35,8 @@ def classify(paths,session,analyze,inspect,stop):
             records.append((p,'확인'))
             continue
         if hasattr(session,'ai84') and not tag:shot=session.ai84.check(p,shot,session.flags)
+        import garment_profile
+        shot=garment_profile.reconcile(session,p,shot,tag)
         if shot is not None:
             session.shots[p]=shot
             records.append((p,'전체'))
@@ -126,10 +128,18 @@ def group(records,s):
                 reverse=front and not was_front
                 if front==was_front and k!='bottom':
                     reverse=center_detail(p)>1.5*center_detail(first)+.3
-                if reverse and k!='bottom':
+                profiles=getattr(s,'garments',{})
+                def drawstring(path):
+                    e=profiles.get(path,{}).get('source',{})
+                    return e.get('cord') and e.get('gap')
+                strong_back_first=(k=='bottom' and drawstring(p) and not drawstring(first)
+                                   and profiles.get(first,{}).get('source',{}).get('gap'))
+                if strong_back_first:
+                    s.flags[p]='허리끈 단서로 앞뒤 교환 · 방향 확인'
+                if strong_back_first or (reverse and k!='bottom'):
                     rows=[(q,'후면' if q==first else v) for q,v in rows]
                     role='정면'
-                if front==was_front:
+                if front==was_front and not strong_back_first:
                     s.flags[p]='앞뒤 단서 유사 · 촬영 순서 확인'
             else:
                 if first:

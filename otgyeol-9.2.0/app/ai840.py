@@ -86,6 +86,7 @@ class Classifier:
     def release(self):
         self.models.clear();self.vec.clear()
     def check(self,p,shot,flags):
+        self.last_vote={}
         if not self.models:return shot
         try:
             x=pixels(p)
@@ -101,6 +102,7 @@ class Classifier:
             if len(self.vec)>1024:self.vec.pop(next(iter(self.vec)))
             if not votes:return shot
             full=sum(r in ('정면','후면') for r in votes)/len(votes)
+            self.last_vote={'full_ratio':round(full,3),'votes':len(votes)}
             # Reference set lacks sleeveless tops. Never demote these by similarity.
             if shot is not None and shot[0]!='vest' and full<=.17 and len(votes)>=3 and score[top[-1]]>.78 and __import__('sort831').framing(p)[1]>.15:
                 flags[p]='AI 확대컷 의심 · 전체 여부 확인'
@@ -110,6 +112,7 @@ class Classifier:
                 flags[p]='AI와 윤곽 판정 다름 · 전체컷 확인'
                 if self.qwen:
                     decision=self.ask(p)
+                    self.last_vote['decision']=decision
                     if decision=='DETAIL':return None
                     if decision in ('FRONT','BACK') and shot is not None:
                         return shot[0],shot[1],decision=='FRONT'

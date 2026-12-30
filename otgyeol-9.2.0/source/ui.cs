@@ -224,7 +224,7 @@ class Tether:Form {
   add(new Label(),"옷결   /   촬영 및 일괄 분류",24,19,336,42).Font=new Font(Font.FontFamily,18,FontStyle.Bold);
   fabric=(CheckBox)add(new CheckBox(),"목 원단 후보·옷걸이 재검사",26,574,310,32);fabric.Checked=true;
   mirror=(CheckBox)add(new CheckBox(),"어깨 교정 · 비대칭 디자인 보호",345,574,390,32);mirror.Checked=true;
-  pins=(CheckBox)add(new CheckBox(),"핀 자동 삭제 (선택)",26,61,242,32);pins.Checked=true; add(level,"",425,62,102,32);level.DropDownStyle=ComboBoxStyle.DropDownList;level.Items.AddRange(new object[]{"약","중","강"});level.SelectedIndex=1; shape=(CheckBox)add(new CheckBox(),"추가 형태 보정",271,61,148,32);shape.CheckedChanged+=(o,e)=>level.Enabled=shape.Checked&&shape.Enabled; add(speed,"",540,62,192,32); speed.DropDownStyle=ComboBoxStyle.DropDownList; speed.Items.AddRange(new object[]{"자동 (촬영 감지)","촬영 우선","균형","고속 편집"});speed.SelectedIndex=0;
+  pins=(CheckBox)add(new CheckBox(),"핀 자동 삭제 (선택)",26,61,242,32);pins.Checked=true; add(level,"",425,62,102,32);level.DropDownStyle=ComboBoxStyle.DropDownList;level.Items.AddRange(new object[]{"약","중","강"});level.SelectedIndex=1; shape=(CheckBox)add(new CheckBox(),"누끼 전 대칭",271,61,148,32);shape.Checked=true;shape.CheckedChanged+=(o,e)=>level.Enabled=shape.Checked&&shape.Enabled; add(speed,"",540,62,192,32); speed.DropDownStyle=ComboBoxStyle.DropDownList; speed.Items.AddRange(new object[]{"자동 (촬영 감지)","촬영 우선","균형","고속 편집"});speed.SelectedIndex=0;
   sourceLabel=(Label)add(new Label(),"촬영 폴더",26,113,95,30);
   targetLabel=(Label)add(new Label(),"결과 폴더",26,161,95,30);
   input=(TextBox)add(new TextBox(),"",124,110,496,32);
