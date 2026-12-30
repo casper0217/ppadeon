@@ -76,13 +76,13 @@ export default function Inspection({
             value={compare}
             onChange={(e) => mode(e.target.value)}
           >
-            <option value="sample">승인 샘플 비교</option>
+            <option value="sample">승인 테스트 촬영본 비교</option>
             <option value="old">직전 버전 비교</option>
           </select>
         )}
       </div>
       <div className="compare">
-        {prior && picture(prior, prior === sample ? "승인 샘플" : "이전 버전")}
+        {prior && picture(prior, prior === sample ? "승인 테스트 촬영본" : "이전 버전")}
         {picture(file, "제출본 v" + versions.length)}
       </div>
       <p>

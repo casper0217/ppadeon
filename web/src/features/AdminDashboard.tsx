@@ -1,3 +1,4 @@
+import { displayStage } from "../components/fields";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -38,11 +39,11 @@ type Row = Summary & { buyer: string; supplier: string; left: number | null };
 const stages = [
   ["견적 협의", "견적 요청", "재견적 요청", "견적 검토"],
   ["제품 전달", "제품 전달 대기", "제품 수령 대기"],
-  ["샘플 테스트", "샘플 촬영", "샘플 수정", "샘플 검토", "샘플 승인"],
-  ["본 촬영", "본 촬영"],
-  ["납품 검수", "납품 검수", "수정 요청"],
+  ["테스트 촬영", "샘플 촬영", "샘플 수정", "샘플 검토", "샘플 승인"],
+  ["본 촬영", "일정 검토", "일정 확정", "본 촬영"],
+  ["납품 검수", "납품 검수", "수정 요청", "수정비 협의", "수정비 검토"],
   ["완료", "완료"],
-  ["거절 · 철회", "거절", "철회"],
+  ["반려 · 철회", "거절", "철회"],
 ];
 export function inScope(user: Member, scope: string) {
   if (!user || !["brand", "studio"].includes(user.role)) return false;
@@ -120,7 +121,7 @@ function exportRows(rows: Row[], today: string) {
       j.id,
       j.buyer,
       j.supplier,
-      j.status,
+      displayStage(j.status),
       j.due,
       dueLabel(j.left),
     ]),
@@ -218,7 +219,7 @@ export default function AdminDashboard({
               : inStage(j, +group))) &&
         (/^#\d+$/.test(term)
           ? term === "#" + j.id
-          : [j.buyer, j.supplier, j.status, "#" + j.id]
+          : [j.buyer, j.supplier, displayStage(j.status), "#" + j.id]
               .join(" ")
               .toLowerCase()
               .includes(term)),
@@ -397,7 +398,7 @@ export default function AdminDashboard({
                           : "")
                   }
                 >
-                  {j.status}
+                  {displayStage(j.status)}
                 </span>
                 <div className={urgent(j) ? "adUrgent" : ""}>
                   {j.left !== null && <small>{dueLabel(j.left)}</small>}

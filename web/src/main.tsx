@@ -1,3 +1,4 @@
+import { displayStage } from "./components/fields";
 import ShootingGuide from "./features/ShootingGuide";
 import { Business } from "./features/Business";
 import Access from "./features/Access";
@@ -711,7 +712,7 @@ function App() {
                       onClick={() => go(u.role, e.id)}
                     >
                       <b>
-                        {e.title} · {e.status}
+                        {e.title} · {displayStage(e.status)}
                       </b>
                       <span>{e.note}</span>
                       <small>

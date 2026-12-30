@@ -261,9 +261,9 @@ try {
   await button("프로젝트 상태 보기").click();
   await chat.getByText("프로젝트 상태가 바뀌었어요. 최신 안내를 확인해 주세요.").waitFor();
   assert.equal(await button("프로젝트 상태 보기").count(), 0);
-  await button("샘플 검수로 이동").click();
+  await button("테스트 촬영본 검수로 이동").click();
   await page.waitForURL("**/brand#" + jobId);
-  await page.getByRole("button", { name: "샘플 승인", exact: true }).waitFor();
+  await page.getByRole("button", { name: "테스트 촬영 승인", exact: true }).waitFor();
 
   await open.click();
   await chooseQuick(quickQuestions[2]);
@@ -277,9 +277,9 @@ try {
   };
   await toggleBrand(1);
   try {
-    await button("샘플 검수로 이동").click();
+    await button("테스트 촬영본 검수로 이동").click();
     await chat.getByText("이 프로젝트는 현재 열 수 없어요.", { exact: true }).waitFor();
-    assert.equal(await button("샘플 검수로 이동").count(), 0);
+    assert.equal(await button("테스트 촬영본 검수로 이동").count(), 0);
   } finally {
     await toggleBrand(0);
   }
@@ -311,7 +311,7 @@ try {
     assert.equal(quick.actions[0].jobId, jobId);
     assert.equal(await draftInput.inputValue(), draft);
     if (failure === 504) {
-      await button("샘플 검수로 이동").click();
+      await button("테스트 촬영본 검수로 이동").click();
       await chat.waitFor({ state: "hidden" });
       await open.click();
       assert.equal(await draftInput.inputValue(), draft);

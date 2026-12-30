@@ -102,7 +102,8 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         otherCost=0,
         terms="terms",
     )
-    post(s, "quote", **q)
+    post(s, "quote", 400, **{**q, "otherCost": 5000})
+    post(s, "quote", **{**q, "otherCost": 5000, "otherReason": "합성"})
     post(b, "change", note="변경")
     post(s, "quote", **q)
     post(b, "approve")
@@ -122,6 +123,14 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     toggle(0)
     post(b, "accept")
     assert s.get(work_order).status_code == 409
+    post(s, "start", 403)
+    post(b, "proposeSchedule", 403, shoot=today, due=today)
+    post(s, "proposeSchedule", 400, shoot="2099-12-31", due=today)
+    post(s, "proposeSchedule", shoot=today, due=today)
+    post(s, "confirmSchedule", 403)
+    post(b, "changeSchedule", note="일정 조정")
+    post(s, "proposeSchedule", shoot=today, due=today)
+    post(b, "confirmSchedule")
     post(s, "start")
     response = s.get(work_order)
     delivery_check = "/api/jobs/1/delivery-check"
@@ -243,7 +252,27 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         assert stale.status_code == 400
         assert s.get(work_order).json() == revised_order
     post(s, "deliver", photos={"1": revised_back})
+    assert b.get("/api/state").json()["jobs"][0]["revisionCount"] == 1
+    if structured_cuts:
+        post(b, "reject", index=1, note="추가 편집")
+        post(s, "deliver", 403, photos={"1": revised_back})
+        post(b, "proposeFee", 403, amount=1000, note="보정")
+        post(s, "proposeFee", amount=10000, note="추가 보정")
+        post(s, "approveFee", 403)
+        post(b, "changeFee", note="비용 조정")
+        post(s, "proposeFee", amount=5000, note="추가 보정")
+        post(b, "approveFee", amount=1)
+        revised_back = upload("purple")
+        post(s, "deliver", photos={"1": revised_back})
     post(b, "pass", index=1)
+    settlement = b.get("/api/state").json()["jobs"][0]["settlement"]
+    assert settlement == {"amount": 5006 if structured_cuts else 6, "state": "정산 대기"}
+    post(s, "confirmPaid", 400)
+    post(s, "markPaid", 403)
+    post(b, "markPaid")
+    post(b, "markPaid", 400)
+    post(s, "confirmPaid")
+    assert b.get("/api/state").json()["jobs"][0]["settlement"]["state"] == "정산 완료"
     assert s.get(work_order).status_code == 409
     for account in (s, a, x, client()):
         assert account.get(archive_url).status_code == 403
@@ -254,9 +283,10 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
         archive.headers["content-disposition"] == 'attachment; filename="project-1.zip"'
     )
     with ZipFile(BytesIO(archive.content)) as bundle:
-        assert bundle.namelist() == ["cut-01-v1.png", "cut-02-v2.png"]
+        back_name = "cut-02-v3.png" if structured_cuts else "cut-02-v2.png"
+        assert bundle.namelist() == ["cut-01-v1.png", back_name]
         assert bundle.read("cut-01-v1.png") == b.get(front).content
-        assert bundle.read("cut-02-v2.png") == b.get(revised_back).content
+        assert bundle.read(back_name) == b.get(revised_back).content
     toggle(1)
     assert b.get(archive_url).status_code == 200
     toggle(0)
@@ -264,7 +294,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     post(b, "confirmReturn")
     j = b.get("/api/state").json()["jobs"][0]
     assert j["status"] == "완료" and j["returnState"] == "반환 완료"
-    assert [len(f) for f in j["files"]] == [1, 2]
+    assert [len(f) for f in j["files"]] == [1, 3 if structured_cuts else 2]
     c = client()
     info = dict(
         mode="join",

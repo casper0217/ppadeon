@@ -109,6 +109,8 @@ try {
   await act(studio, "receive");
   await act(studio, "sample", { photo: (await upload("white")).key });
   await act(brand, "accept");
+  await act(studio, "proposeSchedule", { shoot: today, due: today });
+  await act(brand, "confirmSchedule");
   await act(studio, "start");
   const originals = [];
   for (const color of ["blue", "orange", "red", "purple", "black"]) {

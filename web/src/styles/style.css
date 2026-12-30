@@ -1047,3 +1047,27 @@ main section > small {
 .hint {
   margin: 10px 0 0;
 }
+
+.moneyField { min-width: 0; }
+.moneyField [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: -5px 0 14px;
+}
+.moneyField button {
+  background: #edf3fa;
+  color: #294d76;
+  border-radius: 7px;
+  padding: 8px;
+  font-size: 13px;
+}
+.moneyField button:hover { background: #dae7f6; }
+.moneyField button:last-child { background: transparent; color: #53647a; }
+.planSummary { padding: 14px; border-radius: 10px; background: #eef5ff; }
+.planSummary p { margin-bottom: 0; }
+.work .panel { overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  .work .progress { flex-wrap: wrap; }
+  .work .progress span { flex: 1 0 21%; }
+}

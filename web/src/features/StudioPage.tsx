@@ -1,3 +1,4 @@
+import { testCopy } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -35,8 +36,8 @@ const STANDARD_PROCESS = [
   "브랜드가 제품과 필요한 컷, 희망 일정을 적어 의뢰합니다.",
   "스튜디오가 항목별 비용과 일정을 담은 견적을 보냅니다.",
   "견적을 확정하면 제품을 스튜디오로 보냅니다.",
-  "샘플 컷으로 조명과 구도를 확인하고 승인합니다.",
-  "승인된 샘플을 기준으로 본 촬영과 보정을 진행합니다.",
+  "테스트 컷으로 조명과 구도를 확인하고 승인합니다.",
+  "테스트 촬영 승인 후 본 촬영일과 납기를 확정하고 촬영·보정을 진행합니다.",
   "컷별로 검수하고 최종 사진을 내려받습니다.",
 ];
 
@@ -261,7 +262,7 @@ function PriceAndProcess({ studio }) {
         <ol className="studioSteps">
           {(studio.process?.length ? studio.process : STANDARD_PROCESS).map(
             (text) => (
-              <li key={text}>{text}</li>
+              <li key={text}>{testCopy(text)}</li>
             ),
           )}
         </ol>
@@ -476,7 +477,14 @@ export default function StudioPage({
       {tab === "price" && <PriceAndProcess studio={studio} />}
       {tab === "questions" && (
         <section>
-          <h2>문의</h2>
+          <div className="between">
+            <h2>문의</h2>
+            {canRequest && (
+              <button className="soft" onClick={() => request(studio)}>
+                견적 문의 <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
           {talk ? (
             <Questions
               data={talk}

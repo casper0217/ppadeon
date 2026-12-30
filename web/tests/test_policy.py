@@ -146,6 +146,8 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     assert brand_a.get(sample).status_code == 403
     act(studio, "sample", photo=sample)
     act(brand_a, "accept")
+    act(studio, "proposeSchedule", shoot=today, due=today)
+    act(brand_a, "confirmSchedule")
     act(studio, "start")
     delivery = upload("blue")
     assert brand_a.get(delivery).status_code == 403

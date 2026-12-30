@@ -1,3 +1,4 @@
+import { displayStage } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { Operations, channels, stamp } from "./Operations";
@@ -372,7 +373,7 @@ export default function Admin({
                         <span key={j.id}>
                           의뢰 #{j.id} ·{" "}
                           {account(j.brand === a.id ? j.studio : j.brand)} ·{" "}
-                          {j.status}
+                          {displayStage(j.status)}
                         </span>
                       ))}
                     </details>

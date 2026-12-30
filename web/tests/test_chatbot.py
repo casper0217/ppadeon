@@ -9,8 +9,14 @@ def _clients(tmp_path, monkeypatch):
     monkeypatch.setenv("PPA_DATA", str(tmp_path))
     monkeypatch.setenv("PPA_DEMO", "1")
     import server
-    from backend import core
+    from backend import chatbot, core
 
+    # Keep demo requests independent of the developer's real .env and provider keys.
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    for name in ("PPA_ENV_FILE", "PPA_CHATBOT_PROVIDER", "PPA_OLLAMA_MODEL", "MODEL_API_KEY",
+                 "PPA_MUSE_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "PPA_GEMINI_API_KEY",
+                 "OPENAI_API_KEY", "PPA_OPENAI_API_KEY", "SERPAPI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(core, "DATA", tmp_path)
     server.init()
 
@@ -251,7 +257,7 @@ def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("status", "label", "kind"),
     [
-        ("샘플 검토", "샘플 검수로 이동", "sample_review"),
+        ("샘플 검토", "테스트 촬영본 검수로 이동", "sample_review"),
         ("납품 검수", "납품 검수로 이동", "delivery_review"),
         ("완료", "승인본 ZIP 받으러 가기", "approved_zip"),
         ("수정 요청", "프로젝트 상태 보기", "project_status"),
@@ -296,7 +302,7 @@ def test_project_quick_question_has_one_current_action(tmp_path, monkeypatch, st
         assert "촬영 의뢰가 없" in result.json()["answer"]
     else:
         assert action == {"label": label, "page": "brand", "jobId": 1, "projectAction": kind}
-        assert status in result.json()["answer"]
+        assert ("테스트 촬영본 검수" if status == "샘플 검토" else status) in result.json()["answer"]
     if status == "수정 요청":
         assert "스튜디오" in result.json()["answer"]
 

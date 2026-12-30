@@ -238,6 +238,8 @@ def test_cloud(monkeypatch):
     step(b, "accept")
     work_order = f"/api/jobs/{jid}/work-order"
     assert s.get(work_order).status_code == 409
+    step(s, "proposeSchedule", shoot=today, due=today)
+    step(b, "confirmSchedule")
     step(s, "start")
     assert b.get(work_order).status_code == 403
     order = s.get(work_order).json()

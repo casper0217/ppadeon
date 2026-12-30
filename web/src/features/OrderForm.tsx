@@ -62,7 +62,7 @@ export default function OrderForm({
     e.preventDefault();
     if (!quote.shoot) {
       toggle(true);
-      fail("촬영 희망일을 선택하세요.");
+      fail("테스트 촬영 희망일을 선택하세요.");
     } else if (!quote.angles.length) fail("원하는 컷을 한 가지 이상 고르세요.");
     else if (quote.per * quote.items < minimum)
       fail(`이 스튜디오는 ${minimum}컷부터 의뢰할 수 있습니다.`);
@@ -83,7 +83,7 @@ export default function OrderForm({
       </p>
 
       <h3>
-        촬영 희망일 <em>필수</em>
+        테스트 촬영 희망일 <em>필수</em>
       </h3>
       <button
         type="button"
@@ -92,7 +92,7 @@ export default function OrderForm({
         onClick={() => toggle(!calendar)}
       >
         <CalendarDays size={18} />
-        {quote.shoot ? shortDate(quote.shoot) : "촬영 희망일을 선택하세요"}
+        {quote.shoot ? shortDate(quote.shoot) : "테스트 촬영 희망일을 선택하세요"}
       </button>
       {calendar && (
         <ShootCalendar
@@ -114,8 +114,7 @@ export default function OrderForm({
             ))}
           </ol>
           <p className="hint">
-            주말과 공휴일을 뺀 예상일이며, 확정 일정은 견적서에서 안내됩니다.
-            제품이 늦게 도착하면 촬영일도 미뤄질 수 있습니다.
+            주말과 공휴일을 제외한 예상 일정입니다. 테스트 촬영 승인 후 본 촬영일과 최종 납기를 조정합니다.
           </p>
         </div>
       )}
@@ -273,7 +272,7 @@ export default function OrderForm({
         </label>
       </div>
       <label>
-        이미지 요청 납품일자
+        최종 납기 희망일
         <input
           type="date"
           min={quote.shoot || earliestShoot(studio)}

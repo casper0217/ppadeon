@@ -1,3 +1,4 @@
+import { displayStage } from "../components/fields";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -20,6 +21,9 @@ type Job = {
   status: string;
   due: string;
   quotes: { due: string }[];
+  workflowVersion?: number;
+  confirmedSchedule?: { due: string };
+  settlement?: { state: string };
   returnState: string;
   deliveries?: unknown[];
 };
@@ -38,7 +42,16 @@ type Props = {
 const groups = [
   ["견적 요청", "재견적 요청", "견적 검토"],
   ["제품 전달 대기", "제품 수령 대기", "샘플 촬영", "샘플 수정", "샘플 검토"],
-  ["샘플 승인", "본 촬영", "납품 검수", "수정 요청"],
+  [
+    "샘플 승인",
+    "일정 검토",
+    "일정 확정",
+    "본 촬영",
+    "납품 검수",
+    "수정 요청",
+    "수정비 협의",
+    "수정비 검토",
+  ],
   ["완료"],
 ];
 const icons = [FileText, Camera, ClipboardCheck, PackageCheck];
@@ -48,10 +61,14 @@ const actions: Record<string, [string, string]> = {
   "견적 검토": ["견적 확인", ""],
   "제품 전달 대기": ["제품 발송", ""],
   "제품 수령 대기": ["", "수령 확인"],
-  "샘플 촬영": ["", "샘플 제출"],
-  "샘플 수정": ["", "샘플 재제출"],
-  "샘플 검토": ["샘플 검수", ""],
+  "샘플 촬영": ["", "테스트 촬영본 제출"],
+  "샘플 수정": ["", "테스트 촬영본 재제출"],
+  "샘플 검토": ["테스트 촬영본 검수", ""],
   "샘플 승인": ["", "본 촬영 시작"],
+  "일정 검토": ["일정 확인", ""],
+  "일정 확정": ["", "본 촬영 시작"],
+  "수정비 협의": ["", "수정비 제안"],
+  "수정비 검토": ["수정비 확인", ""],
   "본 촬영": ["", "결과물 제출"],
   "납품 검수": ["컷별 판정", ""],
   "수정 요청": ["", "수정본 제출"],
@@ -59,13 +76,18 @@ const actions: Record<string, [string, string]> = {
 export function nextJob(j: Job, brand: boolean) {
   if (j.deliveries?.length && j.status === "납품 검수" && brand)
     return "ZIP 검수";
+  if (j.status === "샘플 승인" && j.workflowVersion === 2 && !brand)
+    return "본 촬영 일정 제안";
   if (j.status === "완료") {
+    if (brand && j.settlement?.state === "정산 대기") return "정산 기록";
+    if (!brand && j.settlement?.state === "입금 확인 대기") return "입금 확인";
     if (brand && j.returnState === "반환 발송") return "반환 확인";
     if (!brand && j.returnState === "반환 대기") return "제품 반환";
   }
   return actions[j.status]?.[brand ? 0 : 1] || "";
 }
-const due = (j: Job) => j.quotes.at(-1)?.due || j.due;
+const due = (j: Job) =>
+  j.confirmedSchedule?.due || j.quotes.at(-1)?.due || j.due;
 export default function Workspace({
   brand,
   name,
@@ -81,8 +103,8 @@ export default function Workspace({
   const [tab, choose] = useState(-1);
   const pending = !brand && (review === "pending" || review === "returned");
   const labels = brand
-    ? ["견적 협의", "제품 전달 · 샘플", "본 촬영 · 검수", "승인 완료"]
-    : ["견적 관리", "제품 수령 · 샘플", "본 촬영 · 납품", "납품 완료"];
+    ? ["견적 협의", "제품 전달 · 테스트", "본 촬영 · 검수", "납품 · 정산"]
+    : ["견적 관리", "제품 수령 · 테스트", "본 촬영 · 납품", "납품 · 정산"];
   const rows = jobs
     .filter(
       (j) =>
@@ -156,10 +178,12 @@ export default function Workspace({
                 ? "희망"
                 : groups[0].includes(j.status)
                   ? "제안"
-                  : "합의"}{" "}
+                  : j.workflowVersion === 2 && !j.confirmedSchedule
+                    ? "예정"
+                    : "합의"}{" "}
               납기 {due(j)}
             </span>
-            <em>{j.status}</em>
+            <em>{j.settlement?.state || displayStage(j.status)}</em>
             {nextJob(j, brand) && <strong>{nextJob(j, brand)}</strong>}
             <ChevronRight size={18} />
           </button>

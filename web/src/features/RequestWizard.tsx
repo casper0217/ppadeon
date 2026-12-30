@@ -15,7 +15,7 @@ import {
 } from "../components/ServicePrices";
 
 import { categoriesOf } from "../components/studio";
-import { won } from "../components/fields";
+import { requestDates as dates, won } from "../components/fields";
 import { scheduleOf, type WorkDays } from "../components/schedule";
 import { priceOf, REQUEST_LIMIT, type Quote } from "./Estimate";
 
@@ -74,7 +74,7 @@ const details = (studio, quote: Quote) =>
   ]
     .filter(Boolean)
     .join("\n");
-const dates = { sample: "샘플 제출일", shoot: "본 촬영일", due: "최종 납기" };
+
 const steps = ["제품과 컷", "일정과 예산", "최종 확인"];
 export default function RequestWizard({
   studios,
@@ -92,7 +92,6 @@ export default function RequestWizard({
     studio: String(picked?.id || ""),
     title: quote ? `${quote.service} 촬영 · ${quote.kind}` : "",
     sample: planned("test"),
-    shoot: quote?.shoot || "",
     due: quote?.due || planned("deliver"),
     budget: price ? `모의 견적 ${won(price.total)}` : "",
     criteria: quote ? details(picked, quote) : "",
@@ -150,8 +149,8 @@ export default function RequestWizard({
         return setError("같은 컷은 수량을 늘려 주세요.");
     }
     if (step === 1) {
-      if (draft.sample > draft.shoot || draft.shoot > draft.due)
-        return setError("샘플 제출일, 본 촬영일, 최종 납기 순으로 선택하세요.");
+      if (draft.sample > draft.due)
+        return setError("최종 납기는 테스트 촬영 일정과 같거나 늦어야 합니다.");
       if (!draft.criteria.trim() || !draft.budget.trim())
         return setError("희망 견적과 검수 기준을 입력하세요.");
     }
@@ -305,7 +304,7 @@ export default function RequestWizard({
             <b className="row">
               <CalendarDays size={19} /> 희망 일정
             </b>
-            <div className="fields">
+            <div className="fields two">
               {Object.entries(dates).map(([k, l]) => (
                 <label key={k}>
                   {l}
@@ -441,7 +440,7 @@ export default function RequestWizard({
               {step === 2 ? (
                 <>
                   <Send size={17} />
-                  견적 요청 보내기
+                  견적 문의 보내기
                 </>
               ) : (
                 <>

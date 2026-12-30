@@ -65,6 +65,7 @@ def needs_submission(versions: list[dict]) -> bool:
 
 def rework_guidance(reason: str) -> dict[str, str]:
     normalized = " ".join(reason.split()).rstrip(".!。！").rstrip()
+    normalized = normalized.replace("테스트 촬영본", "샘플")
     if normalized in BACKGROUND_RESIDUE_REASONS:
         return {
             "code": "background_residue",
@@ -73,11 +74,11 @@ def rework_guidance(reason: str) -> dict[str, str]:
     if normalized in FRAMING_MISMATCH_REASONS:
         return {
             "code": "framing_mismatch",
-            "message": "승인 샘플과 제품 위치, 여백, 각도를 대조하고 편집으로 맞추기 어려우면 해당 컷을 다시 촬영해 주세요.",
+            "message": "승인 테스트 촬영본과 제품 위치, 여백, 각도를 대조하고 편집으로 맞추기 어려우면 해당 컷을 다시 촬영해 주세요.",
         }
     return {
         "code": "manual_review",
-        "message": "작업자가 반려 사유와 승인 샘플을 확인한 뒤 재작업 방법을 정해 주세요.",
+        "message": "작업자가 반려 사유와 승인 테스트 촬영본을 확인한 뒤 재작업 방법을 정해 주세요.",
     }
 
 
@@ -142,7 +143,7 @@ def studio_work_order_doc(job_id: int, u, db) -> dict:
         doc["status"] in {"본 촬영", "수정 요청"}
         and samples
         and samples[-1].get("result") == "샘플 승인",
-        "샘플을 승인하고 본 촬영을 시작한 뒤 작업지시를 조회할 수 있습니다.",
+        "테스트 촬영본을 승인하고 본 촬영을 시작한 뒤 작업지시를 조회할 수 있습니다.",
         409,
     )
     return doc
@@ -263,6 +264,7 @@ def update_job(b, u, db, trace):
     require(u)
     action = b.get("action")
     receipt = None
+    workflow_note = ""
     if action == "new":
         require(u["role"] == "brand")
         trace.stage = "creation_receipt"
@@ -346,7 +348,7 @@ def update_job(b, u, db, trace):
             quotes=[],
             samples=[],
             files=[[] for c in cuts],
-            **schedule(b, ["sample", "shoot", "due"]),
+            **schedule(b, ["sample", "due"]),
             events=[],
         )
         if creation:
@@ -402,14 +404,20 @@ def update_job(b, u, db, trace):
             require(u["active"], "구독이 중지되었습니다.")
             status = "거절"
             if action == "quote":
-                q = schedule(b, ["valid", "arrival", "sample", "reply", "shoot", "due"])
+                q = schedule(b, ["valid", "sample", "due"])
                 q.update(
                     {
                         k: number(b, k)
                         for k in ["testCost", "mainCost", "editCost", "otherCost"]
                     }
                 )
+                if q["otherCost"]:
+                    check(isinstance(b.get("otherReason"), str) and b["otherReason"].strip(),
+                          "기타 추가비용 사유를 입력해 주세요.")
+                    q["otherReason"] = string(b, "otherReason", 300)
                 q["terms"] = string(b, "terms")
+                # Existing accepted quotes retain their agreed schedule and revision terms.
+                j["workflowVersion"] = 2
                 j["quotes"].append(q)
                 status = "견적 검토"
         elif action in ["change", "approve", "cancel"]:
@@ -447,9 +455,58 @@ def update_job(b, u, db, trace):
                 result=status,
                 note=string(b, "note") if action in ("retry", "reject") else "",
             )
-        elif action == "start":
+        elif action == "proposeSchedule":
             allow("studio", "샘플 승인")
+            require(u["active"] and j.get("workflowVersion") == 2)
+            plan = schedule(b, ["shoot", "due"])
+            check(plan["shoot"] >= j["quotes"][-1]["sample"], "테스트 촬영일 이후로 일정을 정해 주세요.")
+            j["proposedSchedule"] = plan
+            workflow_note = f"본 촬영 {plan['shoot']} · 최종 납기 {plan['due']}"
+            status = "일정 검토"
+        elif action in ("confirmSchedule", "changeSchedule"):
+            allow("brand", "일정 검토")
+            require(u["active"])
+            plan = j.pop("proposedSchedule")
+            if action == "confirmSchedule":
+                j["confirmedSchedule"] = schedule(plan, ["shoot", "due"])
+                status = "일정 확정"
+            else:
+                workflow_note = string(b, "note")
+                status = "샘플 승인"
+        elif action == "start":
+            allow("studio", "일정 확정" if j.get("workflowVersion") == 2 else "샘플 승인")
+            require(u["active"])
             status = "본 촬영"
+        elif action == "proposeFee":
+            allow("studio", "수정비 협의")
+            require(u["active"])
+            fee = number(b, "amount")
+            reason = string(b, "note", 300)
+            j["proposedFee"] = dict(round=j["revisionCount"], amount=fee, reason=reason)
+            workflow_note = f"{fee:,}원 · {reason}"
+            status = "수정비 검토"
+        elif action in ("approveFee", "changeFee"):
+            allow("brand", "수정비 검토")
+            require(u["active"])
+            fee = j.pop("proposedFee")
+            if action == "approveFee":
+                j.setdefault("approvedFees", []).append(fee)
+                workflow_note = f"수정비 {fee['amount']:,}원 승인"
+                status = "수정 요청"
+            else:
+                workflow_note = string(b, "note")
+                status = "수정비 협의"
+        elif action in ("markPaid", "confirmPaid"):
+            allow("brand" if action == "markPaid" else "studio", "완료")
+            require(u["active"] and j.get("workflowVersion") == 2)
+            record = j["settlement"]
+            if action == "markPaid":
+                check(record["state"] == "정산 대기")
+                record["state"] = "입금 확인 대기"
+            else:
+                check(record["state"] == "입금 확인 대기")
+                record["state"] = "정산 완료"
+            workflow_note = f"{record['state']} · {record['amount']:,}원"
         elif action in ("approveZip", "reviseZip"):
             allow("brand", "납품 검수")
             require(u["active"] and row["brand"] == u["id"] and j.get("deliveries"))
@@ -530,9 +587,20 @@ def update_job(b, u, db, trace):
                 status = "수정 요청" if "반려" in results else "완료"
         else:
             check(False)
-    note = (
-        string(b, "note") if action in ["decline", "change", "retry", "reject"] else ""
-    )
+    if action != "new" and j.get("workflowVersion") == 2:
+        # Count a full round of feedback once, independent of the number of rejected cuts.
+        if action in ("reject", "pass", "reviseZip") and status == "수정 요청":
+            j["revisionCount"] = j.get("revisionCount", 0) + 1
+            if j["revisionCount"] > 1:
+                status = "수정비 협의"
+        if action in ("pass", "approveZip") and status == "완료":
+            quote = j["quotes"][-1]
+            amount = sum(quote[k] for k in ("testCost", "mainCost", "editCost", "otherCost"))
+            amount += sum(fee["amount"] for fee in j.get("approvedFees", []))
+            j["settlement"] = dict(state="정산 대기", amount=amount)
+    note = workflow_note
+    if action in ("decline", "change", "retry", "reject"):
+        note = string(b, "note")
     if action in ["return", "confirmReturn"]:
         note = j["returnState"]
     if action in ("approveZip", "reviseZip"):

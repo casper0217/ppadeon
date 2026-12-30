@@ -188,6 +188,8 @@ def delivery(tmp_path, monkeypatch):
         assert sample.status_code == 200
         act(studio, "sample", photo=sample.json())
         act(brand, "accept")
+        act(studio, "proposeSchedule", shoot=today, due=today)
+        act(brand, "confirmSchedule")
         act(studio, "start")
         yield SimpleNamespace(
             core=core,

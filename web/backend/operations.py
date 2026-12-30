@@ -77,6 +77,8 @@ def project_summary(row):
         "견적 요청", "재견적 요청", "견적 검토", "철회", "거절",
     }
     due = quotes[-1].get("due") if confirmed else None
+    if job.get("workflowVersion") == 2:
+        due = job.get("confirmedSchedule", {}).get("due")
     if not isinstance(due, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", due):
         due = None
     return dict(id=row["id"], brand=row["brand"], studio=row["studio"],
