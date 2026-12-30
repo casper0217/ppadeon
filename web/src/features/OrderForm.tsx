@@ -11,6 +11,7 @@ import {
   RATIOS,
   REQUEST_LIMIT,
   RETOUCHES,
+  withProduct,
   type Quote,
 } from "./Estimate";
 import ShootCalendar from "./ShootCalendar";
@@ -33,7 +34,7 @@ export default function OrderForm({
   const product = studio.services.find((r) => r.specialty === quote.service);
   const maxCuts = product.maxCuts || 5;
   const price = priceOf(studio, quote);
-  const angles = anglesFor(quote.service);
+  const angles = anglesFor(quote.kind);
   const minimum = studio.minCuts || 1;
   const maxItems = Math.floor(REQUEST_LIMIT / Math.max(1, quote.per));
   const stages = quote.shoot
@@ -135,7 +136,15 @@ export default function OrderForm({
         촬영 분류
         <select
           value={quote.kind}
-          onChange={(e) => edit({ kind: e.target.value })}
+          onChange={(e) =>
+            edit(
+              withProduct(
+                studio,
+                { ...quote, kind: e.target.value },
+                quote.service,
+              ),
+            )
+          }
         >
           {kindsFor(studio, quote.service).map((c) => (
             <option key={c}>{c}</option>

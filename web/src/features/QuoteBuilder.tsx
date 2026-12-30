@@ -90,7 +90,7 @@ export default function QuoteBuilder({ studio, quote, change }) {
             <p>
               <b>{addon.label}</b>
               <small>
-                {quote.service === "잡화 누끼컷" && addon.accessory
+                {quote.kind.startsWith("잡화") && addon.accessory
                   ? addon.accessory
                   : addon.note}
               </small>

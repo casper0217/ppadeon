@@ -4,7 +4,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-from . import cloud
+from . import cloud, cuts
 from .core import DEMO, check, is_qa, locked, positive_id, public, require, string
 
 
@@ -36,7 +36,7 @@ def member_list(db, users):
         login = qa_login(row) if row["id"] not in providers else None
         result.append(
             dict(
-                public(row),
+                cuts.resolve(public(row), public=False),
                 **({"qaLogin": login} if login else {}),
                 provider=providers.get(row["id"], "email" if row["email"] else "demo"),
                 joined=meta.get("joined_at"),

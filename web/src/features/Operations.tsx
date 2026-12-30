@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { captionOf, worksOf } from "../components/studio";
 import "../styles/operations.css";
 
 export const channels = {
@@ -120,18 +121,24 @@ export function Operations({ data, run, load, busy }) {
             {u.services
               ?.map(
                 (s) =>
-                  s.specialty + " " + s.price.toLocaleString() + "원/" + s.unit,
+                  s.specialty +
+                  " " +
+                  s.price.toLocaleString() +
+                  "원/" +
+                  s.unit +
+                  (s.status && s.status !== "공개" ? ` (${s.status})` : ""),
               )
               .join(" · ")}
           </p>
           <div className="ops-photos">
-            {[u.cover, ...(u.gallery || [])].map((src, i) => (
-              <a key={src} href={src} target="_blank" rel="noreferrer">
+            {worksOf(u).map((work) => (
+              <a key={work.src} href={work.src} target="_blank" rel="noreferrer">
                 <img
                   loading="lazy"
-                  src={src}
-                  alt={u.name + " 사진 " + (i + 1)}
+                  src={work.src}
+                  alt={u.name + " " + captionOf(work)}
                 />
+                <small>{work.cut || "컷 종류 확인 중"}</small>
               </a>
             ))}
           </div>

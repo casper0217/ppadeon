@@ -46,14 +46,13 @@ def migrations():
 
 def assets():
     samples = ROOT / "web/public/photos/samples"
-    from backend.demo_catalog import PRODUCTS, ROLES
+    from backend.cuts import IMAGES
 
-    for pack in PRODUCTS:
-        for role, _ in ROLES:
-            name = f"{pack}_{role}.webp"
-            path = samples / name
-            need(not path.is_symlink(), "Sample must be a regular file")
-            yield "samples/" + name, path.read_bytes(), "image/webp"
+    for image in IMAGES.values():
+        name = image["image_url"].rsplit("/", 1)[-1]
+        path = samples / name
+        need(not path.is_symlink(), "Sample must be a regular file")
+        yield "samples/" + name, path.read_bytes(), "image/webp"
     for tool in ("delivery", "otgyeol"):
         yield "installers/" + tool + ".zip", build_tool(ROOT, tool), "application/zip"
 

@@ -47,6 +47,7 @@ function App() {
     [pick, select] = state<any>(),
     [cat, filter] = state(categoryFromLocation),
     [query, search] = state(""),
+    [cut, pickCut] = state(""),
     [role, as] = state("brand"),
     [busy, wait] = state(false),
     [error, err] = state(""),
@@ -148,6 +149,7 @@ function App() {
     err("");
     expand(false);
     search("");
+    pickCut("");
     filter(chosenCategory || "전체");
     window.scrollTo(0, 0);
     load().catch((e) => err(e.message));
@@ -384,6 +386,7 @@ function App() {
       gallery: paths.slice(1),
       workCategories: photos.map((p) => p.category),
       workShots: photos.map((p) => p.shot),
+      workFiles: photos.map((p) => p.file?.name || ""),
     });
     go("studio");
   }
@@ -588,6 +591,8 @@ function App() {
               filter: filterExplore,
               query,
               search,
+              cut,
+              pickCut,
             }}
           />
         ) : page === "studios" || page === "product" ? (
