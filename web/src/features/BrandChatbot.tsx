@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Headset, History, Send, X } from "lucide-react";
 import lensIcon from "./chatbot-lens.webp";
+import camiLauncher from "./cami-hover.gif";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, ApiError } from "../api";
@@ -396,8 +397,7 @@ export default function BrandChatbot({
           setOpen(true);
         }}
       >
-        <img className="chatbotAvatar" src={lensIcon} alt="" />
-        업무 도우미
+        <img src={camiLauncher} alt="" />
       </button>
     );
   }
