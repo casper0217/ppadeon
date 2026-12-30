@@ -366,6 +366,25 @@ header .bar button {
   font-size: 14px;
   margin: 0;
 }
+.qaStart {
+  margin-top: 15px;
+}
+.qaJoinLink {
+  margin: 0 0 24px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.qaSignup small {
+  display: block;
+  margin-top: 12px;
+  line-height: 1.6;
+  color: #526477;
+  word-break: keep-all;
+}
+.qaSignup .typeSelect button {
+  font-size: clamp(12px, 3.65vw, 15px);
+  padding: 0 4px;
+}
 .accessLinks {
   display: flex;
   justify-content: center;

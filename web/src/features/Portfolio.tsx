@@ -10,11 +10,12 @@ import {
   cutIn,
   worksOf,
 } from "../components/studio";
+import { PORTFOLIO_BYTES } from "../api";
 import "../styles/preview.css";
 
 type Item = { path?: string; file?: File; category?: string; shot?: string };
 const MIN_PHOTOS = 5;
-const MAX_PHOTOS = 12;
+const MAX_PHOTOS = 100;
 const lines = (value) =>
   String(value)
     .split("\n")
@@ -32,7 +33,7 @@ function Preview({ item }: { item: Item }) {
     setUrl(local);
     return () => URL.revokeObjectURL(local);
   }, [item]);
-  return <img src={url} alt="포트폴리오 사진" />;
+  return <img src={url} loading="lazy" decoding="async" alt="포트폴리오 사진" />;
 }
 
 type Rate = {
@@ -69,6 +70,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
   const kindOf = (item: Item) =>
     item.category && kinds.includes(item.category) ? item.category : kinds[0];
   const [error, message] = useState("");
+  const [progress, setProgress] = useState("");
   const [bio, setBio] = useState(u.bio || "");
   const [rates, setRates] = useState<Rate[]>(() =>
     (u.services || [])
@@ -190,6 +192,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                 category: kindOf(item),
                 shot: shotOf(item),
               })),
+              setProgress,
             ),
           );
         }}
@@ -379,7 +382,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           </div>
           <p>
             검색에 표시할 대표 사진을 선택하세요. 공개 가능한 JPG·PNG만 등록할
-            수 있습니다. ({MIN_PHOTOS}~{MAX_PHOTOS}장, 장당 최대 12MB·3,200만
+            수 있습니다. ({MIN_PHOTOS}~{MAX_PHOTOS}장, 장당 최대 {PORTFOLIO_BYTES / 1_000_000}MB·3,200만
             화소)
           </p>
           <div className="galleryEdit">
@@ -461,14 +464,14 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                       return message(
                         `사진은 최대 ${MAX_PHOTOS}장까지 등록할 수 있습니다.`,
                       );
-                    if (
-                      more.some(
-                        (f) =>
-                          f.size > 12000000 ||
-                          !["image/jpeg", "image/png"].includes(f.type),
-                      )
-                    )
-                      return message("JPG·PNG 형식과 용량을 확인하세요.");
+                    const invalid = more.find(
+                      (f) => !f.size || f.size > PORTFOLIO_BYTES ||
+                        !["image/jpeg", "image/png"].includes(f.type),
+                    );
+                    if (invalid)
+                      return message(
+                        `${invalid.name} 파일을 확인하세요. JPG·PNG 사진만 장당 ${PORTFOLIO_BYTES / 1_000_000}MB까지 등록할 수 있습니다.`,
+                      );
                     update([...photos, ...more.map((file) => ({ file }))]);
                     message("");
                   }}
@@ -619,7 +622,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           )}
           <button className="primary" disabled={busy}>
             {busy
-              ? "저장 중…"
+              ? progress || "저장 중…"
               : options.reviewEnabled
                 ? "저장하고 심사 요청"
                 : "저장하고 공개하기"}

@@ -6,7 +6,7 @@ import Access from "./features/Access";
 import { Profile, StudioDetail } from "./features/Portfolio";
 import StudioPage from "./features/StudioPage";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api, ApiError, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
+import { api, ApiError, MAX_UPLOAD_BYTES, PORTFOLIO_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
@@ -316,7 +316,7 @@ function App() {
       if (
         a?.role == "brand" &&
         (intent === "request" || pick?.cover) &&
-        ["login", "company", "email"].includes(page)
+        ["login", "company", "email", "signup"].includes(page)
       )
         dialog("new", pick && !!pick.isQA === !!a.isQA ? pick : undefined);
     });
@@ -328,8 +328,9 @@ function App() {
     };
   }
   async function upload(file, id = 0) {
-    if (!file?.size || file.size > MAX_UPLOAD_BYTES)
-      throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
+    const limit = id ? MAX_UPLOAD_BYTES : PORTFOLIO_BYTES;
+    if (!file?.size || file.size > limit)
+      throw Error(`${limit / 1_000_000}MB 이하의 JPG·PNG 파일을 선택하세요.`);
     let requestKey = uploadRequestKeys.current.get(file);
     if (!requestKey) {
       requestKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
@@ -408,9 +409,15 @@ function App() {
             ["projects", "내 프로젝트"],
             ["guide", "이용 가이드"],
           ];
-  async function saveProfile(values, photos) {
+  async function saveProfile(values, photos, progress) {
     const paths: string[] = [];
-    for (const p of photos) paths.push(p.path || (await upload(p.file)));
+    const total = photos.filter((p) => !p.path).length;
+    let current = 0;
+    for (const p of photos) {
+      if (!p.path) progress(`사진 업로드 중 · ${++current} / ${total}`);
+      paths.push(p.path || (await upload(p.file)));
+    }
+    progress("입점 정보 저장 중…");
     await api("profile", {
       ...values,
       photo: paths[0],
@@ -536,6 +543,7 @@ function App() {
       <Access
         key={accessPage}
         page={accessPage}
+        localQA={data.localQA}
         {...{ go, role, as, auth, busy, error, form, demo, labels }}
       />
     );

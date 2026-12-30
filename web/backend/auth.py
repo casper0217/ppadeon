@@ -135,6 +135,12 @@ def limit_login(req: Request, b: Login):
     return b
 
 
+def mark_local_signup(db, uid):
+    # Local QA users can work with the seeded studios. Never reclassify existing logins.
+    if cloud.LOCAL_POSTGRES:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=? AND role IN ('brand','studio')", (uid,))
+
+
 @router.post("/api/auth")
 def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
     if b.mode == "admin":
@@ -180,6 +186,9 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
             check(b.agree and b.role and b.name and b.name.strip())
             check(len(b.password.strip()) >= 12, "비밀번호는 12자 이상 입력해 주세요.")
             check(email != "admin@ppadeon.local")
+            if cloud.LOCAL_POSTGRES:
+                check(not email.endswith("@qa.ppadeon.example"),
+                      "기본 테스트 계정 전용 주소입니다. 다른 이메일을 입력해 주세요.")
             created = db.execute(
                 "INSERT INTO users(email,name,role,salt,pw) VALUES(?,?,?,'',?) ON CONFLICT(email) DO NOTHING RETURNING id",
                 (
@@ -191,7 +200,9 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                     hasher.hash(b.password),
                 ),
             )
-            check(created.fetchone(), "해당 이메일로 가입할 수 없습니다.")
+            new_user = created.fetchone()
+            check(new_user, "해당 이메일로 가입할 수 없습니다.")
+            mark_local_signup(db, new_user["id"])
         user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if b.mode == "join" and b.company:
             c = b.company

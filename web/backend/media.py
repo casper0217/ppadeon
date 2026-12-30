@@ -30,7 +30,7 @@ from .core import (
 from .media_trace import request_trace
 
 router = APIRouter()
-MAX_PHOTOS = 12  # 대표 사진 포함
+MAX_PHOTOS = 100  # 대표 사진 포함
 ZIP_READS_PER_REQUEST = 2
 ZIP_READS_PER_PROCESS = 8
 zip_storage_reads = ThreadPoolExecutor(
@@ -165,8 +165,9 @@ def prepare_upload(file, job, u, db, trace):
             in ["샘플 촬영", "샘플 수정", "본 촬영", "수정 요청"]
         )
     trace.stage = "photo_validation"
-    raw = file.file.read(12_000_001)
-    check(len(raw) <= 12_000_000, "사진은 12MB 이하로 올려 주세요.")
+    limit = core.PROJECT_PHOTO_BYTES if job else core.PORTFOLIO_BYTES
+    raw = file.file.read(limit + 1)
+    check(len(raw) <= limit, f"사진은 {limit // 1_000_000}MB 이하로 올려 주세요.")
     try:
         im = Image.open(BytesIO(raw), formats=["JPEG", "PNG"])
         check(im.width * im.height <= 32000000, "사진 해상도가 너무 큽니다.")
@@ -503,7 +504,7 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "studio")
     if operations.review_enabled():
         u = db.execute(core.locked("SELECT * FROM users WHERE id=?"), (u["id"],)).fetchone()
-    current = public(u)
+    current = cuts.with_catalog_photos(public(u))
 
     def owned_photo(path):
         if (
@@ -516,7 +517,8 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
 
     cover = owned_photo(b.get("photo") or current.get("cover"))
     gallery = b.get("gallery", current.get("gallery", []))
-    check(isinstance(gallery, list) and len(gallery) < MAX_PHOTOS)
+    check(isinstance(gallery, list) and len(gallery) < MAX_PHOTOS,
+          f"포트폴리오는 대표 사진 포함 최대 {MAX_PHOTOS}장까지 등록할 수 있습니다.")
     paths = [cover] + [owned_photo(p) for p in gallery]
     check(len(set(paths)) == len(paths), "중복된 사진입니다.")
     check(cover, "대표 사진을 등록해 주세요.")

@@ -516,6 +516,35 @@ def test_gallery_ownership_and_removal(env):
     assert guest.get(a).status_code == 200
 
 
+def test_portfolio_upload_and_count_limits(env):
+    _, client = env
+    studio = client(1)
+    buf = BytesIO()
+    Image.new("RGB", (12, 12)).save(buf, "PNG")
+    small = buf.getvalue()
+    limit = small.ljust(20_000_000, b"\0")
+
+    def upload(data, query=""):
+        return studio.post("/api/upload" + query, files={"file": ("work.png", data)})
+
+    first = upload(limit, "?job=0")
+    assert first.status_code == 200
+    assert upload(limit + b"x").status_code == 400
+    assert upload(limit, "?job=1").status_code == 413
+    profile = dict(
+        activityName="포트폴리오 테스트", bio="촬영", category="의류 WOMEN",
+        photo=first.json(), gallery=[upload(small).json() for _ in range(99)],
+        services=[dict(specialty="바닥컷", price=8000, unit="컷")],
+        workFiles=["가" * 210 + ".png"] * 100,
+    )
+    assert studio.post("/api/profile", json=profile).status_code == 200
+    assert len(studio.get("/api/state").json()["user"]["gallery"]) == 99
+    profile["gallery"].append(upload(small).json())
+    profile["workFiles"].append("extra.png")
+    rejected = studio.post("/api/profile", json=profile)
+    assert rejected.status_code == 400 and "100장" in rejected.json()["detail"]
+
+
 def test_studio_onboarding_and_public_prices(env):
     core, client = env
     s, guest = client(), client()

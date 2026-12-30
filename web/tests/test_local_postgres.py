@@ -9,6 +9,41 @@ from test_policy import env  # noqa: F401 - registers the shared pytest fixture
 pytestmark = pytest.mark.usefixtures("env")
 
 
+def test_qa_self_signup_and_relogin(monkeypatch, env):
+    import server
+    from backend import cloud, policy
+
+    _, client = env
+    credentials = dict(password="test-only-password", email="existing@example.test")
+    signup = dict(mode="join", name="가입 테스트", role="brand", agree=True)
+    normal = client().post("/api/auth", json={**credentials, **signup})
+    assert normal.status_code == 200 and not normal.json().get("isQA")
+    monkeypatch.setattr(policy, "DEMO", False)
+    monkeypatch.setattr(cloud, "LOCAL_POSTGRES", True)
+    monkeypatch.setattr(cloud, "postgres", lambda: False)
+    c = TestClient(server.app, base_url="http://127.0.0.1:8715",
+                   client=("127.0.0.1", 1234), headers={"x-ppadeon": "web"})
+    assert c.get("/api/state").json()["localQA"]
+    assert not c.post("/api/auth", json=dict(credentials, mode="login")).json().get("isQA")
+    c.post("/api/auth", json={"mode": "out"})
+    for role in ("brand", "studio"):
+        cred = dict(credentials, email=f"{role}@example.test")
+        payload = dict(signup, **cred, role=role)
+        if role == "studio":
+            payload["company"] = dict(name=signup["name"], registration="1234567890",
+                                      overseas=False, industry="사진·영상 스튜디오", size="1인")
+        for invalid in (dict(agree=False), dict(role="admin"), dict(isQA=True),
+                        dict(email="team-brand01@qa.ppadeon.example")):
+            assert c.post("/api/auth", json={**payload, **invalid}).status_code in (400, 422)
+        joined = c.post("/api/auth", json=payload).json()
+        assert joined["isQA"] and joined["role"] == role
+        assert c.post("/api/auth", json=payload).status_code == 400
+        c.post("/api/auth", json={"mode": "out"})
+        assert c.post("/api/auth", json=dict(cred, mode="login")).json() == joined
+        assert c.get("/api/state").json()["user"]["isQA"]
+        c.post("/api/auth", json={"mode": "out"})
+
+
 def test_local_team_pair_is_a_suggestion_only_for_active_qa(monkeypatch):
     from backend import cloud, operations
 

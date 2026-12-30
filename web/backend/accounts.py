@@ -87,6 +87,7 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         studios=studios,
         jobs=[],
         demo=DEMO,
+        localQA=cloud.LOCAL_POSTGRES,
     )
     if partner := operations.qa_partner(u, rows):
         data["qaPartner"] = partner

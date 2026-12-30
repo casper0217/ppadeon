@@ -4,11 +4,11 @@ from ipaddress import ip_address, ip_network
 import os
 import re
 
-from starlette.datastructures import Headers, MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders, QueryParams
 from starlette.responses import JSONResponse
 
 from . import cloud
-from .core import DEMO
+from .core import DEMO, PORTFOLIO_BYTES, PROJECT_PHOTO_BYTES
 
 ZIP_LIMIT = 128_000_000
 
@@ -111,7 +111,12 @@ class WebPolicy:
                 )
             ):
                 return await deny(403, "허용되지 않은 요청입니다.")
-            limit = 12_100_000 if path.rstrip("/") == "/api/upload" else 64_000
+            route = path.rstrip("/")
+            # A profile includes up to 100 paths, original filenames and cut labels.
+            limit = 160_000 if route == "/api/profile" else 64_000
+            if route == "/api/upload":
+                job = QueryParams(scope.get("query_string", b"")).get("job", "0")
+                limit = (PORTFOLIO_BYTES if job == "0" else PROJECT_PHOTO_BYTES) + 100_000
             if cloud.delivery_enabled() and re.fullmatch(r"/api/jobs/[0-9]{1,15}/deliveries/?", path):
                 limit = ZIP_LIMIT
             length = headers.get("content-length", "")
