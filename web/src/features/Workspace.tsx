@@ -28,10 +28,12 @@ type Props = {
   name: string;
   jobs: Job[];
   hasProfile: boolean;
+  review?: string;
   onCreate: () => void;
   onOpen: (id: number) => void;
   onRefresh: () => void;
   controls: React.ReactNode;
+  chatButton: (j: Job) => React.ReactNode;
 };
 const groups = [
   ["견적 요청", "재견적 요청", "견적 검토"],
@@ -54,8 +56,9 @@ const actions: Record<string, [string, string]> = {
   "납품 검수": ["컷별 판정", ""],
   "수정 요청": ["", "수정본 제출"],
 };
-function nextJob(j: Job, brand: boolean) {
-  if (j.deliveries?.length && j.status === "납품 검수" && brand) return "ZIP 검수";
+export function nextJob(j: Job, brand: boolean) {
+  if (j.deliveries?.length && j.status === "납품 검수" && brand)
+    return "ZIP 검수";
   if (j.status === "완료") {
     if (brand && j.returnState === "반환 발송") return "반환 확인";
     if (!brand && j.returnState === "반환 대기") return "제품 반환";
@@ -68,12 +71,15 @@ export default function Workspace({
   name,
   jobs,
   hasProfile,
+  review,
   onCreate,
   onOpen,
   onRefresh,
   controls,
+  chatButton,
 }: Props) {
   const [tab, choose] = useState(-1);
+  const pending = !brand && (review === "pending" || review === "returned");
   const labels = brand
     ? ["견적 협의", "제품 전달 · 샘플", "본 촬영 · 검수", "승인 완료"]
     : ["견적 관리", "제품 수령 · 샘플", "본 촬영 · 납품", "납품 완료"];
@@ -141,25 +147,24 @@ export default function Workspace({
         </p>
       )}
       {rows.map((j) => (
-        <button
-          key={j.id}
-          className="project line"
-          onClick={() => onOpen(j.id)}
-        >
-          <b>{j.title}</b>
-          <span>{brand ? j.studio : j.brand}</span>
-          <span>
-            {!j.quotes.length
-              ? "희망"
-              : groups[0].includes(j.status)
-                ? "제안"
-                : "합의"}{" "}
-            납기 {due(j)}
-          </span>
-          <em>{j.status}</em>
-          {nextJob(j, brand) && <strong>{nextJob(j, brand)}</strong>}
-          <ChevronRight size={18} />
-        </button>
+        <div className="projectEntry" key={j.id}>
+          <button className="project line" onClick={() => onOpen(j.id)}>
+            <b>{j.title}</b>
+            <span>{brand ? j.studio : j.brand}</span>
+            <span>
+              {!j.quotes.length
+                ? "희망"
+                : groups[0].includes(j.status)
+                  ? "제안"
+                  : "합의"}{" "}
+              납기 {due(j)}
+            </span>
+            <em>{j.status}</em>
+            {nextJob(j, brand) && <strong>{nextJob(j, brand)}</strong>}
+            <ChevronRight size={18} />
+          </button>
+          {chatButton(j)}
+        </div>
       ))}
       {!rows.length && (
         <div className="no-work">
@@ -169,18 +174,24 @@ export default function Workspace({
               ? "해당 조건의 프로젝트 없음"
               : brand
                 ? "첫 제품 촬영 의뢰"
-                : hasProfile
-                  ? "새 의뢰 대기 중"
-                  : "스튜디오 입점 준비"}
+                : pending
+                  ? review === "pending"
+                    ? "입점 심사 중"
+                    : "입점 정보 보완 필요"
+                  : hasProfile
+                    ? "새 의뢰 대기 중"
+                    : "스튜디오 입점 준비"}
           </h3>
           <p>
             {jobs.length
               ? "전체 프로젝트를 확인하세요."
               : brand
                 ? "제품별 필수 컷, 촬영 희망일과 예산을 입력하면 스튜디오에 견적을 요청할 수 있습니다."
-                : hasProfile
-                  ? "의뢰가 들어오면 여기서 견적과 일정을 제안할 수 있습니다."
-                  : "활동명과 전문 분야, 서비스 금액, 소개글과 포트폴리오를 등록하세요."}
+                : pending
+                  ? "입점 승인 후 브랜드가 스튜디오를 검색하고 새 의뢰를 보낼 수 있습니다."
+                  : hasProfile
+                    ? "의뢰가 들어오면 여기서 견적과 일정을 제안할 수 있습니다."
+                    : "활동명과 전문 분야, 서비스 금액, 소개글과 포트폴리오를 등록하세요."}
           </p>
           <button onClick={jobs.length ? () => choose(-1) : onCreate}>
             {jobs.length

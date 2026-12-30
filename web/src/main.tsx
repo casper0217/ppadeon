@@ -9,7 +9,8 @@ import { api, ApiError, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
-import Workspace from "./features/Workspace";
+import Workspace, { nextJob } from "./features/Workspace";
+import { useProjectChat } from "./features/ProjectChat";
 import Project from "./features/Project";
 import { StudioTools } from "./features/StudioTools";
 import { useRef, useEffect, useState as state } from "react";
@@ -65,7 +66,12 @@ function App() {
       ? u.role
       : path;
   const job = jobs.find((j) => j.id == current);
+  const chat = useProjectChat(
+    data.messagesEnabled && page === u?.role ? u.id : undefined, jobs, brand, current,
+  );
   const available = studios.filter(a => !!a.isQA === !!u?.isQA);
+  const partner = data.qaPartner;
+  const pairedStudio = brand && partner ? available.find(s => s.id === partner.id) : undefined;
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
   const listScroll = useRef<number | null>(null);
@@ -82,6 +88,25 @@ function App() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+  // Sync the other participant's progress only on idle local QA screens.
+  const syncTeam = partner && page === u?.role && !busy && !modal && !zoom &&
+    (!job || (!nextJob(job, brand) && !["철회", "거절"].includes(job.status)));
+  useEffect(() => {
+    if (!syncTeam) return;
+    let loading = false;
+    const timer = window.setInterval(async () => {
+      if (loading || document.hidden || document.activeElement?.matches("input, textarea, select, [contenteditable]")) return;
+      loading = true;
+      try {
+        await load();
+      } catch {
+        // Retry on the next tick without interrupting the workspace.
+      } finally {
+        loading = false;
+      }
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [syncTeam, u?.id, current]);
   useEffect(() => {
     view("");
     expand(false);
@@ -341,7 +366,7 @@ function App() {
       dialog(u ? "switch" : "login", st);
       return;
     }
-    dialog("new", st);
+    dialog("new", st ?? pairedStudio);
   }
   function handle(p) {
     if (p == "new") return request();
@@ -429,6 +454,7 @@ function App() {
       return (
         <Project
           key={job.id}
+          chatButton={chat.trigger(job)}
           deliveryEnabled={data.deliveryEnabled}
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
           refresh={load}
@@ -437,15 +463,32 @@ function App() {
     return (
       <Workspace
         key={u.id}
+        chatButton={chat.trigger}
         name={u.name}
         brand={brand}
         jobs={jobs}
         hasProfile={!!u.cover}
+        review={data.profileOptions?.review}
         onCreate={() => (brand ? request() : go("profile"))}
         onOpen={(id) => go(u.role, id)}
         onRefresh={() => run(load)}
         controls={
           <>
+            {partner && (
+              <div className="team-pair">
+                {pairedStudio && <img src={pairedStudio.cover} alt="" />}
+                <div>
+                  <small>QA {partner.number} · 테스트 {brand ? "스튜디오" : "브랜드"}</small>
+                  <strong>{partner.name || (brand
+                    ? "같은 번호의 스튜디오가 의뢰를 받을 수 없습니다. 입점 승인과 계정 상태를 확인하세요."
+                    : "같은 번호의 브랜드 계정 상태를 확인하세요.")}</strong>
+                </div>
+                {pairedStudio && (
+                  <button className="primary" onClick={() => request(pairedStudio)}>이 스튜디오에 의뢰</button>
+                )}
+                {studio && partner.name && <span>브랜드가 보낸 의뢰는 아래 목록에 자동으로 표시됩니다.</span>}
+              </div>
+            )}
             {!u.active && (
               <p className="warn">
                 구독이 중지되었습니다. 관리자에게 복구를 요청하세요.
@@ -801,6 +844,7 @@ function App() {
           dialog("login");
         }}>업무 도우미 챗봇 열기</button>
       )}
+      {chat.dialog}
       {busy && <div className="busy" />}
     </>
   );

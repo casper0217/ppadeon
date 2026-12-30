@@ -17,6 +17,7 @@ from backend import (
     cloud,
     deliveries,
     media,
+    messages,
     projects,
     questions,
     report,
@@ -76,7 +77,7 @@ async def unexpected_request_error(request: Request, exc: Exception):
     return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
 
-for module in (auth, accounts, chatbot, deliveries, media, projects, questions, social):
+for module in (auth, accounts, chatbot, deliveries, media, messages, projects, questions, social):
     app.include_router(module.router)
 
 

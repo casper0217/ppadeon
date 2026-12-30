@@ -1,4 +1,4 @@
-"""Admin-only metadata and studio publication decisions."""
+"""Studio publication decisions, admin metadata and local QA pairing."""
 
 import os
 import re
@@ -12,6 +12,25 @@ def review_enabled():
     return (
         os.getenv("PPA_ADMIN_OPS", "0" if DEMO or cloud.DEMO_POSTGRES else "1") == "1"
     )
+
+
+def qa_partner(user, rows):
+    """Suggest the other team account. Only jobs confer project access."""
+    if not cloud.LOCAL_POSTGRES or cloud.AWS or not user or not is_qa(user) or not user["active"]:
+        return None
+    match = re.fullmatch(r"team-(brand|studio)(0[1-5])@qa\.ppadeon\.example", user["email"] or "")
+    if not match or match[1] != user["role"]:
+        return None
+    role = "studio" if user["role"] == "brand" else "brand"
+    email = f"team-{role}{match[2]}@qa.ppadeon.example"
+    result = {"number": match[2]}
+    peer = next((row for row in rows if row["email"] == email), None)
+    if peer and peer["role"] == role and is_qa(peer) and peer["active"]:
+        if role == "brand" or (peer["review_status"] == "approved" and public(peer).get("cover")):
+            result["name"] = peer["name"]
+            if role == "studio":
+                result["id"] = peer["id"]
+    return result
 
 
 def qa_login(row):

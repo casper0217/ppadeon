@@ -353,7 +353,7 @@ export default function Discover({
           </div>
           {studios.length > 0 && list()}
           {options[3] && <Compare />}
-          {options[4] && <Editorial go={go} />}
+          {options[4] && <Editorial />}
           {studios.length <= 4 && (
             <section className="panel">
               <h3>스튜디오로 참여하기</h3>

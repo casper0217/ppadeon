@@ -300,22 +300,6 @@ main.wrap:has(.edition) {
 .print::backdrop {
   background: #101a24cc;
 }
-.steps ol {
-  list-style: none;
-  display: flex;
-  padding: 0;
-  gap: 14px;
-}
-.steps li {
-  flex: 1;
-  border-top: 1px solid #ccd5dc;
-  padding: 18px 0;
-  font-weight: 650;
-}
-.steps small {
-  display: block;
-  margin-bottom: 10px;
-}
 body:has(.edition) footer {
   background: #243442;
   color: white;
@@ -406,13 +390,6 @@ body:has(.edition) footer {
   .works span {
     font-size: 12px;
     padding: 28px 8px 12px;
-  }
-  .steps ol {
-    display: block;
-  }
-  .steps small {
-    display: inline;
-    margin-right: 16px;
   }
   .edition h2 {
     font-size: 21px;

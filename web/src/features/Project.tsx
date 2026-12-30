@@ -8,6 +8,7 @@ import { ArchivePanel } from "./StudioTools";
 
 export default function Project({
   job: j,
+  chatButton,
   brand,
   act,
   form,
@@ -97,9 +98,12 @@ export default function Project({
               : 0;
   return (
     <section className="work">
-      <button className="row" onClick={() => go(u.role)}>
-        <ArrowLeft size={17} /> 프로젝트 목록
-      </button>
+      <div className="between">
+        <button className="row" onClick={() => go(u.role)}>
+          <ArrowLeft size={17} /> 프로젝트 목록
+        </button>
+        {chatButton}
+      </div>
       <h2>
         {j.title} <em>{st}</em>
       </h2>
