@@ -60,6 +60,10 @@ try {
 6. `PPA_DATABASE_URL`은 앱용, `PPA_MIGRATION_URL`은 최초 이전 전용이다. 두 URL 모두 같은 RDS 엔드포인트·포트·DB를 사용한다. 암호의 특수문자를 URL 인코딩하고 추가 쿼리 옵션을 붙이지 않는다. 운영 비밀값은 [Secrets Manager](https://docs.aws.amazon.com/secretsmanager/latest/userguide/best-practices.html) 등에서 실행 시 주입한다. 이 저장소가 비밀값을 자동 생성하거나 조회하지 않는다. 호스트 및 Docker 관리자 접근도 제한한다.
 7. 구글·카카오·네이버 콘솔에서 `https://운영도메인/api/social/{google|kakao|naver}/callback`을 각각 등록하고 [Compose](../deploy/aws/compose.yaml)에 명시된 클라이언트 ID와 시크릿을 주입한다. 챗봇 키도 필요한 공급자만 등록한다.
 
+### 챗봇 운영 설정
+
+OpenAI를 사용할 경우 API 컨테이너 실행 환경에 `PPA_CHATBOT_PROVIDER=openai`, `OPENAI_API_KEY`, 팀 계정에서 사용할 수 있는 모델 ID인 `PPA_OPENAI_MODEL`을 주입한다. 이미지 검색에는 운영용 `SERPAPI_API_KEY`를 추가한다. QA의 `PPA_QA_OPENAI_*` 설정은 QA 실행기에 사용된다. 개통 전 일반 브랜드 계정에서 자연어 질문을 보내 모델 답변, Pinterest 사진 카드, Google 이미지 대체 결과를 각각 확인한다.
+
 ## 3. 전환 당일
 
 로컬 쓰기를 중단하고 최종 백업을 만든다. 백업과 동일한 소스 버전, 승인한 사진 및 설치 파일을 사용한다. 검증된 ZIP을 안전한 경로로 전송한 뒤 EC2에서 실행한다. 아래 변수는 운영 담당자가 미리 지정한다. 첫 줄은 Python 환경 준비 단계다.

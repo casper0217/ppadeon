@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Headset, History, MessageCircle, Send, X } from "lucide-react";
+import { Headset, History, Send, X } from "lucide-react";
+import lensIcon from "./chatbot-lens.webp";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, ApiError } from "../api";
@@ -395,7 +396,7 @@ export default function BrandChatbot({
           setOpen(true);
         }}
       >
-        <MessageCircle size={22} />
+        <img className="chatbotAvatar" src={lensIcon} alt="" />
         업무 도우미
       </button>
     );
@@ -408,7 +409,7 @@ export default function BrandChatbot({
       aria-label="브랜드 업무 도우미 챗봇"
     >
       <header className="chatbotHeader">
-        <div className="chatbotIdentity"><span className="chatbotAvatar" aria-hidden="true">P</span><div>
+        <div className="chatbotIdentity"><img className="chatbotAvatar" src={lensIcon} alt="" /><div>
           <strong>업무 도우미</strong>
           <small>빠던 브랜드 파트너</small>
         </div></div>
