@@ -61,10 +61,14 @@ function App() {
     brand = u?.role == "brand",
     studio = u?.role == "studio",
     admin = u?.role == "admin";
+  // Studio sign-in opens the workspace, but visiting / explicitly opens the public home.
   const page =
-    u && ["", "login", "email", "company", "signup", "projects"].includes(path)
+    u && ((!path && !studio) || ["login", "email", "company", "signup", "projects"].includes(path))
       ? u.role
       : path;
+  const canBrowse = !u || brand || studio;
+  const discover = (canBrowse && (page === "" || page === "explore")) ||
+    ((!u || brand) && page === "saved") || (!u && page === "brand");
   const job = jobs.find((j) => j.id == current);
   const chat = useProjectChat(
     data.messagesEnabled && page === u?.role ? u.id : undefined, jobs, brand, current,
@@ -236,7 +240,7 @@ function App() {
       return (
         <div className="empty">
           공개된 스튜디오를 찾을 수 없습니다.{" "}
-          <button onClick={() => go(u && !brand ? u.role : "explore")}>
+          <button onClick={() => go(canBrowse ? "explore" : u.role)}>
             돌아가기
           </button>
         </div>
@@ -270,7 +274,7 @@ function App() {
         back={() =>
           listScroll.current !== null
             ? history.back()
-            : go(u && !brand ? u.role : "explore")
+            : go(canBrowse ? "explore" : u.role)
         }
       />
     );
@@ -382,6 +386,7 @@ function App() {
       ]
     : studio
       ? [
+          ["", "홈"],
           ["studio", "작업 관리"],
           ...(u.active && data.deliveryEnabled ? [["studio-tools", "프로그램 설치"]] : []),
           ["profile", u.cover ? "입점 정보" : "입점 등록"],
@@ -534,7 +539,7 @@ function App() {
     <>
       <header>
         <div className="wrap bar">
-          <button className="logo" onClick={() => go(u?.role || "")}>
+          <button className="logo" onClick={() => go(studio ? "" : u?.role || "")}>
             <img src={lens} alt="" />
             ppadeon
           </button>
@@ -550,7 +555,7 @@ function App() {
             ))}
           </nav>
           <div className="row right">
-            {(!u || brand) && (
+            {canBrowse && (
               <button aria-label="검색" onClick={() => go("explore")}>
                 <Search />
               </button>
@@ -615,9 +620,10 @@ function App() {
         {(admin || u?.role === "chat_viewer") && (
           <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
         )}
-        {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
+        {discover ? (
           <Discover
             page={!u && page === "brand" ? "" : page}
+            studioViewer={studio}
             {...{
               studios,
               saved,

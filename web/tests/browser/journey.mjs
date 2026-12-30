@@ -180,6 +180,28 @@ try {
   assert.deepEqual(projects.filter((job) => job.title === "세럼 촬영").map((job) => job.id), [created]);
   console.log("PASS: retry after lost creation response kept one project");
   await switchTo("스튜디오");
+  await p.locator(".logo").click();
+  await p.locator(".hero").waitFor();
+  assert.equal(new URL(p.url()).pathname, "/");
+  await p.reload();
+  await p.locator(".hero").waitFor();
+  assert.equal(await p.locator(".bookmark").count(), 0);
+  await click("검색");
+  await p.locator(".card").first().click();
+  await p.locator(".studioPage").waitFor();
+  assert.equal(await p.locator(".studioBar").count(), 0);
+  await p.goto(url + "/product#1-1");
+  await p.locator(".studioPage .ordering").waitFor();
+  assert.equal(await p.locator("#order-form, .studioBar").count(), 0);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("메뉴");
+  await click("홈");
+  await p.locator(".hero").waitFor();
+  await click("메뉴");
+  await p.locator("nav").getByRole("button", { name: "작업 관리", exact: true }).click();
+  await p.locator(".project").first().click();
+  await p.setViewportSize({ width: 1280, height: 900 });
+  console.log("PASS: studio home, explore, product preview and return to work");
   for (const [k, v] of Object.entries({
     valid: "2030-03-01",
     arrival: "2030-03-02",

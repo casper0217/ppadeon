@@ -508,7 +508,7 @@ export default function StudioPage({
           <Gallery key={product} studio={studio} product={product} />
           <aside>
             {head}
-            {price && (
+            {price && canRequest && (
               <button
                 className="quoteButton"
                 aria-haspopup="dialog"
@@ -523,13 +523,17 @@ export default function StudioPage({
                 <ChevronRight size={18} />
               </button>
             )}
-            <OrderForm
-              studio={studio}
-              quote={quote}
-              change={change}
-              switchProduct={choose}
-              submit={canRequest ? ask : undefined}
-            />
+            {canRequest ? (
+              <OrderForm
+                studio={studio}
+                quote={quote}
+                change={change}
+                switchProduct={choose}
+                submit={ask}
+              />
+            ) : (
+              <Estimate studio={studio} quote={quote} change={change} />
+            )}
           </aside>
           <div className="details">
             <p className="studioBio">{studio.bio}</p>
@@ -583,7 +587,7 @@ export default function StudioPage({
           </div>
         </div>
       )}
-      <dialog
+      {canRequest && <dialog
         ref={sheet}
         className="quoteSheet"
         aria-label="모의 견적"
@@ -619,7 +623,7 @@ export default function StudioPage({
             </button>
           </>
         )}
-      </dialog>
+      </dialog>}
     </article>
   );
 }
