@@ -160,7 +160,7 @@ def delivery(tmp_path, monkeypatch):
             "new",
             title="납품 테스트",
             studio=1,
-            budget="협의",
+            budget="500000",
             criteria="흰 배경",
             products=[
                 {"name": "제품 A", "views": [{"label": "정면", "count": 2}]},
@@ -173,7 +173,6 @@ def delivery(tmp_path, monkeypatch):
             "quote",
             **dates,
             arrival=today,
-            valid=today,
             reply=today,
             testCost=0,
             mainCost=1,
@@ -494,7 +493,7 @@ def test_new_job_retry_after_commit_creates_one_job(delivery, monkeypatch):
     today = str(date.today())
     payload = {
         "action": "new", "title": "응답 유실 가상 의뢰", "studio": 1,
-        "criteria": "흰색", "budget": "협의", "cuts": "정면",
+        "criteria": "흰색", "budget": "500000", "cuts": "정면",
         "sample": today, "shoot": today, "due": today, "requestId": "b" * 32,
     }
     fail_next_commit(monkeypatch, delivery.core, committed=True)

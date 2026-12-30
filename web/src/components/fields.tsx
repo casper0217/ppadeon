@@ -7,10 +7,11 @@ const costs = {
   otherCost: "기타 추가비용",
 };
 const requestDates = { sample: "테스트 촬영 일정", due: "최종 납기 예정일" };
-const dates = {
-  valid: "견적 유효기한",
-  ...requestDates,
-};
+// Keep free-text budgets on existing requests readable.
+export const budgetLabel = (value: string | number) =>
+  /^[0-9]+$/.test(String(value))
+    ? BigInt(value).toLocaleString("ko-KR") + "원"
+    : value;
 // Historical project states stay unchanged in jobs.doc and the agent API.
 export function displayStage(value: string) {
   return (
@@ -97,4 +98,4 @@ function Field({ label, name, type = "text", value = "", ...props }: any) {
     </label>
   );
 }
-export { dates, requestDates, costs, won, Field, photo };
+export { requestDates, costs, won, Field, photo };

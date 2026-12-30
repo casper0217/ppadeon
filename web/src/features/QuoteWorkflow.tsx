@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { costs, dates, Field, MoneyField, won } from "../components/fields";
+import { costs, requestDates, Field, MoneyField, won } from "../components/fields";
 
 export const quoteTotal = (values) =>
   Object.keys(costs).reduce((n, k) => n + Number(values[k] || 0), 0);
@@ -13,8 +13,8 @@ export function QuoteForm({ job, form, act }) {
   );
   return (
     <form onSubmit={form((body) => act("quote", job, body))}>
-      <div className="fields">
-        {Object.entries(dates).map(([key, label]) => (
+      <div className="fields two">
+        {Object.entries(requestDates).map(([key, label]) => (
           <Field
             key={key}
             type="date"

@@ -302,7 +302,6 @@ def _job_summary(row) -> dict:
                 if isinstance(quote.get(k), (int, float))
                 and not isinstance(quote.get(k), bool)
             },
-            "valid": _clean(quote.get("valid"), 20),
             "total": sum(
                 quote.get(k)
                 for k in ("testCost", "mainCost", "editCost", "otherCost")

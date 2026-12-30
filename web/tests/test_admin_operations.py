@@ -7,7 +7,7 @@ def test_qa_projects_link_only_matching_test_accounts(env):
     core, client = env
     brand, studio, admin = client(9), client(1), client(10)
     payload = dict(action="new", title="QA", studio=1, cuts="Front,Back",
-                   budget="QA", criteria="Test", sample="2099-01-01",
+                   budget="500000", criteria="Test", sample="2099-01-01",
                    shoot="2099-01-02", due="2099-01-03")
     with core.transaction() as db:
         db.execute("UPDATE users SET is_qa=1 WHERE id=1")

@@ -53,7 +53,7 @@ try {
       action: "new",
       studio: 1,
       title: "승인본 검증",
-      budget: "협의",
+      budget: "500000",
       criteria: "흰 배경",
       ...dates,
       products: ["세럼 A", "세럼 B"].map((name) => ({
@@ -95,7 +95,6 @@ try {
 
   await act(studio, "quote", {
     ...dates,
-    valid: today,
     arrival: today,
     reply: today,
     testCost: 0,

@@ -226,7 +226,7 @@ try {
   const dates = { sample: today, shoot: today, due: today };
   const created = await api("/api/job", {
     action: "new", studio: 1, title: "챗봇 다음 작업 가상 의뢰",
-    budget: "협의", criteria: "흰 배경", cuts: "정면", ...dates,
+    budget: "500000", criteria: "흰 배경", cuts: "정면", ...dates,
   });
   assert.equal(created.status(), 200);
   const jobId = await created.json();
@@ -239,7 +239,7 @@ try {
     assert.equal(result.status(), 200, await result.text());
   };
   await act(studioSession.request, "quote", {
-    ...dates, valid: today, arrival: today, reply: today,
+    ...dates,
     testCost: 0, mainCost: 1000, editCost: 0, otherCost: 0, terms: "가상 의뢰",
   });
   await act(context.request, "approve");

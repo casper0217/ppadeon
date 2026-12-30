@@ -138,26 +138,39 @@ try {
   await p.locator(".logo").click();
   await click("새 촬영 의뢰");
   await p.locator("[name=studio]").selectOption("1");
+  const wizard = p.locator(".wizard");
+  const brandField = wizard.getByLabel("브랜드명 또는 업체명");
+  assert.equal(await brandField.inputValue(), (await (await p.request.get(url + "/api/state")).json()).user.name);
+  await wizard.getByText("촬영 품목", { exact: true }).waitFor();
+  await click("촬영 품목 추가");
+  await click("촬영 품목 2 삭제");
   for (const [k, v] of Object.entries({
-    title: "세럼 촬영",
+    title: "온빛 코스메틱",
     product0: "세럼 A",
   }))
     await fill(k, v);
   if (process.env.PREVIEW) await p.screenshot({ path: "data/request.png" });
   await click("다음");
+  await wizard.getByLabel("촬영 가이드", { exact: true }).waitFor();
+  for (const value of ["협의", "-5000", "1.5", "1e5", "500,000원"]) {
+    await fill("budget", value);
+    assert.equal(await wizard.locator("[name=budget]").inputValue(), "");
+  }
   for (const [k, v] of Object.entries({
     criteria: "흰색",
-    budget: "협의",
+    budget: "500000",
     sample: "2030-03-04",
     due: "2030-03-07",
   }))
     await fill(k, v);
   await click("다음");
+  await wizard.getByText("500,000원", { exact: true }).waitFor();
   let created;
   let requestId;
   await p.route("**/api/job", async (route) => {
     const action = route.request().postDataJSON();
     assert.equal(action.action, "new");
+    assert.equal(action.budget, "500000");
     assert.match(action.requestId, /^[0-9a-f]{32}$/);
     requestId = action.requestId;
     const saved = await route.fetch({ maxRetries: 0 });
@@ -176,7 +189,7 @@ try {
   assert.equal(replay.request().postDataJSON().requestId, requestId);
   assert.equal(await replay.json(), created);
   const projects = (await (await p.request.get(url + "/api/state")).json()).jobs;
-  assert.deepEqual(projects.filter((job) => job.title === "세럼 촬영").map((job) => job.id), [created]);
+  assert.deepEqual(projects.filter((job) => job.title === "온빛 코스메틱").map((job) => job.id), [created]);
   console.log("PASS: retry after lost creation response kept one project");
   await switchTo("스튜디오");
   await p.locator(".logo").click();
@@ -202,13 +215,12 @@ try {
   await p.setViewportSize({ width: 1280, height: 900 });
   console.log("PASS: studio home, explore, product preview and return to work");
   for (const [k, v] of Object.entries({
-    valid: "2030-03-01",
     mainCost: "100000",
     terms: "세금 포함",
   }))
     await fill(k, v);
   await p.getByText("100,000원", { exact: true }).waitFor();
-  assert.equal(await p.locator("[name=shoot],[name=arrival],[name=reply]").count(), 0);
+  assert.equal(await p.locator("[name=shoot],[name=arrival],[name=reply],[name=valid]").count(), 0);
   await p.getByRole("group", { name: "기타 추가비용 금액 조정" }).getByText("+5천원").click();
   await p.getByText("105,000원", { exact: true }).waitFor();
   assert.equal(await p.locator("[name=otherReason]").evaluate(el => el.required), true);
@@ -216,6 +228,7 @@ try {
   await click("견적서 보내기");
   await switchTo("브랜드");
   await p.getByText("기타 추가비용 사유 · 배경 합성").waitFor();
+  assert.equal(await p.getByText(/유효기한|유효기간/).count(), 0);
   await click("테스트 일정·견적 확정");
   await click("제품 전달 완료");
   await switchTo("스튜디오");

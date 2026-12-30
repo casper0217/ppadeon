@@ -335,12 +335,17 @@ def update_job(b, u, db, trace):
             0 < len(cuts) <= 30 and len(set(cuts)) == len(cuts),
             "중복 없이 1~30개의 필수 컷을 입력해 주세요.",
         )
+        budget = b.get("budget")
+        check(
+            type(budget) in (int, str) and re.fullmatch(r"[0-9]{1,50}", str(budget)),
+            "희망 견적은 원 단위 숫자만 입력해 주세요.",
+        )
         j = dict(
             title=string(b, "title", 80),
             cutDetails=details,
             criteria=string(b, "criteria", 1500),
             cuts=cuts,
-            budget=string(b, "budget", 50),
+            budget=str(int(budget)),
             studio=studio["name"],
             sid=studio["id"],
             returnState="반환 대기" if b.get("returnItem") else "반환 불필요",
@@ -404,7 +409,7 @@ def update_job(b, u, db, trace):
             require(u["active"], "구독이 중지되었습니다.")
             status = "거절"
             if action == "quote":
-                q = schedule(b, ["valid", "sample", "due"])
+                q = schedule(b, ["sample", "due"])
                 q.update(
                     {
                         k: number(b, k)
@@ -425,10 +430,6 @@ def update_job(b, u, db, trace):
             if action != "cancel":
                 check(status == "견적 검토")
             if action == "approve":
-                check(
-                    j["quotes"][-1]["valid"] >= str(date.today()),
-                    "만료된 견적입니다. 변경을 요청해 주세요.",
-                )
                 require(
                     db.execute(
                         "SELECT active FROM users WHERE id=?", (row["studio"],)

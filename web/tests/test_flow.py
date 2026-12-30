@@ -74,12 +74,14 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
                 {"name": "샘플 B", "views": [{"label": "디테일", "count": 1}]},
             ]
         }
+    for invalid in ("", "협의", " 1200", "-100", "12.5", "1e4", "50,000원", "1" * 51, True, 2.5):
+        post(b, "new", 400, title="브랜드", studio=1, budget=invalid, criteria="white", **cut_input, **dates)
     post(
         b,
         "new",
         title="캠페인",
         studio=1,
-        budget="협의",
+        budget=500000 if structured_cuts else "500000",
         criteria="white",
         returnItem=True,
         **cut_input,
@@ -94,7 +96,6 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     q = dict(
         **dates,
         arrival=today,
-        valid=today,
         reply=today,
         testCost=1,
         mainCost=2,
@@ -106,6 +107,15 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     post(s, "quote", **{**q, "otherCost": 5000, "otherReason": "합성"})
     post(b, "change", note="변경")
     post(s, "quote", **q)
+    stored = b.get("/api/state").json()["jobs"][0]
+    assert stored["budget"] == "500000"
+    assert "valid" not in stored["quotes"][-1]
+    if not structured_cuts:
+        # Previously issued quotes also remain approvable after their old expiry date.
+        with closing(core.connect()) as db, db:
+            old = core.decode(db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()["doc"])
+            old["quotes"][-1]["valid"] = "2000-01-01"
+            db.execute("UPDATE jobs SET doc=? WHERE id=1", (core.encode(old),))
     post(b, "approve")
     post(b, "send")
     post(s, "receive")

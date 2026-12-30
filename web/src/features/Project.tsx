@@ -10,7 +10,7 @@ import WorkOrderDownload from "./WorkOrderDownload";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import {
-  dates,
+  budgetLabel,
   requestDates,
   costs,
   won,
@@ -196,12 +196,10 @@ export default function Project({
                   최신 견적 v{j.quotes.length}
                   <strong>{won(sum(q))}</strong>
                 </div>
-                <p>
-                  희망 견적 {j.budget} · 유효기한 {q.valid}
-                </p>
+                <p>희망 견적 {budgetLabel(j.budget)}</p>
                 {Object.keys(requestDates).map((k) => (
                   <p key={k} className="between">
-                    {dates[k]}
+                    {requestDates[k]}
                     <b>{j[k] === q[k] ? q[k] : j[k] + " → " + q[k]}</b>
                   </p>
                 ))}
@@ -392,7 +390,7 @@ export default function Project({
                 <summary>
                   견적 v{j.quotes.length - i} · {won(sum(v))}
                 </summary>
-                {Object.entries({ ...dates, ...costs }).map(([k, l]) => (
+                {Object.entries({ ...requestDates, ...costs }).map(([k, l]) => (
                   <p key={k} className="between">
                     {l}
                     <b>{k in costs ? won(v[k]) : v[k]}</b>
@@ -409,12 +407,13 @@ export default function Project({
               {j.brand} → {j.studio}
             </p>
             <p>{j.cuts.join(" · ")}</p>
-            <p>{j.criteria}</p>
+            <b>촬영 가이드</b>
+            <p className="studioBio">{j.criteria}</p>
             <p>{j.returnState}</p>
-            <p>희망 견적　{j.budget}</p>
+            <p>희망 견적　{budgetLabel(j.budget)}</p>
             {Object.keys(requestDates).map((k) => (
               <p className="between" key={k}>
-                {dates[k]} <b>{j[k]}</b>
+                {requestDates[k]} <b>{j[k]}</b>
               </p>
             ))}
           </div>

@@ -217,7 +217,7 @@ def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
         "action": "new",
         "title": "챗봇 테스트 캠페인",
         "studio": 1,
-        "budget": "협의",
+        "budget": "500000",
         "criteria": "white",
         "cuts": "정면",
         "sample": today,

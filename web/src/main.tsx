@@ -682,6 +682,7 @@ function App() {
 
             {modal === "new" && brand && (
               <RequestWizard
+                brandName={u.name}
                 studios={available}
                 picked={pick}
                 templates={u.active ? jobs : []}

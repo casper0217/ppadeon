@@ -86,7 +86,7 @@ export default function Inspection({
         {picture(file, "제출본 v" + versions.length)}
       </div>
       <p>
-        <b>검수 기준</b>
+        <b>촬영 가이드</b>
         <br />
         {job.criteria}
       </p>
