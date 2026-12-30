@@ -378,7 +378,7 @@ class Session:
                     return
                 if self.live_name and side is None:
                     self.finish()
-            if tag and tag!='문자택 후보':
+            if tag and tag not in ('문자택 후보','세탁택 후보'):
                 self.hold_tag(p,tag)
                 return
         else:self.camera[p]=(self.times.get(p),None)
@@ -587,6 +587,137 @@ class Session:
                 self.qa.plan(dest,dst)
                 self.progress(1)
                 self.jobs.put((dest,dst))
+    def curve_main(self,src,item,im):
+        if '--baseline' in sys.argv or item['row'][2] not in ('정면','후면') or not item['row'][0].endswith(('상의','긴옷','하의','민소매')):
+            return im
+        candidate=None
+        try:
+            if item['row'][0].endswith('상의') and item['row'][2] in ('정면','후면'):
+                try:
+                    from sleeve_restore import restore
+                    path_s=self.root/'소매복원시안'/item['row'][0]/(src.stem+'.png')
+                    if not path_s.exists():
+                        sleeve=restore(im)
+                        if sleeve is not None:
+                            path_s.parent.mkdir(parents=True,exist_ok=True)
+                            export(path_s,'png',sleeve)
+                            item['sleeve_preview']=path_s.relative_to(self.root).as_posix()
+                            self.log('소매복원시안 · 양쪽 무늬와 봉제선 확인 '+src.name)
+                        del sleeve
+                except Exception as exc:self.log('소매 복원 보류 '+str(exc))
+            import natural_fit
+            dest_fit=self.root/'자연대칭시안'/item['row'][0]/(src.stem+'.png')
+            if not dest_fit.exists():
+                fitted=natural_fit.preview(im,'bottom' if item['row'][0].endswith('하의') else 'top')
+                if fitted is not None:
+                    dest_fit.parent.mkdir(parents=True,exist_ok=True)
+                    export(dest_fit,'png',fitted)
+                    item['natural_preview']=dest_fit.relative_to(self.root).as_posix()
+                    self.log('자연대칭시안 · 앞선과 트임 확인 '+src.name)
+                    if item['row'][2]=='정면' and item['row'][0].endswith(('상의','긴옷')):
+                        from front_edge import front_preview
+                        front=front_preview(fitted)
+                        if front is not None:
+                            fp=self.root/'앞선검토시안'/item['row'][0]/(src.stem+'.png')
+                            fp.parent.mkdir(parents=True,exist_ok=True)
+                            if not fp.exists():
+                                export(fp,'png',front)
+                                item['front_preview']=fp.relative_to(self.root).as_posix()
+                                self.log('앞선검토시안 · 레이어와 트임 확인 '+src.name)
+                            del front
+                    del fitted
+            if dest_fit.exists() and item['row'][0].endswith('하의') and item['row'][2] in ('정면','후면'):
+                from seam_fit import seam_preview
+                from PIL import Image as SeamImage
+                seam_path=self.root/'재봉선검토시안'/item['row'][0]/(src.stem+'.png')
+                if not seam_path.exists():
+                    with SeamImage.open(dest_fit) as base_fit:
+                        seam_result=seam_preview(base_fit.convert('RGBA'))
+                    if seam_result is not None:
+                        seam_path.parent.mkdir(parents=True,exist_ok=True)
+                        export(seam_path,'png',seam_result)
+                        item['seam_preview']=seam_path.relative_to(self.root).as_posix()
+                        self.log('재봉선검토시안 · 밑단 간격 확인 '+src.name)
+                        del seam_result
+            if dest_fit.exists() and item['row'][2] in ('정면','후면'):
+                from soft_edge import soften
+                from PIL import Image as EdgeImage
+                edge_path=self.root/'곡선검토시안'/item['row'][0]/(src.stem+'.png')
+                if not edge_path.exists():
+                    edge_src=dest_fit
+                    for field in ('front_preview','seam_preview'):
+                        if item.get(field):
+                            edge_src=self.root/item[field]
+                    with EdgeImage.open(edge_src) as base_edge:
+                        rounded=soften(base_edge.convert('RGBA'))
+                    if rounded is not None and item['row'][0].endswith(('상의','민소매')):
+                        from vest_shape import refine
+                        shaped=refine(rounded)
+                        if shaped is not rounded:self.log('민소매 실루엣 보정 · '+src.name)
+                        rounded=shaped
+                        del shaped
+                        from torso_fit import fit as fit_torso
+                        torso=fit_torso(rounded)
+                        if torso is not rounded:self.log('몸통 평행 보정 · '+src.name)
+                        rounded=torso
+                        del torso
+                        from top_finish import finish as finish_top
+                        rounded,shape_note=finish_top(rounded,item['row'][0].endswith('민소매'))
+                        if shape_note:self.log(shape_note+' · '+src.name)
+                    if rounded is not None and item['row'][0].endswith('하의'):
+                        from soft_edge import waist_finish
+                        rounded=waist_finish(rounded)
+                        from hip_fit import align as align_hips
+                        rounded=align_hips(rounded,back=item['row'][2]=='후면')
+                    if rounded is not None:
+                        edge_path.parent.mkdir(parents=True,exist_ok=True)
+                        export(edge_path,'png',rounded)
+                        candidate=rounded
+                        item['edge_preview']=edge_path.relative_to(self.root).as_posix()
+                        self.log('곡선검토시안 · 소매와 밑단 확인 '+src.name)
+                        if item['row'][0].endswith('상의') and item['row'][2]=='정면':
+                            try:
+                                from shirt_tail import clean as clean_tail
+                                path_t=self.root/'뒷밑단검토시안'/item['row'][0]/(src.stem+'.png')
+                                if not path_t.exists():
+                                    trimmed=clean_tail(rounded)
+                                    if trimmed is not None:
+                                        path_t.parent.mkdir(parents=True,exist_ok=True)
+                                        export(path_t,'png',trimmed)
+                                        item['tail_preview']=path_t.relative_to(self.root).as_posix()
+                                        self.log('뒷밑단검토시안 · 앞판 마감선 확인 '+src.name)
+                                    del trimmed
+                            except Exception as exc:self.log('뒷밑단 정리 보류 '+str(exc))
+                        if item['row'][0].endswith('하의') and item['row'][2]=='정면':
+                            from lining_fit import clean as clean_lining
+                            lining_path=self.root/'안감검토시안'/item['row'][0]/(src.stem+'.png')
+                            if not lining_path.exists():
+                                cleaned=clean_lining(rounded)
+                                if cleaned is not None:
+                                    lining_path.parent.mkdir(parents=True,exist_ok=True)
+                                    export(lining_path,'png',cleaned)
+                                    item['lining_preview']=lining_path.relative_to(self.root).as_posix()
+                                    self.log('안감검토시안 · 앞판 끝선 확인 '+src.name)
+                                    del cleaned
+                        del rounded
+        except Exception as exc:self.log('자연대칭시안 보류 '+str(exc))
+
+        if candidate is None:return im
+        try:
+            if candidate.size!=im.size or candidate.mode!='RGBA':raise ValueError('크기 또는 채널')
+            def mask(pic):
+                return np.asarray(pic.getchannel('A').resize((320,480)))>127
+            old,new=mask(im),mask(candidate)
+            if not old.any() or not .8<new.sum()/old.sum()<1.22 or (old&new).sum()<.72*(old|new).sum():
+                raise ValueError('면적 또는 위치 변화 과다')
+            candidate.info.update(im.info)
+            item['main_shape']='곡선 보정'
+            self.log('메인 누끼 · 곡선 보정 선택 · '+src.name)
+            return candidate
+        except Exception as exc:
+            self.log('곡선 적용 보류 · '+src.name+' · '+str(exc))
+            return im
+
     def render(self):
         while True:
             job=self.jobs.get()
@@ -748,6 +879,8 @@ class Session:
                     except Exception as exc:
                         item['hanger920']=dict(warnings=['옷걸이 보정 보류 · '+str(exc)[:100]])
                         self.log(str(item['hanger920']))
+                if (skip or not initial) and not item['timing'].get('cached_png') and not outputs:
+                    im=self.curve_main(src,item,im)
                 item['note']=notes
                 item['timing']['prepare_total']=round(time.perf_counter()-started,3)
                 for ext in qa.FORMATS:
@@ -778,7 +911,7 @@ class Session:
                             def retry():
                                 return extract(src,None,False,2,item['row'][2])[0]
                             im,extra=inspection68.inspect(self.root,src,item,sys.argv,
-                                retry if '--shape-fit' in sys.argv else None,lambda path,ext,img:export(path,ext,img,src),self.log)
+                                retry if '--shape-fit' in sys.argv else None,lambda path,ext,img:export(path,ext,img,src),self.log,self.curve_main)
                             if extra:notes+=' · '+extra
                             control6.logedit(self.root,src,im,initial.pop(),item)
                         elif item['timing'].get('cached_png'):

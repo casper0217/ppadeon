@@ -1,1 +1,3 @@
-IS-Net ONNX from local Otgyeol-582-Windows-x64/Otgyeol/app/isnet.onnx. Original source and redistribution license unverified. Confirm before distribution.
+IS-Net ONNX is downloaded on first launch from https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx
+SHA-256 60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a
+LaMa ONNX https://huggingface.co/Carve/LaMa-ONNX/tree/c3c0c9e468934d62e79c329e35d82dd09ff8c444 Apache-2.0

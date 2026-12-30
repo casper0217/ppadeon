@@ -82,5 +82,18 @@ def inspect(path,log):
             pale=(rgb.min(2)>148)&(np.ptp(rgb,axis=2)<50)
             near=cv.dilate(hand.astype('uint8'),np.ones((43,43),np.uint8))
             if .025<hand.mean()<.45 and (near & pale)[40:200,40:200].sum()>45:
-                result='세탁택 후보'
+                # Warm wood, cloth and studio paper can satisfy the skin/paper test.
+                # Require compact high-contrast strokes on a pale region as well.
+                g=cv.cvtColor(rgb.astype('uint8'),cv.COLOR_RGB2GRAY)
+                ink=(cv.morphologyEx(g,cv.MORPH_BLACKHAT,np.ones((5,5),'uint8'))>40)
+                text=cv.boxFilter(ink.astype('float32'),-1,(27,27))
+                light=cv.boxFilter(pale.astype('float32'),-1,(27,27))
+                strokes=cv.connectedComponentsWithStats(ink.astype('uint8'))[2][1:]
+                marks=np.zeros_like(g,dtype='float32')
+                for x,y,w,h,n in strokes:
+                    if 1<=w<=14 and 2<=h<=14 and n>=3:
+                        marks[y+h//2,x+w//2]=1
+                count=cv.boxFilter(marks,-1,(41,41),normalize=False)
+                if ((text>.055)&(count>=18)&(light>.48)&(near>0))[40:200,40:200].sum()>50:
+                    result='세탁택 후보'
     return stamp,zoom,result

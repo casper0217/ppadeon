@@ -1,0 +1,85 @@
+"""Local contour refinement for near-symmetric, fitted sleeveless tops."""
+import cv2 as cv
+import numpy as np
+from PIL import Image
+
+def smooth(v,s):
+    return cv.GaussianBlur(np.asarray(v,dtype='f')[None],(0,0),max(.9,s))[0]
+
+def ease(v):
+    v=np.clip(v,0,1)
+    return v*v*(3-2*v)
+
+def refine(im):
+    if im is None or im.mode!='RGBA':return im
+    alpha=im.getchannel('A')
+    box=alpha.point(lambda a:255 if a>128 else 0).getbbox()
+    if not box:return im
+    l,t,r,b=box
+    w,h=r-l,b-t
+    if min(w,h)<350 or not .47<w/h<.96 or im.width>=32767:return im
+    m=np.asarray(alpha.crop(box))>128
+    x=np.linspace(-1,1,w,dtype='f')
+    y=np.linspace(0,1,h,dtype='f')
+    L=m.argmax(1)
+    R=m[:,::-1].argmax(1)
+    side=(L+R)*.5
+    hi=m.argmax(0)
+    lo=m[::-1].argmax(0)
+    # Wide shoulder tips followed by a shallow armhole, then a tapered torso.
+    idx=np.argmin(side[:int(.19*h)])
+    arm=(y>.24)&(y<.35)
+    pit=(y>.37)&(y<.46)
+    body=(y>.14)&(y<.96)
+    if not (.03<idx/h<.145 and side[idx]<.015*w
+            and .034*w<np.median(side[arm])<.15*w
+            and np.max(side[arm])-np.min(side[pit])>.005*w
+            and np.median(side[y>.9])>np.median(side[arm])
+            and np.max(abs(L[body]-R[body]))<.04*w
+            and m[body,w//2].all()):return im
+    # Require a centered neck dip, paired shoulders and continuous hem.
+    if not (.009*h<np.median(hi[abs(x)<.09])<.09*h
+            and np.max(hi)<.18*h and np.max(abs(hi-hi[::-1]))<.035*h):return im
+    span=np.flatnonzero(lo<.045*h)
+    if len(span)<.52*w:return im
+    edge=min(span[-1],w-1-span[0])-int(.016*w)
+    if edge<.74*w or np.max(lo[w-1-edge:edge+1])>.042*h:return im
+    # Target a shared curve. Retain fine knit texture at the boundary.
+    v=np.arange(h)
+    base=np.interp(v,v[idx+int(.012*h):int(.974*h)],side[idx+int(.012*h):int(.974*h)])
+    target=smooth(base,.024*h)
+    taper=ease((y-idx/h-.014)/.064)*ease((.994-y)/.04)
+    dl=(smooth(L,.002*h)-target)*taper
+    dr=(target-smooth(R,.002*h))*taper
+    upper=smooth(hi,.003*w)
+    symmetric=(upper+upper[::-1])/2
+    shoulder=upper-smooth(symmetric,.009*w)
+    shoulder*=ease((1-abs(x))/.035)*ease((abs(x)-.09)/.12)
+    shoulder=smooth(shoulder,.008*w)*ease((abs(x)-.18)/.09)
+    dl=smooth(dl,.0036*h)
+    dr=smooth(dr,.0036*h)
+    u=np.arange(w)
+    base=np.interp(u,u[w-1-edge:edge+1],lo[w-1-edge:edge+1])
+    hem=smooth(base,.005*w)
+    curve=smooth((hem+hem[::-1])/2,.052*w)
+    bottom=curve.mean()+.34*(curve-curve.mean())-hem
+    if max(abs(dl).max(),abs(dr).max())>.022*w or max(abs(shoulder).max(),abs(bottom).max())>.018*h:return im
+    pad=round(.03*h)
+    xx=np.arange(-pad,w+pad,dtype='f')
+    top_d=np.interp(xx,u,shoulder).astype('f')
+    hem_d=np.interp(xx,u,bottom).astype('f')
+    weight=ease((abs((xx-(w-1)/2)/w)-.15)/.23)
+    src=im.crop((l-pad,t-2*pad,r+pad,b+2*pad)).convert('RGBa')
+    out=im.copy()
+    for j in range(0,h+2*pad,256):
+        end=min(h+2*pad,j+256)
+        yy=np.arange(j,end,dtype='f')[:,None]-pad
+        rows=np.clip(yy.astype(int),0,h-1)
+        dx=weight*np.where(xx<w/2,dl[rows],dr[rows])
+        dy=top_d*ease((.17-yy/h)/.14)+hem_d*ease((yy/h-.74)/.23)
+        if max(abs(np.diff(dx,axis=0)).max(initial=0),abs(np.diff(dy,axis=1)).max())>.46:return im
+        pixels=cv.remap(np.asarray(src.crop((0,j,w+2*pad,end+2*pad))),
+                        xx+pad+dx,yy+2*pad-j+dy,cv.INTER_CUBIC)
+        out.paste(Image.fromarray(pixels,'RGBa').convert('RGBA'),(l-pad,t-pad+j))
+    return out
+

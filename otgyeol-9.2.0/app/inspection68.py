@@ -103,7 +103,7 @@ def commit(root,item,image,export):
         try:folder.rmdir()
         except OSError:pass
 
-def inspect(root,src,item,flags,retry,export,log):
+def inspect(root,src,item,flags,retry,export,log,curve_main=None):
     path=qa.inside(root,item['outputs']['png']['path'])
     with Image.open(path) as saved:
         initial=saved.convert('RGBA')
@@ -139,6 +139,11 @@ def inspect(root,src,item,flags,retry,export,log):
         if item.get('edge_retry'):
             item['studio6']['warnings'].append('소매 재분리 확인' if item['edge_retry']['accepted'] else '소매 경계 불규칙 · 직접 확인')
         notes.extend(item['studio6']['events'])
+    if curve_main and '--baseline' not in flags:
+        shaped=curve_main(src,item,image)
+        if shaped is not image:
+            notes.append('메인 누끼 곡선 보정')
+            image=shaped
     if image is not initial:
         directory=control6.folder(root,src)
         directory.mkdir(exist_ok=True,parents=True)

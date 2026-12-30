@@ -1,15 +1,27 @@
-# 옷결 Windows 작업본 복구 안내
+# 옷결 9.2.1 Windows x64
 
-2026-12-29 · 9.1.1 이동용 패키지에 9.2.0 변경과 후속 수정 반영. 기존 otgyeol 폴더는 4.0 자료다. 이 디렉터리는 소스 스냅샷이다.
+[실행용 ZIP 다운로드](https://github.com/casper0217/ppadeon/releases/download/otgyeol-v9.2.1/Otgyeol-9.2.1-Windows-x64.zip) · [릴리스와 SHA-256](https://github.com/casper0217/ppadeon/releases/tag/otgyeol-v9.2.1)
 
-## 복구 순서
+## 처음 실행하기
 
-1. GitHub에서 feature/otgyeol-9.2.0 브랜치를 새 작업 폴더에 복제한다. 기존 웹과 4.0 기준점은 backup/otgyeol-4.0 브랜치다.
-2. 원래 PC의 %LOCALAPPDATA%\OtgyeolBackups\20261229-920 폴더를 별도로 확보한다. 다른 PC에서는 이 백업을 안전하게 전달받아야 한다. 내부 package와 api를 새 쓰기 가능한 폴더에 복사한다. 사용 중인 학습 폴더는 먼저 별도로 보존한다.
-3. package/프로그램 안에 Otgyeol.exe, runtime, app, source가 있고 package/옷결_공용 안에 models와 learning이 있는지 확인한다. 실행 복구에는 백업에 포함된 실행 파일을 사용한다.
-4. 소스 복구가 필요하면 이 디렉터리의 app과 source 내용을 package/프로그램의 같은 이름 폴더에 병합한다. 기존 .npz와 .json을 유지한다. api/Editor.cs는 별도 API 편집기 소스다. C# 변경 시 실행 파일을 다시 빌드해야 한다.
-5. 프로그램/Otgyeol.exe를 열고 테스트용 사진 사본으로 분류, PNG와 PSD 저장, 목선 검수를 확인한다. API 테스트 전에 담당자에게 먼저 알린다.
+1. Windows 10 또는 11 64비트 PC에 여유 공간을 6GB 이상 확보합니다. 작업 사진과 결과물은 별도 공간이 필요합니다.
+2. 실행용 ZIP 전체를 쓰기 가능한 새 폴더에 풉니다. 기존 버전이나 학습 폴더에 덮어쓰지 마세요. GitHub의 Source code 파일은 개발용입니다.
+3. 프로그램 폴더의 Otgyeol.exe를 실행합니다. 옷결_공용 폴더는 프로그램 폴더 옆에 그대로 두세요. 별도의 Python 설치는 필요 없습니다.
+4. 처음 실행할 때 GitHub에서 IS-Net 모델 약 179 MB를 내려받고 SHA-256을 검사합니다. 이후 기본 분류와 편집은 로컬에서 동작합니다. 연결이 제한된 PC에서는 아래 원본 파일을 다른 PC에서 받아 옷결_공용/models/isnet.onnx 로 저장해도 됩니다.
+5. 사진 폴더와 결과 폴더를 따로 지정하고 테스트용 사진으로 먼저 확인하세요. PNG와 PSD는 누끼 폴더에 저장됩니다. 검수 경고와 정면·후면을 확인한 후 사용하세요.
 
-## 보관 범위
+학습센터는 비어 있는 상태로 시작합니다. 개인 사진, 작업 이력, 사용자 프로필, API 키는 포함하지 않습니다. API 정밀검수는 선택 기능이며 활성화하면 이미지가 외부로 전송되고 별도 요금이 발생할 수 있습니다. Photoshop 연동에는 별도 Photoshop 설치가 필요합니다. 이 배포판은 디지털 서명되지 않았습니다.
 
-Git에는 Python과 C# 소스, 라이선스, 아이콘, 설계와 검수 문서를 보관한다. 런타임, 실행 파일, 모델, 학습 자료, 보조 데이터는 로컬 백업에 있다. 촬영 사진과 인증정보는 Git에 올리지 않는다. 이 PC의 디스크 장애에도 대비하려면 로컬 백업을 별도 보안 저장소에 복제한다.
+## 변경 사항
+
+- 세탁택 후보도 전체 의류인지 확인하고 제품별로 묶습니다. 바코드, 품번 등 판독된 정보는 유지합니다.
+- 정면과 후면의 곡선 보정 결과를 메인 PNG와 PSD에 반영합니다. 보정이 불가능하거나 윤곽 면적과 위치가 크게 달라지면 기존 보정 결과를 유지합니다.
+- 촬영 방향, 소매, 허리 집게, 안감 등은 검수가 필요합니다. 이전 작업 폴더에는 소급 적용되지 않습니다.
+
+## 모델 및 실행 환경
+
+- [IS-Net 공개 파일](https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx) · SHA-256 60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a
+- [LaMa ONNX](https://huggingface.co/Carve/LaMa-ONNX/tree/c3c0c9e468934d62e79c329e35d82dd09ff8c444) · lama_fp32.onnx · Apache 2.0
+- 분류 모델은 프로그램/사용안내.txt, BiRefNet과 SAM 2는 프로그램/app/Sources850.txt 및 동봉 라이선스를 확인하세요. 모델별 이용 조건은 각 제공처를 참고하세요.
+- 실행용 ZIP은 Python 런타임, CPU 및 DirectML 추론 환경, 분류용 참조 특징과 보정 계수를 포함합니다. Git 소스 스냅샷만으로는 실행할 수 없습니다. 소스 폴더 이름은 이전 버전과의 호환을 위해 otgyeol-9.2.0으로 유지합니다.
+

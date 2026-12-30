@@ -24,7 +24,7 @@ def classify(paths,session,analyze,inspect,stop):
         try:
             _,_,tag=inspect(p,session.log)
         except Exception:tag=''
-        if tag and tag!='문자택 후보':
+        if tag and tag not in ('문자택 후보','세탁택 후보'):
             session.flags[p]=tag
             records.append((p,'택'))
             continue

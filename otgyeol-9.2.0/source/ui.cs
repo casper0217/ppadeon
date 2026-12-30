@@ -192,7 +192,7 @@ class Tether:Form {
  int profile84=0;
  void Configure84(){
   using(var box=new Form()){
-   box.Text="옷결 9.1.1 · 처리 설정";box.Font=Font;box.ClientSize=new Size(536,348);box.StartPosition=FormStartPosition.CenterParent;
+   box.Text="옷결 9.2.1 · 처리 설정";box.Font=Font;box.ClientSize=new Size(536,348);box.StartPosition=FormStartPosition.CenterParent;
    box.FormBorderStyle=FormBorderStyle.FixedDialog;box.MaximizeBox=false;
    var profiles=new ComboBox{Left=20,Top=50,Width=494,DropDownStyle=ComboBoxStyle.DropDownList};
    profiles.Items.AddRange(new object[]{"자동 감지 · RAM 32GB 및 VRAM 8GB급부터 표준형","일반형 · CPU / FashionSigLIP","표준형 · GPU / FashionSigLIP + SigLIP 2"});
@@ -216,9 +216,9 @@ class Tether:Form {
 
  Tether(){
 #if PHOTOSHOP
-  Text="옷결 9.1.1 데뮤즈 Photoshop | 촬영 에이전트 · 시험판";Font=new Font("Malgun Gothic",10);
+  Text="옷결 9.2.1 데뮤즈 Photoshop | 촬영 에이전트 · 시험판";Font=new Font("Malgun Gothic",10);
 #else
-  Text="옷결 9.1.1  |  촬영 · 상품 검수 시험판";Font=new Font("Malgun Gothic",10);
+  Text="옷결 9.2.1  |  촬영 · 상품 검수 시험판";Font=new Font("Malgun Gothic",10);
 #endif
   BackColor=Color.White;ClientSize=new Size(760,680);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   add(new Label(),"옷결   /   촬영 및 일괄 분류",24,19,336,42).Font=new Font(Font.FontFamily,18,FontStyle.Bold);
@@ -286,7 +286,7 @@ class Tether:Form {
    MessageBox.Show("옷결_공용 폴더에서 모델과 학습 목록을 찾을 수 없습니다. 프로그램 폴더 옆에 기존 공용 폴더를 두세요.");return;
   }
   try{
-   var info=new ProcessStartInfo(Path.Combine(root,"runtime","python.exe"),"-B -X utf8 app/transfer.py"){
+   if(!FirstRun.Ensure(shared))return; var info=new ProcessStartInfo(Path.Combine(root,"runtime","python.exe"),"-B -X utf8 app/transfer.py"){
     WorkingDirectory=root,CreateNoWindow=true,UseShellExecute=false,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8};
    using(var proc=Process.Start(info)){
     string error=proc.StandardError.ReadToEnd();
