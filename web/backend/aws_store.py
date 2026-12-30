@@ -14,7 +14,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException
 
 SAMPLE = (
-    r"[AMOPW][0-9]{2}_(?:01_main|02_alternate|03_detail|04_styled|05_campaign)\.webp"
+    r"[AKMOPW][0-9]{2}_(?:01_main|02_alternate|03_detail|04_styled|05_campaign|(?:GH|HA|MD|MN)_[0-9]{3})\.webp"
 )
 ZIP = "application/zip"
 TYPES = {
