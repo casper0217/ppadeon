@@ -29,6 +29,8 @@ DEMO = os.getenv("PPA_DEMO") == "1"
 # 컷 상품과 기본 단가. 1 SKU에 최대 MAX_CUTS컷까지 스튜디오가 정한다.
 SPECIALTIES = cuts.NAMES
 MAX_CUTS = 5
+PORTFOLIO_BYTES = 20_000_000
+PROJECT_PHOTO_BYTES = 12_000_000
 PRICE_UNITS = ("컷", "건", "시간")
 
 

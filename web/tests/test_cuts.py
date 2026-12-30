@@ -180,3 +180,62 @@ def test_old_qa_profiles_are_matched_by_code_and_role():
         workShots=["의류 누끼컷", "고스트컷"], categories=["의류 MEN"], services=[],
     )
     assert cuts.resolve(profile)["workShots"] == ["옷걸이컷", "연출컷"]
+
+
+def test_qa_catalog_connects_only_unedited_seed_photos():
+    rows = [r for r in cuts.IMAGES.values() if r["studio_id"] == "W02" and r["original_role"]]
+    profile = dict(
+        isQA=True, portfolioCode="W02", cover="/api/photo/1.jpg",
+        gallery=[f"/api/photo/{i}.jpg" for i in range(2, 6)],
+        workNotes=[r["product_name"] + " · " + r["original_role"] for r in rows],
+        workShots=["의류 누끼컷"] * 5, category="의류 WOMEN",
+        services=[dict(specialty="의류 누끼컷", price=8000), dict(specialty="마네킨컷", price=10000)],
+    )
+    page = cuts.resolve(profile)
+    assert [s["specialty"] for s in page["services"]] == ["옷걸이컷", "마네킹컷"]
+    assert [s["price"] for s in page["services"]] == [8000, 10000]
+    images = dict(zip(page["workShots"], [page["cover"], *page["gallery"]]))
+    assert images["옷걸이컷"] == profile["cover"]
+    assert images["마네킹컷"] == "/photos/samples/W02_MN_001.webp"
+    assert len(profile["gallery"]) == 4
+    owner = cuts.resolve(profile, public=False)
+    assert len(owner["workImages"]) == 7
+    assert cuts.image_ids(owner)[images["마네킹컷"]] == "W02_MN_001"
+    assert len(cuts.resolve(dict(profile, isQA=False))["gallery"]) == 4
+    saved = dict(profile, workImages=owner["workImages"][:5], workNotes=[])
+    assert len(cuts.resolve(saved)["gallery"]) == 4
+    del saved["workShots"]
+    assert len(cuts.resolve(saved)["gallery"]) == 6
+
+
+def test_duplicate_catalog_photo_and_duplicate_upload_path_are_shown_once():
+    profile = dict(
+        cover="/api/photo/1.jpg", gallery=["/photos/samples/W02_01_main.webp", "/x", "/x"],
+        workImages=["W02_1"], workShots=["", "", "디테일컷", "바닥컷"],
+        services=[dict(specialty="바닥컷", price=8000)],
+    )
+    page = cuts.resolve(profile)
+    assert page["gallery"] == ["/x"]
+    assert page["workShots"] == ["옷걸이컷", "디테일컷"]
+    assert page["services"] == []
+    assert cuts.resolve(profile, public=False)["gallery"] == profile["gallery"]
+
+
+def test_97_new_photos_are_linked_once_to_their_own_qa_studio():
+    linked = []
+    for code, (_, template) in STUDIOS.items():
+        profile = dict(template, isQA=True, portfolioCode=code,
+                       cover="/api/photo/1.jpg", gallery=[f"/api/photo/{n}.jpg" for n in range(2, 6)],
+                       workImages=[f"{code}_{n}" for n in range(1, 6)])
+        page = cuts.resolve(profile)
+        for path in [page["cover"], *page["gallery"]]:
+            if path.startswith("/photos/"):
+                assert cuts._BY_URL[path]["studio_id"] == code
+                linked.append(path)
+    assert len(linked) == len(set(linked)) == 97
+    team = dict(
+        isQA=True, portfolioCode="T01", cover="/api/photo/team.jpg",
+        gallery=[f"/api/photo/team{n}.jpg" for n in range(2, 6)],
+        workNotes=["와인 벨벳 팬츠 · " + role for role in ("대표컷", "다른 각도", "디테일", "연출컷", "기획전")],
+    )
+    assert cuts.resolve(team)["gallery"] == team["gallery"]

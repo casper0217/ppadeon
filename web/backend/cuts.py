@@ -95,10 +95,44 @@ def use_images(rows):
 use_images(json.loads((HERE / "images.json").read_text(encoding="utf-8")))
 
 
+def _pack(profile):
+    code = profile.get("portfolioCode") or profile.get("imageCode")
+    # 팀 테스트 계정은 원래 사진 묶음과 별도로 T01~T05 코드를 쓴다.
+    if profile.get("isQA"):
+        return {"T01": "W01", "T02": "A01", "T03": "P01",
+                "T04": "O01", "T05": "K01"}.get(code, code)
+    return code
+
+
+def with_catalog_photos(profile):
+    """기존 QA 기본 사진 5장이 그대로인 경우에만 같은 묶음의 추가 컷을 연결한다."""
+    if not profile.get("isQA") or not profile.get("cover") or len(profile.get("gallery") or []) != 4:
+        return profile
+    # 팀 계정의 기존 사진은 분류만 한다. 추가 컷은 원래 스튜디오에만 한 번 연결한다.
+    code = profile.get("portfolioCode")
+    rows = [r for r in IMAGES.values() if r["studio_id"] == code]
+    originals = [r for r in rows if r["original_role"]]
+    if len(originals) != 5:
+        return profile
+    ids = [r["image_id"] for r in originals]
+    notes = [r["product_name"] + " · " + r["original_role"] for r in originals]
+    # 예전 자료는 설명, 새로 가져온 자료는 사진 번호만 있다. 편집 후 삭제한 컷은 복구하지 않는다.
+    if profile.get("workNotes") != notes and (
+        "workShots" in profile or profile.get("workImages") != ids
+    ):
+        return profile
+    extra = [r for r in rows if not r["original_role"] and r["is_available"]]
+    if not extra:
+        return profile
+    return dict(profile,
+                gallery=[*profile["gallery"], *(r["image_url"] for r in extra)],
+                workImages=[*ids, *(r["image_id"] for r in extra)])
+
+
 def _record(profile, i, path):
     """통합 목록에 있는 사진인지 찾는다. 스튜디오 코드가 다르면 연결하지 않는다."""
     ids, notes = profile.get("workImages") or [], profile.get("workNotes") or []
-    code = profile.get("portfolioCode") or profile.get("imageCode")
+    code = _pack(profile)
     row = IMAGES.get(ids[i]) if i < len(ids) and ids[i] else _BY_URL.get(path)
     if not row and code and i < len(notes):
         # 예전 QA 자료에는 사진 번호 대신 '상품 · 대표컷' 같은 설명만 있다.
@@ -114,11 +148,12 @@ def image_ids(profile):
     return {path: row["image_id"] for path, row in rows if row}
 
 
-def _photos(profile):
+def _photos(profile, public):
     kinds = profile.get("workCategories") or []
     shots = profile.get("workShots") or []
     notes = profile.get("workNotes") or []
     base = (profile.get("categories") or [profile.get("category") or ""])[0]
+    seen_paths, seen_hashes = set(), set()
     for i, path in enumerate([profile["cover"], *(profile.get("gallery") or [])]):
         row, usable = _record(profile, i, path)
         photo = dict(path=path, kind=kinds[i] if i < len(kinds) else base, role="", tags=[])
@@ -133,6 +168,12 @@ def _photos(profile):
                          cut=canonical(shots[i]) if i < len(shots) else "")
         if not fits(photo["cut"], photo["kind"]):
             photo["cut"] = ""
+        if public and photo["cut"]:
+            if path in seen_paths or (row and row["sha256"] in seen_hashes):
+                continue
+            seen_paths.add(path)
+            if row:
+                seen_hashes.add(row["sha256"])
         yield photo
 
 
@@ -165,7 +206,8 @@ def resolve(profile, public=True):
     """
     if not profile.get("cover"):
         return profile
-    photos = list(_photos(profile))
+    profile = with_catalog_photos(profile)
+    photos = list(_photos(profile, public))
     result = dict(profile)
     if "services" in profile:
         result["services"] = list(_services(profile, photos))

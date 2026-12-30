@@ -129,6 +129,10 @@ def test_qa_lan_social(env, monkeypatch):
             result = c.get(path + "/callback", params={"code": "test", "state": params["state"][0]})
             assert result.headers["location"] == "/signup?role=brand"
             assert "Secure" in result.headers["set-cookie"]
+            completed = c.post("/api/social/complete", headers={"x-ppadeon": "web"},
+                               json={"role": "brand", "name": "가입 테스트", "agree": True})
+            assert completed.status_code == 200 and completed.json()["isQA"]
+            c.post("/api/auth", headers={"x-ppadeon": "web"}, json={"mode": "out"})
 
 
 def test_report_private(env):
