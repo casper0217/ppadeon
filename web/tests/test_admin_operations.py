@@ -1,6 +1,36 @@
 from io import BytesIO
+from types import SimpleNamespace
 from PIL import Image
 from test_policy import env
+
+
+def test_qa_pair_keeps_owner_cut_status_private(env, monkeypatch):
+    from backend import cuts, operations
+
+    core, client = env
+    brand, studio = client(9), client(1)
+    # Exercise local QA pairing while keeping database access on the test fixture.
+    monkeypatch.setattr(operations, "cloud", SimpleNamespace(LOCAL_POSTGRES=True, AWS=False, DEMO_POSTGRES=False))
+    profile = dict(
+        cover="/api/photo/coat.jpg",
+        workShots=["고스트컷"],
+        services=[dict(specialty=name, price=10000) for name in ("고스트컷", "옷걸이컷")],
+    )
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1, email='team-brand01@qa.ppadeon.example' WHERE id=9")
+        db.execute(
+            "UPDATE users SET is_qa=1, email='team-studio01@qa.ppadeon.example', profile=? WHERE id=1",
+            (core.encode(profile),),
+        )
+
+    owner = studio.get("/api/state").json()
+    buyer = brand.get("/api/state").json()
+    assert owner["qaPartner"]["name"] == buyer["user"]["name"]
+    assert buyer["qaPartner"]["id"] == owner["user"]["id"]
+    assert [s["status"] for s in owner["user"]["services"]] == [cuts.OPEN, cuts.NO_PHOTO]
+    listing = next(row for row in buyer["studios"] if row["id"] == owner["user"]["id"])
+    assert [s["specialty"] for s in listing["services"]] == ["고스트컷"]
+    assert "status" not in listing["services"][0]
 
 
 def test_qa_projects_link_only_matching_test_accounts(env):
@@ -53,7 +83,7 @@ def test_review_is_private_until_approval(env, monkeypatch):
         category="상의",
         bio="소개",
         gallery=[],
-        services=[dict(specialty="의류 누끼컷", price=9000, unit="컷")],
+        services=[dict(specialty="바닥컷", price=9000, unit="컷")],
     )
     assert s.post("/api/profile", json=profile).status_code == 200
     assert guest.get(photo).status_code == 403

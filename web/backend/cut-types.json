@@ -1,0 +1,11 @@
+[
+  { "name": "마네킹컷", "type": "mannequin", "words": ["마네킨컷"] },
+  { "name": "고스트컷", "type": "ghost", "words": [] },
+  { "name": "바닥컷", "type": "flat_lay", "words": ["탑촬영", "플랫레이"] },
+  { "name": "옷걸이컷", "type": "hanger", "words": ["행거컷"] },
+  { "name": "모델컷", "type": "model", "words": [] },
+  { "name": "디테일컷", "type": "detail", "words": [] },
+  { "name": "연출컷", "type": "styled", "words": [] },
+  { "name": "기획전컷", "type": "campaign", "words": [] },
+  { "name": "제품 단독컷", "type": "product_only", "words": ["제품단독컷", "단독컷"] }
+]

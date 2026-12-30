@@ -10,7 +10,7 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request
 
-from . import cloud, demo_catalog
+from . import cloud, cuts, demo_catalog
 
 hasher = PasswordHasher()
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,7 +27,7 @@ else:
 DEMO = os.getenv("PPA_DEMO") == "1"
 # Service rates are stored separately from the final project quote.
 # 컷 상품과 기본 단가. 1 SKU에 최대 MAX_CUTS컷까지 스튜디오가 정한다.
-SPECIALTIES = tuple(demo_catalog.PRICES)
+SPECIALTIES = cuts.NAMES
 MAX_CUTS = 5
 PRICE_UNITS = ("컷", "건", "시간")
 

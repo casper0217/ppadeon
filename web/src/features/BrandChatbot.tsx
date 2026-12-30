@@ -16,6 +16,7 @@ type ChatAction = {
   jobId?: number;
   projectAction?: string;
   studioId?: number;
+  cut?: string;
   url?: string;
   support?: boolean;
   category?: string;
@@ -496,12 +497,12 @@ export default function BrandChatbot({
                 <small>분위기를 참고해 보세요</small>
                 <div className="chatbotReferences">
                   <a href={message.referenceSearch} target="_blank" rel="noreferrer">
-                    <img src={photo("A03_01_main")} alt="캔버스 토트백 정면" />
-                    <span>깔끔한 제품 컷</span>
+                    <img src={photo("A03_MD_001")} alt="캔버스 토트백을 든 모델" />
+                    <span>착용 모습 살펴보기</span>
                     <small>Pinterest 검색 ↗</small>
                   </a>
                   <a href={message.referenceSearch} target="_blank" rel="noreferrer">
-                    <img src={photo("A03_04_styled")} alt="캔버스 토트백 연출컷" />
+                    <img src={photo("A03_04_styled")} alt="위에서 찍은 캔버스 토트백" />
                     <span>제품 무드 살펴보기</span>
                     <small>Pinterest 검색 ↗</small>
                   </a>
@@ -512,14 +513,18 @@ export default function BrandChatbot({
               <div className="chatbotActions">
                 {message.actions?.map((action) => {
                   const studio = action.studioId && studios.find(item => item.id === action.studioId);
-                  const work = studio && worksOf(studio).find(item => item.src);
+                  const works = studio ? worksOf(studio) : [];
+                  // 컷 종류를 물었으면 그 컷으로 확인된 사진을 보여 준다.
+                  const work = action.cut
+                    ? works.find(item => item.cut === action.cut)
+                    : works[0];
                   if (work) return (
                     <button type="button" className="chatbotStudioCard" key={studio.id}
                       aria-label={testCopy(action.label)} onClick={() => runAction(action, message)}
                       disabled={busy || deletingId !== null}>
                       <img src={work.src} alt={work.note} />
-                      <span><strong>{studio.name}</strong><span>{work.note}</span>
-                        {studio.portfolioCode && <small>AI 생성 포트폴리오 예시</small>}
+                      <span><strong>{studio.name}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
+                        {(studio.portfolioCode || studio.demo) && <small>AI 생성 포트폴리오 예시</small>}
                         <small>견적 문의하기 ↗</small></span>
                     </button>
                   );

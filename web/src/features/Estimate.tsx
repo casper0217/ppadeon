@@ -71,24 +71,25 @@ export const ADDONS: {
 export const BACKGROUNDS = ["화이트", "라이트 그레이", "투명", "요청사항 참고"];
 export const RATIOS = ["1:1", "4:5", "3:4", "원본 비율"];
 export const RETOUCHES = ["기본 보정", "추가 보정(견적 협의)"];
-/** 상품마다 고를 수 있는 촬영 각도 */
-export const anglesFor = (product: string) =>
-  product === "잡화 누끼컷"
+/** 촬영 분류마다 고를 수 있는 촬영 각도 */
+export const anglesFor = (kind: string) =>
+  kind.startsWith("잡화")
     ? ["정면", "측면", "후면", "바닥·내부", "디테일", "소재 확대"]
     : ["정면", "후면", "측면", "넥라인·허리", "디테일", "원단 확대"];
 
 /** 상품을 바꾸면 그 상품에서 고를 수 없는 분류와 각도를 정리한다. */
 export function withProduct(studio, quote: Quote, service: string): Quote {
   const kinds = kindsFor(studio, service);
+  const kind = kinds.includes(quote.kind) ? quote.kind : kinds[0];
   const limit = perCut(studio).find((r) => r.specialty === service)?.maxCuts;
   const per = Math.min(Math.max(1, quote.per), limit || MAX_PER);
-  const kept = quote.angles.filter((a) => anglesFor(service).includes(a));
-  const rest = anglesFor(service).filter((a) => !kept.includes(a));
+  const kept = quote.angles.filter((a) => anglesFor(kind).includes(a));
+  const rest = anglesFor(kind).filter((a) => !kept.includes(a));
   return {
     ...quote,
     service,
     per,
-    kind: kinds.includes(quote.kind) ? quote.kind : kinds[0],
+    kind,
     angles: [...kept, ...rest].slice(0, per),
   };
 }
@@ -98,12 +99,13 @@ const perCut = (studio) =>
 
 export function firstQuote(studio): Quote {
   const service = perCut(studio)[0]?.specialty || "";
+  const kind = kindsFor(studio, service)[0] || "";
   return {
     service,
-    kind: kindsFor(studio, service)[0] || "",
+    kind,
     per: 2,
     items: Math.max(5, Math.ceil((studio.minCuts || 1) / 2)),
-    angles: anglesFor(service).slice(0, 2),
+    angles: anglesFor(kind).slice(0, 2),
     names: "",
     background: BACKGROUNDS[0],
     ratio: RATIOS[0],
@@ -277,7 +279,15 @@ export default function Estimate({ studio, quote, change }) {
         촬영 분류
         <select
           value={quote.kind}
-          onChange={(e) => edit({ kind: e.target.value })}
+          onChange={(e) =>
+            change(
+              withProduct(
+                studio,
+                { ...quote, kind: e.target.value },
+                quote.service,
+              ),
+            )
+          }
         >
           {kinds.map((c) => (
             <option key={c}>{c}</option>

@@ -9,4 +9,6 @@
 backend/*
 !backend/*.py
 !backend/fashion-groups.json
+!backend/cut-types.json
+!backend/images.json
 !backend/prod-ca-2021.crt

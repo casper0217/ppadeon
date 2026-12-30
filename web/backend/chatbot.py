@@ -25,7 +25,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import cloud
+from . import cloud, cuts
 from .chatbot_checkpoint import AnswerCheckpoint
 from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
 from .reference_search import background_description, is_location_mood, is_product_mood, mood_brief, search_plan
@@ -365,8 +365,16 @@ def _studio_summary(studio: dict) -> dict:
             for service in services[:8]
             if isinstance(service, dict)
         ],
+        "cutTypes": _cut_counts(studio),
         "bio": _clean(studio.get("bio"), 200),
     }
+
+
+def _cut_counts(studio: dict) -> dict:
+    """확인된 사진의 대표 컷 종류별 장수"""
+    shots = studio.get("workShots")
+    shots = shots if isinstance(shots, list) else []
+    return {name: shots.count(name) for name in cuts.NAMES if name in shots}
 
 
 # 입점 분류에는 원피스, 신발 같은 세부 이름이 없어 질문에 쓰는 단어와 이어 준다.
@@ -384,8 +392,10 @@ CATEGORY_WORDS = {
 
 def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
     text = re.sub(r"\s+", "", message.lower())
+    cut = cuts.in_text(message)
+    shown = [st for st in studios if st.get("cutTypes", {}).get(cut)]
     scored = []
-    for studio in studios:
+    for studio in shown or studios:
         terms = [studio["name"], studio["city"]]
         terms += sorted({studio["category"], *studio.get("categories", [])})
         terms += [service["specialty"] for service in studio["services"]]
@@ -394,12 +404,13 @@ def _matched_studios(message: str, studios: list[dict]) -> list[dict]:
         score = sum(
             1 for term in terms if term and re.sub(r"\s+", "", term.lower()) in text
         )
-        if score:
+        if score or shown:
             scored.append((score, studio))
     def rank(item):
         score, studio = item
         price = studio["startingPrice"]
-        return -score, price if price is not None else float("inf")
+        photos = studio["cutTypes"][cut] if shown else 0
+        return -score, -photos, price if price is not None else float("inf")
 
     scored.sort(key=rank)
     if scored:
@@ -632,14 +643,16 @@ def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
                 "url": "https://kr.pinterest.com/search/pins/?q=" + quote(query),
             }
         )
-    if any(word in lowered for word in STUDIO_WORDS):
+    cut = cuts.in_text(message)
+    if any(word in lowered for word in STUDIO_WORDS) or (cut and not actions):
         for studio in _matched_studios(message, studios):
-            actions.append(
-                {
-                    "label": f"{studio['name']}에 견적 문의하기",
-                    "studioId": studio["id"],
-                }
-            )
+            action = {
+                "label": f"{studio['name']}에 견적 문의하기",
+                "studioId": studio["id"],
+            }
+            if studio.get("cutTypes", {}).get(cut):
+                action["cut"] = cut
+            actions.append(action)
         actions.append({"label": "스튜디오 찾기", "page": "explore"})
     for job in jobs:
         if job["status"] in BRAND_ACTIONS:
@@ -760,7 +773,7 @@ def _instructions(brand_name: str, jobs: list[dict], studios: list[dict]) -> str
 
 역할:
 - 필수 기능 1: 제품·컷 무드에 맞는 레퍼런스 찾기. 원하는 제품, 분위기, 색감, 구도를 구체화하고 핀터레스트 검색으로 연결합니다. 실제 핀터레스트 결과를 확인한 것처럼 말하지 않습니다.
-- 필수 기능 2: 아래 공개 스튜디오 목록에서 분야·지역·전문 컷·시작 가격 기준으로 후보를 추천하고, 견적 문의 버튼으로 연결합니다. 목록에 없는 스튜디오나 가격을 지어내지 않습니다.
+- 필수 기능 2: 아래 공개 스튜디오 목록에서 분야·지역·전문 컷·시작 가격 기준으로 후보를 추천하고, 견적 문의 버튼으로 연결합니다. 마네킹컷·고스트컷·바닥컷·옷걸이컷·모델컷·디테일컷·연출컷·기획전컷·제품 단독컷(가방·신발 전용)을 물으면 cutTypes(확인된 사진의 컷 종류별 장수)에 그 컷이 있는 스튜디오만 예시 사진이 있다고 말하고, services에 있는 컷만 바로 의뢰할 수 있는 상품이라고 말합니다. 둘 다 없으면 아직 없다고 말합니다. 목록에 없는 스튜디오나 가격을 지어내지 않습니다.
 - 필수 기능 3: 해결되지 않는 문제, 계정·구독·결제·분쟁·긴급 건은 운영사 고객센터 문의로 연결합니다.
 - 촬영 의뢰, 견적 검토·확정·변경 요청, 제품 전달, 테스트 촬영 승인, 본 촬영일과 최종 납기 확정, 본 촬영, 납품 검수, 반려·재납품, 승인본 ZIP 다운로드, 제품 반환 절차를 안내합니다. 새 견적은 작업본 수정 첫 회 무료, 이후 비용 합의가 필요하며 정산은 외부 지급 기록입니다. 촬영 단계는 테스트 촬영으로 표기합니다.
 - 아래 프로젝트 현황을 근거로 현재 상태와 브랜드 담당자가 다음에 해야 할 일을 알려줍니다.
@@ -1042,7 +1055,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
                 "SELECT * FROM users WHERE role='studio' AND active=1 ORDER BY id"
             ).fetchall()
             studio_profiles = (
-                public(row) for row in studio_rows
+                cuts.resolve(public(row)) for row in studio_rows
                 if dict(row).get("review_status", "approved") == "approved"
                 and dict(row).get("is_qa", 0) == dict(u).get("is_qa", 0)
             )

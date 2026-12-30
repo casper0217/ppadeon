@@ -549,7 +549,7 @@ try {
   await p.getByLabel("아웃도어 WOMEN", { exact: true }).check();
   await p.getByLabel("잡화(ACC) WOMEN", { exact: true }).check();
   await p.getByLabel("고스트컷", { exact: true }).check();
-  await p.getByLabel("잡화 누끼컷", { exact: true }).check();
+  await p.getByLabel("옷걸이컷", { exact: true }).check();
   assert.equal(await p.getByLabel("고스트컷 컷당 가격").inputValue(), "10000");
   await p.getByLabel("고스트컷 컷당 가격").fill("18000");
   await p.getByLabel("고스트컷 최대 컷 수").selectOption("4");
@@ -578,7 +578,11 @@ try {
       });
   }
   await p.getByLabel("사진 2 촬영 분류").selectOption("잡화(ACC) WOMEN");
-  await p.getByLabel("사진 2 컷 상품").selectOption("잡화 누끼컷");
+  // 파일 이름에 컷 종류가 없으면 직접 골라야 저장된다.
+  await click("저장하고 공개하기");
+  await p.getByText("사진 1의 컷 종류를 선택하세요.").waitFor();
+  for (const [i, cut] of ["고스트컷", "옷걸이컷", "고스트컷", "고스트컷", "디테일컷"].entries())
+    await p.getByLabel(`사진 ${i + 1} 컷 종류`).selectOption(cut);
   await click("할인 구간 추가");
   await p.getByLabel("할인 1 최소 컷 수").fill("10");
   await p.getByLabel("할인 1 할인율").fill("10");
@@ -589,8 +593,8 @@ try {
   await click("입점 정보 관리");
   assert.equal(await p.getByLabel("고스트컷 컷당 가격").inputValue(), "18000");
   assert.equal(
-    await p.getByLabel("사진 2 컷 상품").inputValue(),
-    "잡화 누끼컷",
+    await p.getByLabel("사진 2 컷 종류").inputValue(),
+    "옷걸이컷",
   );
   await p.locator(".account").click();
   await click("로그아웃");

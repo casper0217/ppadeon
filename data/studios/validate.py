@@ -26,8 +26,10 @@ CONTACT = re.compile(
 
 
 def check(data):
-    from runpy import run_path
-    catalog = run_path(str(HERE.parents[1] / "web/backend/demo_catalog.py"))
+    sys.path.insert(0, str(HERE.parents[1] / "web"))
+    from backend import demo_catalog
+
+    catalog = vars(demo_catalog)
     demo_names = {uid: name for uid, name, *_ in catalog["STUDIOS"]}
     errors, ids, demo_ids, names = [], Counter(), Counter(), {}
     for s in data["studios"]:

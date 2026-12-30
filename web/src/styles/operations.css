@@ -135,3 +135,8 @@
   color: #52617a;
   font-weight: 400;
 }
+.ops-photos small {
+  display: block;
+  max-width: 88px;
+  text-align: center;
+}

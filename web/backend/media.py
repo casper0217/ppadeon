@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps
-from . import cloud, core, storage, operations
+from . import cloud, core, cuts, storage, operations
 from .core import (
     MAX_CUTS,
     PRICE_UNITS,
@@ -407,6 +407,16 @@ def service_rates(raw):
     return rates
 
 
+def held_services(profile):
+    """컷 종류를 정하지 못해 숨긴 상품. 스튜디오가 저장해도 가격을 잃지 않게 남긴다."""
+    held = []
+    for old, new in zip(profile.get("services") or [],
+                        cuts.resolve(profile, public=False).get("services") or []):
+        if new.get("status") == cuts.UNSURE and old["specialty"] in cuts.RETIRED:
+            held.append(old)
+    return held
+
+
 def clothing_categories(b):
     """1~8 kinds per studio. Older clients send a single `category`."""
     raw = b.get("categories", [b.get("category")])
@@ -529,14 +539,31 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         and all(item in categories for item in works),
         "사진마다 촬영 분류를 선택하세요.",
     )
-    offered = [rate["specialty"] for rate in rates]
-    shots = b.get("workShots", [offered[0]] * len(paths))
+    # 통합 목록에 있는 사진은 확인된 컷 종류를 쓰므로 여기서 바꾸지 않는다.
+    known = cuts.image_ids(current)
+    single = rates[0]["specialty"] if len(rates) == 1 else ""
+    shots = b.get("workShots", [single] * len(paths))
     check(
         isinstance(shots, list)
         and len(shots) == len(paths)
-        and all(item in offered for item in shots),
-        "사진마다 컷 상품을 선택하세요.",
+        and all(
+            shot in SPECIALTIES or (path in known and not shot)
+            for shot, path in zip(shots, paths)
+        ),
+        "사진마다 컷 종류를 선택하세요.",
     )
+    files = b.get("workFiles", [""] * len(paths))
+    check(isinstance(files, list) and len(files) == len(paths))
+    for i, (file, shot, path) in enumerate(zip(files, shots, paths), 1):
+        check(
+            path in known or cuts.fits(shot, works[i - 1]),
+            f"사진 {i}: 제품 단독컷은 잡화 사진에만 고를 수 있습니다.",
+        )
+        written = cuts.parse_filename(file)["cut"] if isinstance(file, str) else ""
+        check(
+            path in known or not written or written == shot,
+            f"사진 {i}의 파일 이름에는 {written}이라고 적혀 있습니다. 컷 종류를 확인하세요.",
+        )
     info = {
         "cover": cover,
         "gallery": gallery,
@@ -546,15 +573,16 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         "workCategories": works,
         "workShots": shots,
         "price": min(rate["price"] for rate in rates),
-        "services": rates,
+        "services": rates + held_services(current),
         "bio": string(b, "bio", 300),
         **studio_page(b, current),
     }
+    if known:
+        info["workImages"] = [known.get(path) for path in paths]
+        if current.get("imageCode"):
+            info["imageCode"] = current["imageCode"]
     if current.get("isQA") and current.get("portfolioCode"):
         info["portfolioCode"] = current["portfolioCode"]
-        notes = dict(zip([current.get("cover"), *current.get("gallery", [])],
-                         current.get("workNotes", [])))
-        info["workNotes"] = [notes.get(path, shot) for path, shot in zip(paths, shots)]
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(
         "UPDATE photos SET public=1 WHERE id=? AND owner=? AND job=0",

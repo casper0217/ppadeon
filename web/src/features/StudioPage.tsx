@@ -13,7 +13,9 @@ import {
 import { startingPrice } from "../components/ServicePrices";
 import { won } from "../components/fields";
 import {
+  captionOf,
   categoriesOf,
+  heldCuts,
   similarStudios,
   worksFor,
   worksOf,
@@ -80,9 +82,11 @@ function Works({ studio, start, product }) {
   const [index, pick] = useState(0);
   const [kind, filter] = useState("전체");
   const kinds = [...new Set(works.map((w) => w.category))].filter(Boolean);
-  const visible = works.filter((w) => kind === "전체" || w.category === kind);
+  const [cut, pickCut] = useState("");
+  const inKind = works.filter((w) => kind === "전체" || w.category === kind);
+  const cuts = product ? [] : heldCuts(studio).map((c) => c.name);
+  const visible = inKind.filter((w) => !cut || w.cut === cut);
   const current = visible[index] || visible[0];
-  const name = (w) => [w.category, w.note].filter(Boolean).join(" · ");
   const step = (amount: number) =>
     pick((i) => (i + visible.length + amount) % visible.length);
   // 촬영 예시에서 고른 사진이 있으면 그 사진부터 보여 준다.
@@ -119,6 +123,28 @@ function Works({ studio, start, product }) {
             ))}
           </div>
         )}
+        {cuts.length > 1 && (
+          <div className="cutTabs" role="group" aria-label="컷 종류">
+            {["", ...cuts].map((c) => (
+              <button
+                key={c}
+                aria-pressed={cut === c}
+                onClick={() => {
+                  pickCut(c);
+                  pick(0);
+                }}
+              >
+                {c || "모든 컷"}{" "}
+                <small>
+                  {inKind.filter((w) => !c || w.cut === c).length}
+                </small>
+              </button>
+            ))}
+          </div>
+        )}
+        {works.length > 0 && !visible.length && (
+          <p className="empty">확인된 {cut} 사진이 아직 없습니다.</p>
+        )}
         <ul className="cutList">
           {visible.map((work, i) => (
             <li
@@ -134,11 +160,14 @@ function Works({ studio, start, product }) {
               >
                 <img
                   src={work.src}
-                  alt={studio.name + " " + name(work)}
+                  alt={studio.name + " " + captionOf(work)}
                   loading={i ? "lazy" : "eager"}
                 />
               </button>
-              <span>{name(work)}</span>
+              <span>{captionOf(work)}</span>
+              {work.tags.length > 0 && (
+                <small>{work.tags.map((tag) => "#" + tag).join(" ")}</small>
+              )}
             </li>
           ))}
         </ul>
@@ -157,12 +186,12 @@ function Works({ studio, start, product }) {
           }}
         >
           <div className="between">
-            <strong>{name(current)}</strong>
+            <strong>{captionOf(current)}</strong>
             <button aria-label="닫기" onClick={() => viewer.current?.close()}>
               <X />
             </button>
           </div>
-          <img src={current.src} alt={studio.name + " " + name(current)} />
+          <img src={current.src} alt={studio.name + " " + captionOf(current)} />
           <div className="between">
             <button aria-label="이전 사진" onClick={() => step(-1)}>
               <ChevronLeft />
@@ -205,6 +234,9 @@ function PriceAndProcess({ studio }) {
     <>
       <section>
         <h2>가격</h2>
+        {!studio.services?.length && (
+          <p className="hint">아직 공개된 상품이 없습니다.</p>
+        )}
         {studio.services?.length > 0 && (
           <table>
             <thead>
@@ -405,9 +437,19 @@ export default function StudioPage({
           </p>
         )}
         {!product && <p className="studioBio">{studio.bio}</p>}
+        {!product && heldCuts(studio).length > 0 && (
+          <p className="cutChips" aria-label="사진이 있는 컷 종류">
+            {heldCuts(studio).map((c) => (
+              <span key={c.name}>
+                {c.name} {c.count}
+              </span>
+            ))}
+          </p>
+        )}
         {sample && (
           <p className="hint">
-            시연용 가상 스튜디오입니다. 사진, 요금, 저장 수는 예시입니다.
+            시연용 가상 스튜디오입니다. 사진은 AI로 만든 예시이고 요금, 저장
+            수도 예시입니다.
           </p>
         )}
       </div>
@@ -465,7 +507,7 @@ export default function StudioPage({
       role="tabpanel"
       aria-labelledby={"tab-" + tab}
     >
-      {tab === "products" && studio.services?.length > 0 && (
+      {tab === "products" && (
         <section>
           <h2>{product ? "다른 상품" : "상품"}</h2>
           <Products studio={studio} except={product} open={pickProduct} />

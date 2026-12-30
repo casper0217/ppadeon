@@ -1,0 +1,1206 @@
+[
+  {
+    "studio_id": "A01",
+    "category": "ACCESSORIES",
+    "product_name": "블랙 나일론 백팩",
+    "studio_concept": "브루탈리스트 계단",
+    "visual_notes": "콘크리트계단·사선직사·흑색",
+    "detail_subject": "웨빙·버클",
+    "existing_ids": [
+      "A01_1",
+      "A01_2",
+      "A01_3",
+      "A01_4",
+      "A01_5"
+    ],
+    "new_ids": [
+      "A01_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A01_블랙나일론백팩_모델컷_후면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "A02",
+    "category": "ACCESSORIES",
+    "product_name": "퀼팅 스웨이드 버킷백",
+    "studio_concept": "다크 월넛",
+    "visual_notes": "다크월넛·집중측광·저명도",
+    "detail_subject": "스웨이드아일렛·조임끈",
+    "existing_ids": [
+      "A02_1",
+      "A02_2",
+      "A02_3",
+      "A02_4",
+      "A02_5"
+    ],
+    "new_ids": [
+      "A02_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A02_퀼팅스웨이드버킷백_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 3
+  },
+  {
+    "studio_id": "A03",
+    "category": "ACCESSORIES",
+    "product_name": "아이보리 캔버스 토트",
+    "studio_concept": "울트라마린",
+    "visual_notes": "울트라마린·선명한직사·아이보리",
+    "detail_subject": "가죽손잡이·박음질",
+    "existing_ids": [
+      "A03_1",
+      "A03_2",
+      "A03_3",
+      "A03_4",
+      "A03_5"
+    ],
+    "new_ids": [
+      "A03_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A03_아이보리캔버스토트_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 4
+  },
+  {
+    "studio_id": "A04",
+    "category": "ACCESSORIES",
+    "product_name": "버건디 하프문 숄더백",
+    "studio_concept": "마블 라운지",
+    "visual_notes": "연대리석·창가확산광·버건디",
+    "detail_subject": "골드버클·지퍼",
+    "existing_ids": [
+      "A04_1",
+      "A04_2",
+      "A04_3",
+      "A04_4",
+      "A04_5"
+    ],
+    "new_ids": [
+      "A04_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A04_버건디하프문숄더백_모델컷_측면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 5
+  },
+  {
+    "studio_id": "A05",
+    "category": "ACCESSORIES",
+    "product_name": "코냑 웨스턴 부츠",
+    "studio_concept": "애리조나 사암",
+    "visual_notes": "사암·따뜻한직사·코냑",
+    "detail_subject": "풀탭·스웨이드",
+    "existing_ids": [
+      "A05_1",
+      "A05_2",
+      "A05_3",
+      "A05_4",
+      "A05_5"
+    ],
+    "new_ids": [
+      "A05_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A05_코냑웨스턴부츠_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "A06",
+    "category": "ACCESSORIES",
+    "product_name": "블랙 페니 로퍼",
+    "studio_concept": "브리티시 그린",
+    "visual_notes": "딥그린·국부광·검정가죽",
+    "detail_subject": "페니스트랩·광택",
+    "existing_ids": [
+      "A06_1",
+      "A06_2",
+      "A06_3",
+      "A06_4",
+      "A06_5"
+    ],
+    "new_ids": [
+      "A06_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A06_블랙페니로퍼_모델컷_사선워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 4
+  },
+  {
+    "studio_id": "A07",
+    "category": "ACCESSORIES",
+    "product_name": "크림 검솔 스니커즈",
+    "studio_concept": "살구색 트랙",
+    "visual_notes": "살구트랙·낮의직사·크림",
+    "detail_subject": "신발끈·아일렛",
+    "existing_ids": [
+      "A07_1",
+      "A07_2",
+      "A07_3",
+      "A07_4",
+      "A07_5"
+    ],
+    "new_ids": [
+      "A07_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A07_크림검솔스니커즈_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 4
+  },
+  {
+    "studio_id": "A08",
+    "category": "ACCESSORIES",
+    "product_name": "에스프레소 첼시 부츠",
+    "studio_concept": "회색 슬레이트",
+    "visual_notes": "청회슬레이트·확산광·갈색가죽",
+    "detail_subject": "고어밴드·풀탭",
+    "existing_ids": [
+      "A08_1",
+      "A08_2",
+      "A08_3",
+      "A08_4",
+      "A08_5"
+    ],
+    "new_ids": [
+      "A08_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/A08_에스프레소첼시부츠_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "K01",
+    "category": "KIDS",
+    "product_name": "체리 레드 니트 카디건",
+    "studio_concept": "파우더 블루 페이퍼",
+    "visual_notes": "파우더블루·측면직사·체리레드",
+    "detail_subject": "니트조직·네홀단추",
+    "existing_ids": [
+      "K01_1",
+      "K01_2",
+      "K01_3",
+      "K01_4",
+      "K01_5"
+    ],
+    "new_ids": [
+      "K01_GH_001",
+      "K01_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/K01_체리레드니트카디건_고스트컷_정면_001.png",
+      "new/마네킹컷/K01_체리레드니트카디건_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "K02",
+    "category": "KIDS",
+    "product_name": "인디고 데님 멜빵바지",
+    "studio_concept": "살구빛 플레이룸",
+    "visual_notes": "살구벽·사선직사·인디고",
+    "detail_subject": "멜빵버클·대비스티치",
+    "existing_ids": [
+      "K02_1",
+      "K02_2",
+      "K02_3",
+      "K02_4",
+      "K02_5"
+    ],
+    "new_ids": [],
+    "new_paths": [],
+    "existing_count": 5,
+    "new_count": 0,
+    "valid_total": 5
+  },
+  {
+    "studio_id": "K03",
+    "category": "KIDS",
+    "product_name": "세이지 깅엄 원피스",
+    "studio_concept": "백색 리넨 커튼",
+    "visual_notes": "리넨커튼·창투과광·연두",
+    "detail_subject": "둥근카라·퍼프소매",
+    "existing_ids": [
+      "K03_1",
+      "K03_2",
+      "K03_3",
+      "K03_4",
+      "K03_5"
+    ],
+    "new_ids": [
+      "K03_GH_001",
+      "K03_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/K03_세이지깅엄원피스_고스트컷_정면_001.png",
+      "new/마네킹컷/K03_세이지깅엄원피스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "K04",
+    "category": "KIDS",
+    "product_name": "레몬 옐로 레인코트",
+    "studio_concept": "레인 블루 타일",
+    "visual_notes": "하늘색타일·부드러운반사광·레몬",
+    "detail_subject": "후드·스냅·물방울",
+    "existing_ids": [
+      "K04_1",
+      "K04_2",
+      "K04_3",
+      "K04_4",
+      "K04_5"
+    ],
+    "new_ids": [
+      "K04_HA_001"
+    ],
+    "new_paths": [
+      "new/옷걸이컷/K04_레몬옐로레인코트_옷걸이컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 5
+  },
+  {
+    "studio_id": "K05",
+    "category": "KIDS",
+    "product_name": "네이비 스트라이프 스웨트셔츠",
+    "studio_concept": "오트밀 오크",
+    "visual_notes": "오크·블라인드직사·네이비",
+    "detail_subject": "네크라인·스트라이프",
+    "existing_ids": [
+      "K05_1",
+      "K05_2",
+      "K05_3",
+      "K05_4",
+      "K05_5"
+    ],
+    "new_ids": [
+      "K05_GH_001",
+      "K05_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/K05_네이비스트라이프스웨트셔츠_고스트컷_정면_001.png",
+      "new/마네킹컷/K05_네이비스트라이프스웨트셔츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "K06",
+    "category": "KIDS",
+    "product_name": "크림 셰르파 베스트",
+    "studio_concept": "포레스트 스텝",
+    "visual_notes": "딥그린·좌상단집중광·아이보리",
+    "detail_subject": "셰르파일·배색포켓",
+    "existing_ids": [
+      "K06_1",
+      "K06_2",
+      "K06_3",
+      "K06_4",
+      "K06_5"
+    ],
+    "new_ids": [
+      "K06_GH_001",
+      "K06_HA_001",
+      "K06_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/K06_크림셰르파베스트_고스트컷_정면_001.png",
+      "new/옷걸이컷/K06_크림셰르파베스트_옷걸이컷_정면_001.png",
+      "new/마네킹컷/K06_크림셰르파베스트_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M01",
+    "category": "MEN",
+    "product_name": "오트밀 후디",
+    "studio_concept": "스케이트 파크",
+    "visual_notes": "회색콘크리트·강한직사·사선그늘",
+    "detail_subject": "후드끈·아일렛",
+    "existing_ids": [
+      "M01_1",
+      "M01_2",
+      "M01_3",
+      "M01_4",
+      "M01_5"
+    ],
+    "new_ids": [
+      "M01_GH_001",
+      "M01_MD_001",
+      "M01_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M01_오트밀후디_고스트컷_정면_001.png",
+      "new/모델컷/M01_오트밀후디_모델컷_정면_001.png",
+      "new/마네킹컷/M01_오트밀후디_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M02",
+    "category": "MEN",
+    "product_name": "네이비 스냅 플리스",
+    "studio_concept": "코발트 샌드",
+    "visual_notes": "청색거친면·좌측확산광·딥네이비",
+    "detail_subject": "스냅단추·플리스결",
+    "existing_ids": [
+      "M02_1",
+      "M02_2",
+      "M02_3",
+      "M02_4",
+      "M02_5"
+    ],
+    "new_ids": [
+      "M02_GH_001",
+      "M02_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M02_네이비스냅플리스_고스트컷_정면_001.png",
+      "new/마네킹컷/M02_네이비스냅플리스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "M03",
+    "category": "MEN",
+    "product_name": "차콜 조거 팬츠",
+    "studio_concept": "피치 코트",
+    "visual_notes": "피치코트·직사광·차콜대비",
+    "detail_subject": "허리밴드·끈",
+    "existing_ids": [
+      "M03_1",
+      "M03_2",
+      "M03_3",
+      "M03_4",
+      "M03_5"
+    ],
+    "new_ids": [
+      "M03_GH_001",
+      "M03_MD_001",
+      "M03_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M03_차콜조거팬츠_고스트컷_정면_001.png",
+      "new/모델컷/M03_차콜조거팬츠_모델컷_정면워킹_001.png",
+      "new/마네킹컷/M03_차콜조거팬츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M04",
+    "category": "MEN",
+    "product_name": "올리브 체크 셔츠",
+    "studio_concept": "화이트 페이퍼",
+    "visual_notes": "백색무광·약한측광·옅은올리브",
+    "detail_subject": "미니체크·카라",
+    "existing_ids": [
+      "M04_1",
+      "M04_2",
+      "M04_3",
+      "M04_4",
+      "M04_5"
+    ],
+    "new_ids": [
+      "M04_GH_001",
+      "M04_MD_001",
+      "M04_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M04_올리브체크셔츠_고스트컷_정면_001.png",
+      "new/모델컷/M04_올리브체크셔츠_모델컷_정면_001.png",
+      "new/마네킹컷/M04_올리브체크셔츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M05",
+    "category": "MEN",
+    "product_name": "블랙 코팅 재킷",
+    "studio_concept": "은빛 포일",
+    "visual_notes": "은색헤어라인·반사광·고대비",
+    "detail_subject": "코팅라펠·가슴포켓",
+    "existing_ids": [
+      "M05_1",
+      "M05_2",
+      "M05_3",
+      "M05_4",
+      "M05_5"
+    ],
+    "new_ids": [
+      "M05_GH_001",
+      "M05_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M05_블랙코팅재킷_고스트컷_정면_001.png",
+      "new/마네킹컷/M05_블랙코팅재킷_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "M06",
+    "category": "MEN",
+    "product_name": "올리브 카고 팬츠",
+    "studio_concept": "클레이 워크숍",
+    "visual_notes": "황토미장·직사·저채도카키",
+    "detail_subject": "카고플랩·스티치",
+    "existing_ids": [
+      "M06_1",
+      "M06_2",
+      "M06_3",
+      "M06_4",
+      "M06_5"
+    ],
+    "new_ids": [
+      "M06_HA_001",
+      "M06_MD_001"
+    ],
+    "new_paths": [
+      "new/옷걸이컷/M06_올리브카고팬츠_옷걸이컷_정면_001.png",
+      "new/모델컷/M06_올리브카고팬츠_모델컷_사선워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "M07",
+    "category": "MEN",
+    "product_name": "브릭 래글런 니트",
+    "studio_concept": "클라우드 울",
+    "visual_notes": "회색펠트·넓은확산광·벽돌색",
+    "detail_subject": "래글런·목시보리",
+    "existing_ids": [
+      "M07_1",
+      "M07_2",
+      "M07_3",
+      "M07_4",
+      "M07_5"
+    ],
+    "new_ids": [
+      "M07_GH_001",
+      "M07_MD_001",
+      "M07_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M07_브릭래글런니트_고스트컷_정면_001.png",
+      "new/모델컷/M07_브릭래글런니트_모델컷_정면_001.png",
+      "new/마네킹컷/M07_브릭래글런니트_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M08",
+    "category": "MEN",
+    "product_name": "인디고 데님 재킷",
+    "studio_concept": "흰 벽돌 로프트",
+    "visual_notes": "흰벽돌·격자창직사·인디고",
+    "detail_subject": "포켓스냅·대비스티치",
+    "existing_ids": [
+      "M08_1",
+      "M08_2",
+      "M08_3",
+      "M08_4",
+      "M08_5"
+    ],
+    "new_ids": [
+      "M08_GH_001",
+      "M08_MD_001",
+      "M08_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M08_인디고데님재킷_고스트컷_정면_001.png",
+      "new/모델컷/M08_인디고데님재킷_모델컷_후면_001.png",
+      "new/마네킹컷/M08_인디고데님재킷_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "M09",
+    "category": "MEN",
+    "product_name": "샌드 치노 팬츠",
+    "studio_concept": "허니 대나무",
+    "visual_notes": "꿀빛대나무·블라인드광·웜톤",
+    "detail_subject": "벨트고리·사선포켓",
+    "existing_ids": [
+      "M09_1",
+      "M09_2",
+      "M09_3",
+      "M09_4",
+      "M09_5"
+    ],
+    "new_ids": [
+      "M09_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/M09_샌드치노팬츠_모델컷_정면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "M10",
+    "category": "MEN",
+    "product_name": "딥 그린 니트 폴로",
+    "studio_concept": "페일 레몬",
+    "visual_notes": "연노랑페이퍼·뚜렷한측면그림자·녹색",
+    "detail_subject": "니트카라·단추",
+    "existing_ids": [
+      "M10_1",
+      "M10_2",
+      "M10_3",
+      "M10_4",
+      "M10_5"
+    ],
+    "new_ids": [
+      "M10_GH_001",
+      "M10_MD_001",
+      "M10_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/M10_딥그린니트폴로_고스트컷_정면_001.png",
+      "new/모델컷/M10_딥그린니트폴로_모델컷_정면_001.png",
+      "new/마네킹컷/M10_딥그린니트폴로_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "O01",
+    "category": "OUTDOOR",
+    "product_name": "올리브 항공 점퍼",
+    "studio_concept": "오프화이트 하드라이트",
+    "visual_notes": "아이보리벽·좌상단직사·올리브",
+    "detail_subject": "플랩스냅·지퍼",
+    "existing_ids": [
+      "O01_1",
+      "O01_2",
+      "O01_3",
+      "O01_4",
+      "O01_5"
+    ],
+    "new_ids": [
+      "O01_GH_001",
+      "O01_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O01_올리브항공점퍼_고스트컷_정면_001.png",
+      "new/마네킹컷/O01_올리브항공점퍼_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "O02",
+    "category": "OUTDOOR",
+    "product_name": "토프 테디 플리스",
+    "studio_concept": "월넛 캐빈",
+    "visual_notes": "원목캐빈·우측창광·따뜻한갈색",
+    "detail_subject": "테디파일·지퍼",
+    "existing_ids": [
+      "O02_1",
+      "O02_2",
+      "O02_3",
+      "O02_4",
+      "O02_5"
+    ],
+    "new_ids": [
+      "O02_GH_001",
+      "O02_MD_001",
+      "O02_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O02_토프테디플리스_고스트컷_정면_001.png",
+      "new/모델컷/O02_토프테디플리스_모델컷_정면_001.png",
+      "new/마네킹컷/O02_토프테디플리스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "O03",
+    "category": "OUTDOOR",
+    "product_name": "오렌지 하이킹 셸",
+    "studio_concept": "레인 글라스",
+    "visual_notes": "빗물유리·찬역광·선명한오렌지",
+    "detail_subject": "발수물방울·방수지퍼",
+    "existing_ids": [
+      "O03_1",
+      "O03_2",
+      "O03_3",
+      "O03_4",
+      "O03_5"
+    ],
+    "new_ids": [
+      "O03_GH_001",
+      "O03_MD_001",
+      "O03_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O03_오렌지하이킹셸_고스트컷_정면_001.png",
+      "new/모델컷/O03_오렌지하이킹셸_모델컷_정면_001.png",
+      "new/마네킹컷/O03_오렌지하이킹셸_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "O04",
+    "category": "OUTDOOR",
+    "product_name": "모스 퀼팅 베스트",
+    "studio_concept": "모래빛 원형창",
+    "visual_notes": "모래색벽·원형스폿·모스",
+    "detail_subject": "다이아퀼팅·스냅",
+    "existing_ids": [
+      "O04_1",
+      "O04_2",
+      "O04_3",
+      "O04_4",
+      "O04_5"
+    ],
+    "new_ids": [
+      "O04_GH_001",
+      "O04_HA_001",
+      "O04_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O04_모스퀼팅베스트_고스트컷_정면_001.png",
+      "new/옷걸이컷/O04_모스퀼팅베스트_옷걸이컷_정면_001.png",
+      "new/마네킹컷/O04_모스퀼팅베스트_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "O05",
+    "category": "OUTDOOR",
+    "product_name": "슬레이트 트레킹 팬츠",
+    "studio_concept": "알루미늄 그리드",
+    "visual_notes": "타공알루미늄·격자직사·슬레이트",
+    "detail_subject": "웨빙벨트·버클",
+    "existing_ids": [
+      "O05_1",
+      "O05_2",
+      "O05_3",
+      "O05_4",
+      "O05_5"
+    ],
+    "new_ids": [
+      "O05_GH_001",
+      "O05_MD_001",
+      "O05_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O05_슬레이트트레킹팬츠_고스트컷_정면_001.png",
+      "new/모델컷/O05_슬레이트트레킹팬츠_모델컷_측면워킹_001.png",
+      "new/마네킹컷/O05_슬레이트트레킹팬츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "O06",
+    "category": "OUTDOOR",
+    "product_name": "크림 경량 패딩",
+    "studio_concept": "빙하 블루",
+    "visual_notes": "빙하색아크릴·확산역광·크림",
+    "detail_subject": "패딩카라·지퍼",
+    "existing_ids": [
+      "O06_1",
+      "O06_2",
+      "O06_3",
+      "O06_4",
+      "O06_5"
+    ],
+    "new_ids": [
+      "O06_GH_001",
+      "O06_MD_001",
+      "O06_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/O06_크림경량패딩_고스트컷_정면_001.png",
+      "new/모델컷/O06_크림경량패딩_모델컷_사선_001.png",
+      "new/마네킹컷/O06_크림경량패딩_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "P01",
+    "category": "SLEEPWEAR",
+    "product_name": "로즈 새틴 파자마 셔츠",
+    "studio_concept": "모닝 코튼",
+    "visual_notes": "아이보리침구·창역광·로즈새틴",
+    "detail_subject": "파이핑·카라",
+    "existing_ids": [
+      "P01_1",
+      "P01_2",
+      "P01_3",
+      "P01_4",
+      "P01_5"
+    ],
+    "new_ids": [
+      "P01_GH_001",
+      "P01_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/P01_로즈새틴파자마셔츠_고스트컷_정면_001.png",
+      "new/마네킹컷/P01_로즈새틴파자마셔츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "P02",
+    "category": "SLEEPWEAR",
+    "product_name": "네이비 핀스트라이프 잠옷 팬츠",
+    "studio_concept": "나이트 블루",
+    "visual_notes": "네이비침구·왼쪽램프·저조도",
+    "detail_subject": "줄무늬·밑단파이핑",
+    "existing_ids": [
+      "P02_1",
+      "P02_2",
+      "P02_3",
+      "P02_4",
+      "P02_5"
+    ],
+    "new_ids": [
+      "P02_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/P02_네이비핀스트라이프잠옷팬츠_모델컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "P03",
+    "category": "SLEEPWEAR",
+    "product_name": "라벤더 거즈 잠옷 원피스",
+    "studio_concept": "화이트 패널",
+    "visual_notes": "화이트패널·잎그림자·연보라",
+    "detail_subject": "거즈셔링·단추",
+    "existing_ids": [
+      "P03_1",
+      "P03_2",
+      "P03_3",
+      "P03_4",
+      "P03_5"
+    ],
+    "new_ids": [
+      "P03_GH_001",
+      "P03_MD_001",
+      "P03_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/P03_라벤더거즈잠옷원피스_고스트컷_정면_001.png",
+      "new/모델컷/P03_라벤더거즈잠옷원피스_모델컷_정면워킹_001.png",
+      "new/마네킹컷/P03_라벤더거즈잠옷원피스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "P04",
+    "category": "SLEEPWEAR",
+    "product_name": "블루 깅엄 파자마 셔츠",
+    "studio_concept": "바닐라 타일",
+    "visual_notes": "바닐라타일·물결반사광·하늘색",
+    "detail_subject": "체크카라·파이핑",
+    "existing_ids": [
+      "P04_1",
+      "P04_2",
+      "P04_3",
+      "P04_4",
+      "P04_5"
+    ],
+    "new_ids": [
+      "P04_GH_001",
+      "P04_HA_001",
+      "P04_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/P04_블루깅엄파자마셔츠_고스트컷_정면_001.png",
+      "new/옷걸이컷/P04_블루깅엄파자마셔츠_옷걸이컷_정면_001.png",
+      "new/마네킹컷/P04_블루깅엄파자마셔츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "P05",
+    "category": "SLEEPWEAR",
+    "product_name": "샴페인 새틴 파자마 팬츠",
+    "studio_concept": "펄 실크",
+    "visual_notes": "은색실크·유연한반사광·샴페인",
+    "detail_subject": "새틴리본·밴드",
+    "existing_ids": [
+      "P05_1",
+      "P05_2",
+      "P05_3",
+      "P05_4",
+      "P05_5"
+    ],
+    "new_ids": [
+      "P05_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/P05_샴페인새틴파자마팬츠_모델컷_정면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "P06",
+    "category": "SLEEPWEAR",
+    "product_name": "세이지 와플 로브",
+    "studio_concept": "라임스톤 스파",
+    "visual_notes": "석회석·격자창측광·세이지",
+    "detail_subject": "와플조직·숄카라",
+    "existing_ids": [
+      "P06_1",
+      "P06_2",
+      "P06_3",
+      "P06_4",
+      "P06_5"
+    ],
+    "new_ids": [
+      "P06_GH_001",
+      "P06_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/P06_세이지와플로브_고스트컷_정면_001.png",
+      "new/마네킹컷/P06_세이지와플로브_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "W01",
+    "category": "WOMEN",
+    "product_name": "와인 벨벳 팬츠",
+    "studio_concept": "분홍빛 석회벽",
+    "visual_notes": "분홍석회벽·좌상단사선직사·깊은버건디",
+    "detail_subject": "허리밴드·벨벳끈",
+    "existing_ids": [
+      "W01_1",
+      "W01_2",
+      "W01_3",
+      "W01_4",
+      "W01_5"
+    ],
+    "new_ids": [
+      "W01_GH_001",
+      "W01_MD_001",
+      "W01_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W01_와인벨벳팬츠_고스트컷_정면_001.png",
+      "new/모델컷/W01_와인벨벳팬츠_모델컷_정면워킹_001.png",
+      "new/마네킹컷/W01_와인벨벳팬츠_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "W02",
+    "category": "WOMEN",
+    "product_name": "페트롤 블루 스커트",
+    "studio_concept": "차가운 아연판",
+    "visual_notes": "청회아연판·좌측확산광·청록벨벳",
+    "detail_subject": "원단광택·가로절개",
+    "existing_ids": [
+      "W02_1",
+      "W02_2",
+      "W02_3",
+      "W02_4",
+      "W02_5"
+    ],
+    "new_ids": [
+      "W02_GH_001",
+      "W02_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W02_페트롤블루스커트_고스트컷_정면_001.png",
+      "new/마네킹컷/W02_페트롤블루스커트_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "W03",
+    "category": "WOMEN",
+    "product_name": "세이지 라운드 니트",
+    "studio_concept": "크림빛 오크",
+    "visual_notes": "크림오크·좌측창확산광·저채도",
+    "detail_subject": "라운드리브·니트결",
+    "existing_ids": [
+      "W03_1",
+      "W03_2",
+      "W03_3",
+      "W03_4",
+      "W03_5"
+    ],
+    "new_ids": [
+      "W03_GH_001",
+      "W03_MD_001",
+      "W03_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W03_세이지라운드니트_고스트컷_정면_001.png",
+      "new/모델컷/W03_세이지라운드니트_모델컷_정면_001.png",
+      "new/마네킹컷/W03_세이지라운드니트_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "W04",
+    "category": "WOMEN",
+    "product_name": "카멜 울 블레이저",
+    "studio_concept": "잉크색 목공실",
+    "visual_notes": "흑갈색목재·우측국부조명·고대비",
+    "detail_subject": "라펠·단추",
+    "existing_ids": [
+      "W04_1",
+      "W04_2",
+      "W04_3",
+      "W04_4",
+      "W04_5"
+    ],
+    "new_ids": [
+      "W04_GH_001",
+      "W04_MD_001",
+      "W04_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W04_카멜울블레이저_고스트컷_정면_001.png",
+      "new/모델컷/W04_카멜울블레이저_모델컷_사선_001.png",
+      "new/마네킹컷/W04_카멜울블레이저_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "W05",
+    "category": "WOMEN",
+    "product_name": "아이보리 케이블 카디건",
+    "studio_concept": "샌드 리넨",
+    "visual_notes": "베이지리넨·좌상단자연광·아이보리",
+    "detail_subject": "케이블조직·단추",
+    "existing_ids": [
+      "W05_1",
+      "W05_2",
+      "W05_3",
+      "W05_4",
+      "W05_5"
+    ],
+    "new_ids": [
+      "W05_GH_001",
+      "W05_HA_001",
+      "W05_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W05_아이보리케이블카디건_고스트컷_정면_001.png",
+      "new/옷걸이컷/W05_아이보리케이블카디건_옷걸이컷_정면_001.png",
+      "new/마네킹컷/W05_아이보리케이블카디건_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "W06",
+    "category": "WOMEN",
+    "product_name": "네이비 셔츠 원피스",
+    "studio_concept": "백색 아치",
+    "visual_notes": "백색아치·사선직사광·네이비대비",
+    "detail_subject": "카라·앞단추",
+    "existing_ids": [
+      "W06_1",
+      "W06_2",
+      "W06_3",
+      "W06_4",
+      "W06_5"
+    ],
+    "new_ids": [
+      "W06_GH_001",
+      "W06_MD_001",
+      "W06_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W06_네이비셔츠원피스_고스트컷_정면_001.png",
+      "new/모델컷/W06_네이비셔츠원피스_모델컷_정면워킹_001.png",
+      "new/마네킹컷/W06_네이비셔츠원피스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 3,
+    "valid_total": 8
+  },
+  {
+    "studio_id": "W07",
+    "category": "WOMEN",
+    "product_name": "라일락 플리츠 스커트",
+    "studio_concept": "라벤더 캔버스",
+    "visual_notes": "라벤더배경·부드러운측광·동계색",
+    "detail_subject": "허리선·맞주름",
+    "existing_ids": [
+      "W07_1",
+      "W07_2",
+      "W07_3",
+      "W07_4",
+      "W07_5"
+    ],
+    "new_ids": [
+      "W07_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/W07_라일락플리츠스커트_모델컷_측면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  },
+  {
+    "studio_id": "W08",
+    "category": "WOMEN",
+    "product_name": "초콜릿 스웨이드 재킷",
+    "studio_concept": "테라코타",
+    "visual_notes": "적갈타일·따뜻한직사·짙은스웨이드",
+    "detail_subject": "가슴플랩·지퍼",
+    "existing_ids": [
+      "W08_1",
+      "W08_2",
+      "W08_3",
+      "W08_4",
+      "W08_5"
+    ],
+    "new_ids": [
+      "W08_GH_001",
+      "W08_HA_001",
+      "W08_MD_001",
+      "W08_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W08_초콜릿스웨이드재킷_고스트컷_정면_001.png",
+      "new/옷걸이컷/W08_초콜릿스웨이드재킷_옷걸이컷_정면_001.png",
+      "new/모델컷/W08_초콜릿스웨이드재킷_모델컷_정면_001.png",
+      "new/마네킹컷/W08_초콜릿스웨이드재킷_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 4,
+    "valid_total": 9
+  },
+  {
+    "studio_id": "W09",
+    "category": "WOMEN",
+    "product_name": "버터 옐로 블라우스",
+    "studio_concept": "미스트 블루",
+    "visual_notes": "미스트블루·좌측투과광·버터옐로",
+    "detail_subject": "셔링커프스·진주단추",
+    "existing_ids": [
+      "W09_1",
+      "W09_2",
+      "W09_3",
+      "W09_4",
+      "W09_5"
+    ],
+    "new_ids": [
+      "W09_GH_001",
+      "W09_MN_001"
+    ],
+    "new_paths": [
+      "new/고스트컷/W09_버터옐로블라우스_고스트컷_정면_001.png",
+      "new/마네킹컷/W09_버터옐로블라우스_마네킹컷_정면_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 2,
+    "valid_total": 7
+  },
+  {
+    "studio_id": "W10",
+    "category": "WOMEN",
+    "product_name": "블랙 새틴 슬랙스",
+    "studio_concept": "실버 콘크리트",
+    "visual_notes": "콘크리트·대각직사·은회색과블랙",
+    "detail_subject": "허리턱·새틴반사",
+    "existing_ids": [
+      "W10_1",
+      "W10_2",
+      "W10_3",
+      "W10_4",
+      "W10_5"
+    ],
+    "new_ids": [
+      "W10_MD_001"
+    ],
+    "new_paths": [
+      "new/모델컷/W10_블랙새틴슬랙스_모델컷_정면워킹_001.png"
+    ],
+    "existing_count": 5,
+    "new_count": 1,
+    "valid_total": 6
+  }
+]

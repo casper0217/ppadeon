@@ -241,6 +241,9 @@ def apply(pairs, before, packs, report, directory):
                 name, template = templates[pack]
                 profile = dict(template, portfolioCode=pack)
                 profile.pop("demo", None)
+                # The private export has only the five original photos of each pack.
+                profile["workImages"] = [f"{pack}_{n}" for n in range(1, 6)]
+                profile["workCategories"] = profile["workCategories"][:5]
                 if n <= len(before):
                     uid, _, name, current, *_ = before[n - 1]
                     profile["city"] = current.get("city") or profile["city"]
