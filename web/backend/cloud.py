@@ -126,6 +126,8 @@ def check_support_schema(db, *, legacy=False):
 
 def check_schema(db):
     if CLOUD or LOCAL_POSTGRES:
+        require_migration(db, "20261230000100_project_messages.sql",
+                          "SELECT id,job_id,sender,request_id,body,sent_at,seen FROM project_messages LIMIT 0")
         if LOCAL_POSTGRES or AWS:
             require_migration(db, "20261228000300_questions.sql", "SELECT id FROM questions LIMIT 0")
         require_migration(db, "20261228000200_qa_members.sql", "SELECT is_qa FROM users LIMIT 0")

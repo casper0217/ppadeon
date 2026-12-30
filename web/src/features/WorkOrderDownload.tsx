@@ -34,7 +34,7 @@ export default function WorkOrderDownload({
     const order = await api(`jobs/${jobId}/work-order`);
     const name = order.approvedSample.id;
     const response = await fetch(`/api/photo/${encodeURIComponent(name)}`);
-    if (!response.ok) throw Error("승인 샘플을 받지 못했습니다. 다시 시도해 주세요.");
+    if (!response.ok) throw Error("승인 테스트 촬영본을 받지 못했습니다. 다시 시도해 주세요.");
     downloadFile(await response.blob(), name);
   }
 
@@ -62,7 +62,7 @@ export default function WorkOrderDownload({
         disabled={!active || !hasCuts}
         onClick={() => run(downloadSample)}
       >
-        승인 샘플 받기
+        승인 테스트 촬영본 받기
       </button>
     </>
   );

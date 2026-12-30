@@ -36,7 +36,7 @@ const slides = [
     "행거에 걸린 재킷 촬영",
   ],
   [
-    "샘플 테스트부터",
+    "테스트 촬영부터",
     "컷별 검수까지 한곳에서",
     "이용방법 보기",
     "A03_05_campaign",
@@ -47,6 +47,7 @@ const slides = [
 
 export default function Discover({
   page,
+  studioViewer,
   studios,
   saved,
   bookmark,
@@ -75,6 +76,11 @@ export default function Discover({
 
   const activeGroup = groupFor(cat)?.name;
   const s = slides[slide];
+  const headline = studioViewer && slide === 0
+    ? ["새 의뢰부터 최종 납품까지", "작업 관리에서 확인하세요"]
+    : studioViewer && slide === 1
+      ? ["다양한 스튜디오의", "촬영 포트폴리오를 둘러보세요"]
+      : s;
   const shutterBusy = useRef(false);
 
   async function selectCategory(button: HTMLButtonElement, category: string) {
@@ -143,18 +149,20 @@ export default function Discover({
             상품 <b>{a.services.length}</b>
           </button>
         )}
-        <button
-          className="bookmark"
-          aria-label={a.name + " 북마크"}
-          aria-pressed={marked}
-          onClick={() => bookmark(a.id)}
-        >
-          <Bookmark
-            size={24}
-            fill={marked ? "#435f7d" : "#34496222"}
-            color="white"
-          />
-        </button>
+        {!studioViewer && (
+          <button
+            className="bookmark"
+            aria-label={a.name + " 북마크"}
+            aria-pressed={marked}
+            onClick={() => bookmark(a.id)}
+          >
+            <Bookmark
+              size={24}
+              fill={marked ? "#435f7d" : "#34496222"}
+              color="white"
+            />
+          </button>
+        )}
       </article>
     );
   }
@@ -301,20 +309,24 @@ export default function Discover({
                     <em>{["Motion", "Focus", "Details"][slide]}</em>
                   </h1>
                   <p>
-                    {s[0]} {s[1]}
+                    {headline[0]} {headline[1]}
                   </p>
                 </>
               ) : (
                 <>
                   <h1>
-                    {s[0]}
+                    {headline[0]}
                     <br />
-                    {s[1]}
+                    {headline[1]}
                   </h1>
                 </>
               )}
-              <button onClick={() => (slide ? go(String(s[4])) : request())}>
-                {s[2]}
+              <button onClick={() => {
+                if (slide) go(s[4]);
+                else if (studioViewer) go("studio");
+                else request();
+              }}>
+                {!slide && studioViewer ? "작업 관리로 이동" : s[2]}
                 <ArrowRight size={18} />
               </button>
             </div>
@@ -353,8 +365,8 @@ export default function Discover({
           </div>
           {studios.length > 0 && list()}
           {options[3] && <Compare />}
-          {options[4] && <Editorial go={go} />}
-          {studios.length <= 4 && (
+          {options[4] && <Editorial />}
+          {!studioViewer && studios.length <= 4 && (
             <section className="panel">
               <h3>스튜디오로 참여하기</h3>
               <p>

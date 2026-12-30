@@ -1,5 +1,5 @@
-// 촬영 희망일을 기준으로 스튜디오의 작업 순서에 맞춘 예상 일정을 계산한다.
-// 주말과 공휴일은 쉬는 날로 본다. 실제 일정은 견적서에서 확정한다.
+// 테스트 촬영 희망일을 기준으로 스튜디오의 작업 순서에 맞춘 예상 일정을 계산한다.
+// 주말과 공휴일은 쉬는 날로 본다. 본 촬영 일정은 테스트 승인 후 조정한다.
 const HOLIDAYS =
   "01-01 03-01 05-01 05-05 06-06 07-17 08-15 10-03 10-09 12-25".split(" ");
 // 해마다 바뀌는 음력 명절과 대체공휴일. 매년 월력요항을 보고 다음 해를 추가한다.
@@ -50,15 +50,13 @@ export function scheduleOf(
   returned = false,
 ): Stage[] {
   const { prep, test, edit } = daysOf(studio);
-  const day = toDate(shoot);
-  const testing = addWorkdays(day, -test);
+  const testing = toDate(shoot);
+  const day = addWorkdays(testing, test);
   const arrive = addWorkdays(testing, -prep);
   const deliver = addWorkdays(day, edit);
   const stages: [Stage["id"], string, Date][] = [
     ["ship", "제품 발송 마감", addWorkdays(arrive, -1)],
-    ["arrive", "제품 도착·상태 확인", arrive],
-    ["test", "테스트 촬영·샘플 확인", testing],
-    ["shoot", "본 촬영", day],
+    ["test", "테스트 촬영", testing],
     ["deliver", "보정 이미지 납품", deliver],
   ];
   // 납품 후 하루 검수하고 다음 날 반송하면 그다음 날 도착한다.
@@ -73,10 +71,10 @@ export function scheduleOf(
 
 /** 오늘 제품을 보낸다고 할 때 가장 빠른 촬영일 */
 export function earliestShoot(studio: WorkDays, today = new Date()) {
-  const { prep, test } = daysOf(studio);
+  const { prep } = daysOf(studio);
   const start = toDate(toValue(today));
   const ship = isWorkday(start) ? start : addWorkdays(start, 1);
-  return toValue(addWorkdays(ship, 1 + prep + test));
+  return toValue(addWorkdays(ship, 1 + prep));
 }
 
 export const shortDate = (value: string) =>

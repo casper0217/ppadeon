@@ -138,27 +138,39 @@ try {
   await p.locator(".logo").click();
   await click("새 촬영 의뢰");
   await p.locator("[name=studio]").selectOption("1");
+  const wizard = p.locator(".wizard");
+  const brandField = wizard.getByLabel("브랜드명 또는 업체명");
+  assert.equal(await brandField.inputValue(), (await (await p.request.get(url + "/api/state")).json()).user.name);
+  await wizard.getByText("촬영 품목", { exact: true }).waitFor();
+  await click("촬영 품목 추가");
+  await click("촬영 품목 2 삭제");
   for (const [k, v] of Object.entries({
-    title: "세럼 촬영",
+    title: "온빛 코스메틱",
     product0: "세럼 A",
   }))
     await fill(k, v);
   if (process.env.PREVIEW) await p.screenshot({ path: "data/request.png" });
   await click("다음");
+  await wizard.getByLabel("촬영 가이드", { exact: true }).waitFor();
+  for (const value of ["협의", "-5000", "1.5", "1e5", "500,000원"]) {
+    await fill("budget", value);
+    assert.equal(await wizard.locator("[name=budget]").inputValue(), "");
+  }
   for (const [k, v] of Object.entries({
     criteria: "흰색",
-    budget: "협의",
+    budget: "500000",
     sample: "2030-03-04",
-    shoot: "2030-03-06",
     due: "2030-03-07",
   }))
     await fill(k, v);
   await click("다음");
+  await wizard.getByText("500,000원", { exact: true }).waitFor();
   let created;
   let requestId;
   await p.route("**/api/job", async (route) => {
     const action = route.request().postDataJSON();
     assert.equal(action.action, "new");
+    assert.equal(action.budget, "500000");
     assert.match(action.requestId, /^[0-9a-f]{32}$/);
     requestId = action.requestId;
     const saved = await route.fetch({ maxRetries: 0 });
@@ -166,57 +178,83 @@ try {
     created = await saved.json();
     await route.abort("connectionreset");
   }, { times: 1 });
-  await click("견적 요청 보내기");
+  await click("견적 문의 보내기");
   await p.locator(".toast").filter({
     hasText: "저장 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.",
   }).waitFor();
   const secondRequest = p.waitForResponse((response) => response.url().endsWith("/api/job"));
-  await click("견적 요청 보내기");
+  await click("견적 문의 보내기");
   const replay = await secondRequest;
   assert.equal(replay.status(), 200);
   assert.equal(replay.request().postDataJSON().requestId, requestId);
   assert.equal(await replay.json(), created);
   const projects = (await (await p.request.get(url + "/api/state")).json()).jobs;
-  assert.deepEqual(projects.filter((job) => job.title === "세럼 촬영").map((job) => job.id), [created]);
+  assert.deepEqual(projects.filter((job) => job.title === "온빛 코스메틱").map((job) => job.id), [created]);
   console.log("PASS: retry after lost creation response kept one project");
   await switchTo("스튜디오");
+  await p.locator(".logo").click();
+  await p.locator(".hero").waitFor();
+  assert.equal(new URL(p.url()).pathname, "/");
+  await p.reload();
+  await p.locator(".hero").waitFor();
+  assert.equal(await p.locator(".bookmark").count(), 0);
+  await click("검색");
+  await p.locator(".card").first().click();
+  await p.locator(".studioPage").waitFor();
+  assert.equal(await p.locator(".studioBar").count(), 0);
+  await p.goto(url + "/product#1-1");
+  await p.locator(".studioPage .ordering").waitFor();
+  assert.equal(await p.locator("#order-form, .studioBar").count(), 0);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click("메뉴");
+  await click("홈");
+  await p.locator(".hero").waitFor();
+  await click("메뉴");
+  await p.locator("nav").getByRole("button", { name: "작업 관리", exact: true }).click();
+  await p.locator(".project").first().click();
+  await p.setViewportSize({ width: 1280, height: 900 });
+  console.log("PASS: studio home, explore, product preview and return to work");
   for (const [k, v] of Object.entries({
-    valid: "2030-03-01",
-    arrival: "2030-03-02",
-    reply: "2030-03-05",
     mainCost: "100000",
     terms: "세금 포함",
   }))
     await fill(k, v);
   await p.getByText("100,000원", { exact: true }).waitFor();
+  assert.equal(await p.locator("[name=shoot],[name=arrival],[name=reply],[name=valid]").count(), 0);
+  await p.getByRole("group", { name: "기타 추가비용 금액 조정" }).getByText("+5천원").click();
+  await p.getByText("105,000원", { exact: true }).waitFor();
+  assert.equal(await p.locator("[name=otherReason]").evaluate(el => el.required), true);
+  await fill("otherReason", "배경 합성");
   await click("견적서 보내기");
   await switchTo("브랜드");
-  await click("일정·견적 확정");
+  await p.getByText("기타 추가비용 사유 · 배경 합성").waitFor();
+  assert.equal(await p.getByText(/유효기한|유효기간/).count(), 0);
+  await click("테스트 일정·견적 확정");
   await click("제품 전달 완료");
   await switchTo("스튜디오");
   await click("제품 상태 확인 · 수령 완료");
   await upload(0);
-  await click("샘플 제출");
+  await click("테스트 촬영본 제출");
   await switchTo("브랜드");
   await toggleBrand(1);
-  await p.getByText("구독 복구 후 샘플을 검수할 수 있습니다.").waitFor();
+  await p.getByText("구독 복구 후 테스트 촬영본을 검수할 수 있습니다.").waitFor();
   assert.equal(
     await p
-      .getByRole("button", { name: "샘플 승인", exact: true })
+      .getByRole("button", { name: "테스트 촬영 승인", exact: true })
       .isDisabled(),
     true,
   );
   assert.equal(
     await p
-      .getByRole("button", { name: "샘플 수정 요청", exact: true })
+      .getByRole("button", { name: "테스트 재촬영 요청", exact: true })
       .isDisabled(),
     true,
   );
   await toggleBrand(0);
-  await click("샘플 승인");
+  await click("테스트 촬영 승인");
   await switchTo("스튜디오");
   const orderButton = p.getByRole("button", { name: "작업지시 JSON 받기" });
-  const sampleButton = p.getByRole("button", { name: "승인 샘플 받기" });
+  const sampleButton = p.getByRole("button", { name: "승인 테스트 촬영본 받기" });
   const downloadOrder = async () => {
     const [file] = await Promise.all([
       p.waitForEvent("download"),
@@ -232,6 +270,12 @@ try {
   };
   assert.equal(await orderButton.count(), 0);
   assert.equal(await sampleButton.count(), 0);
+  await fill("shoot", "2030-03-06");
+  await fill("due", "2030-03-08");
+  await click("일정 제안하기");
+  await switchTo("브랜드");
+  await click("본 촬영일·납기 확정");
+  await switchTo("스튜디오");
   await click("본 촬영 시작");
   const { order: originalOrder, input: originalFile } = await downloadOrder();
   assert.equal(originalOrder.stage, "main");
@@ -269,7 +313,7 @@ try {
   ]);
   await review.waitForLoadState("load");
   const orderInput = review.getByLabel("작업지시 JSON");
-  const sampleInput = review.getByLabel("웹에서 받은 승인 샘플 파일");
+  const sampleInput = review.getByLabel("웹에서 받은 승인 테스트 촬영본 파일");
   await orderInput.setInputFiles({
     name: "work-order.json",
     mimeType: "application/json",
@@ -281,15 +325,15 @@ try {
   await review.getByText("흰색", { exact: true }).waitFor();
   assert.equal(await review.getByText("제출 필요", { exact: false }).count(), 2);
   await sampleInput.setInputFiles(second);
-  await review.getByText("작업지시의 승인 샘플과 파일명이 다릅니다.", { exact: false }).waitFor();
-  const sampleImage = review.getByRole("img", { name: "브랜드가 승인한 촬영 샘플" });
+  await review.getByText("작업지시의 승인 테스트 촬영본과 파일명이 다릅니다.", { exact: false }).waitFor();
+  const sampleImage = review.getByRole("img", { name: "브랜드가 승인한 테스트 촬영본" });
   assert.equal(await sampleImage.isVisible(), false);
   await sampleInput.setInputFiles({
     ...first,
     name: sample.suggestedFilename(),
     buffer: Buffer.from("invalid image"),
   });
-  await review.getByText("샘플 이미지를 열 수 없습니다.", { exact: false }).waitFor();
+  await review.getByText("테스트 촬영본을 열 수 없습니다.", { exact: false }).waitFor();
   assert.equal(await sampleImage.isVisible(), false);
   await sampleInput.setInputFiles({
     ...first,
@@ -358,7 +402,7 @@ try {
   await toggleBrand(0);
   await click("이 컷 승인");
   await wait();
-  const rejectionReason = "구도가 승인 샘플과 다릅니다.";
+  const rejectionReason = "구도가 승인 테스트 촬영본과 다릅니다.";
   await fill("note", rejectionReason);
   await click("반려");
   await switchTo("스튜디오");
@@ -392,6 +436,13 @@ try {
   await wait();
   await p.getByText("모든 컷이 승인되었습니다.", { exact: false }).waitFor();
   assert.equal(await p.getByText("승인본 다운로드").count(), 2);
+  await p.getByLabel("스튜디오에 지급을 마쳤습니다.").check();
+  await click("지급 완료 기록");
+  await switchTo("스튜디오");
+  await p.getByLabel("정산 금액을 받았습니다.").check();
+  await click("입금 확인");
+  await p.getByText("정산 · 정산 완료").waitFor();
+  console.log("PASS: quote, schedule agreement, revision and settlement");
   await p.locator(".account").click();
   await p.locator(".demo").getByText("관리자", { exact: true }).click();
   await p.waitForURL("**/admin");
@@ -579,13 +630,13 @@ try {
   await sheet.getByRole("button", { name: "신청서 작성하기" }).click();
   assert.equal(await total(order), Math.round((before + 11000) * 1.1));
   await p.locator(".studioBar .primary").click();
-  await order.getByText("촬영 희망일을 선택하세요.", { exact: true }).waitFor();
+  await order.getByText("테스트 촬영 희망일을 선택하세요.", { exact: true }).waitFor();
   await order.getByLabel("다음 달").click();
   await order.locator(".days button:not(:disabled)").nth(10).click();
   const dates = await order
     .locator(".schedule time")
     .evaluateAll((list) => list.map((t) => t.dateTime));
-  assert.equal(dates.length, 6);
+  assert.equal(dates.length, 4);
   assert.deepEqual(dates, [...dates].sort());
   await order.getByLabel("측면").check();
   await order.getByLabel("넥라인·허리").check();

@@ -9,13 +9,11 @@ import {
 } from "../components/schedule";
 
 const LEGEND: [Stage["id"], string][] = [
-  ["arrive", "제품 도착"],
   ["test", "테스트 촬영"],
-  ["shoot", "본 촬영"],
   ["deliver", "이미지 납품"],
 ];
 
-/** 촬영 희망일을 고르면 앞뒤 작업일을 같은 달력에 표시한다. */
+/** 테스트 촬영 희망일을 고르면 앞뒤 작업일을 같은 달력에 표시한다. */
 export default function ShootCalendar({
   value,
   earliest,
@@ -51,7 +49,7 @@ export default function ShootCalendar({
     month: "long",
   });
   return (
-    <div className="calendar" role="group" aria-label="촬영 희망일 달력">
+    <div className="calendar" role="group" aria-label="테스트 촬영 희망일 달력">
       <div className="between">
         <button
           type="button"

@@ -56,7 +56,7 @@ def test_five_socket_downloads_keep_limits_and_close_spools_after_cancel(monkeyp
         zip_temp.mkdir()
         monkeypatch.setattr(core, "DATA", root)
         core.init()
-        monkeypatch.setattr(media, "cloud", SimpleNamespace(postgres=lambda: True))
+        monkeypatch.setattr(media, "cloud", SimpleNamespace(remote_storage=lambda: True))
         token = "zip-cancellation-synthetic-session"
         initial_projects = range(1, 6)
         projects = range(1, 7)

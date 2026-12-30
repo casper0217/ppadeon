@@ -1,0 +1,204 @@
+.projectEntry {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  margin-top: 18px;
+}
+.projectEntry .project {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  flex: 1;
+}
+.projectChatOpen {
+  flex-shrink: 0;
+  border-radius: 10px;
+  padding: 11px 15px;
+  color: #244e81;
+  background: #edf4fc;
+  font-size: 14px;
+}
+.projectEntry .projectChatOpen {
+  margin-right: 18px;
+}
+.projectChatOpen:hover {
+  background: #dceafa;
+}
+.projectChatOpen span {
+  font-size: 12px;
+  color: white;
+  background: #225db2;
+  border-radius: 16px;
+  min-width: 19px;
+  line-height: 19px;
+  padding: 0 5px;
+}
+body:has(.projectChat[open]) {
+  overflow: hidden;
+}
+dialog.projectChat {
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  color: #243e5c;
+  width: min(450px, 96vw);
+  height: min(690px, 92dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  box-shadow: 0 14px 44px #102e512b;
+  background: white;
+  margin: auto;
+}
+.projectChat::backdrop {
+  background: #132c4b66;
+}
+.pcBody {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pcHead,
+.pcForm > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pcHead {
+  padding: 19px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.pcHead > div {
+  flex: 1;
+  min-width: 0;
+}
+.pcHead strong,
+.pcHead small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcHead button {
+  padding: 7px;
+}
+.projectChat small {
+  font-size: 12px;
+  color: #566b83;
+}
+.pcHead small {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.pcThread {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #f3f7fc;
+  padding: 18px;
+  gap: 15px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.pcEmpty {
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  color: #556f8b;
+  font-size: 14px;
+  gap: 9px;
+}
+.pcEmpty b {
+  font-size: 17px;
+  color: #253e5a;
+}
+.pcMsg {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 84%;
+  gap: 5px;
+}
+.pcMsg > div {
+  padding: 11px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 4px 15px 15px;
+  background: white;
+  color: #203851;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.pcMsg.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.pcMsg.mine > div {
+  border-radius: 15px 4px 15px 15px;
+  background: #315a87;
+  color: white;
+}
+.pcEarlier,
+.pcBottom {
+  align-self: center;
+  padding: 8px 14px;
+  font-size: 13px;
+  background: white;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+}
+.pcForm {
+  display: block;
+  padding: 12px 16px;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.pcForm textarea {
+  width: 100%;
+  min-height: 56px;
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+  line-height: 1.5;
+  border: 0;
+  padding: 5px;
+  margin: 0 0 6px;
+}
+.pcForm button {
+  color: white;
+  background: #315a87;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.pcForm button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pcForm [role="alert"] {
+  font-size: 14px;
+  color: #ae3541;
+}
+@media (max-width: 700px) {
+  .projectEntry {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .projectEntry .projectChatOpen {
+    margin: 0 16px 16px;
+  }
+  dialog.projectChat {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .pcForm {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}

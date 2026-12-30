@@ -81,7 +81,10 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         if DEMO:
             r["savedCount"] += demo_catalog.sample_saves(r["id"])
     data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    if partner := operations.qa_partner(u, rows):
+        data["qaPartner"] = partner
     if u and u["role"] in ("studio", "brand"):
+        data["messagesEnabled"] = bool(u["active"]) and not cloud.DEMO_POSTGRES
         data["deliveryEnabled"] = cloud.delivery_enabled()
         data["localDelivery"] = data["deliveryEnabled"]  # Older cached web bundles.
     if DEMO:
@@ -147,13 +150,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             ],
         )
         data["summary"] = [
-            dict(
-                id=r["id"],
-                status=decode(r["doc"])["status"],
-                brand=r["brand"],
-                studio=r["studio"],
-            )
-            for r in db.execute("SELECT * FROM jobs")
+            operations.project_summary(r)
+            for r in db.execute("SELECT id,brand,studio,doc FROM jobs ORDER BY id DESC")
         ]
     elif u:
         for row in db.execute(

@@ -15,7 +15,7 @@ import {
 } from "../components/ServicePrices";
 
 import { categoriesOf } from "../components/studio";
-import { won } from "../components/fields";
+import { requestDates as dates, budgetLabel } from "../components/fields";
 import { scheduleOf, type WorkDays } from "../components/schedule";
 import { priceOf, REQUEST_LIMIT, type Quote } from "./Estimate";
 
@@ -32,6 +32,7 @@ type Studio = StudioPrices &
     quote?: Quote;
   };
 type Props = {
+  brandName: string;
   studios: Studio[];
   picked?: Studio;
   templates: { id: number; title: string; criteria: string }[];
@@ -74,9 +75,10 @@ const details = (studio, quote: Quote) =>
   ]
     .filter(Boolean)
     .join("\n");
-const dates = { sample: "샘플 제출일", shoot: "본 촬영일", due: "최종 납기" };
-const steps = ["제품과 컷", "일정과 예산", "최종 확인"];
+
+const steps = ["촬영 품목과 컷", "일정과 예산", "최종 확인"];
 export default function RequestWizard({
+  brandName,
   studios,
   picked,
   templates,
@@ -90,11 +92,10 @@ export default function RequestWizard({
   const price = quote && priceOf(picked, quote);
   const [draft, set] = useState({
     studio: String(picked?.id || ""),
-    title: quote ? `${quote.service} 촬영 · ${quote.kind}` : "",
+    title: brandName,
     sample: planned("test"),
-    shoot: quote?.shoot || "",
     due: quote?.due || planned("deliver"),
-    budget: price ? `모의 견적 ${won(price.total)}` : "",
+    budget: price ? String(price.total) : "",
     criteria: quote ? details(picked, quote) : "",
     returnItem: !!quote?.returnItem,
   });
@@ -140,7 +141,7 @@ export default function RequestWizard({
         new Set(products.map((p) => p.name.trim().toLowerCase())).size !==
         products.length
       )
-        return setError("같은 제품명은 색상이나 품번으로 구분하세요.");
+        return setError("같은 촬영 품목은 색상이나 품번으로 구분하세요.");
       if (
         products.some(
           (p) =>
@@ -150,12 +151,20 @@ export default function RequestWizard({
         return setError("같은 컷은 수량을 늘려 주세요.");
     }
     if (step === 1) {
-      if (draft.sample > draft.shoot || draft.shoot > draft.due)
-        return setError("샘플 제출일, 본 촬영일, 최종 납기 순으로 선택하세요.");
-      if (!draft.criteria.trim() || !draft.budget.trim())
-        return setError("희망 견적과 검수 기준을 입력하세요.");
+      if (draft.sample > draft.due)
+        return setError("최종 납기는 테스트 촬영 일정과 같거나 늦어야 합니다.");
+      if (!draft.criteria.trim() || !draft.budget)
+        return setError("희망 견적과 촬영 가이드를 입력하세요.");
     }
     if (step < 2) return next(step + 1);
+    if (!draft.title.trim()) {
+      next(0);
+      return setError("브랜드명 또는 업체명을 입력하세요.");
+    }
+    if (!/^[0-9]{1,50}$/.test(draft.budget)) {
+      next(1);
+      return setError("희망 견적은 원 단위 숫자만 입력하세요.");
+    }
     send({ ...draft, products, requestId });
   }
   const today = new Date().toLocaleDateString("sv-SE");
@@ -196,12 +205,12 @@ export default function RequestWizard({
             </label>
             <ServicePrices studio={chosen} />
             <label>
-              프로젝트명
+              브랜드명 또는 업체명
               <input
                 name="title"
                 required
                 maxLength={80}
-                placeholder="예) 봄 컬렉션 상세 페이지 촬영"
+                placeholder="예) 모노 어패럴"
                 value={draft.title}
                 onChange={(e) => set({ ...draft, title: e.target.value })}
               />
@@ -209,11 +218,11 @@ export default function RequestWizard({
             {products.map((p, i) => (
               <div className="sku" key={i}>
                 <div className="between">
-                  <b>제품 {i + 1}</b>
+                  <b>촬영 품목{products.length > 1 && ` ${i + 1}`}</b>
                   {products.length > 1 && (
                     <button
                       type="button"
-                      aria-label={"제품 " + (i + 1) + " 삭제"}
+                      aria-label={"촬영 품목 " + (i + 1) + " 삭제"}
                       onClick={() => update(products.filter((_, n) => n !== i))}
                     >
                       <Trash2 size={17} />
@@ -221,10 +230,10 @@ export default function RequestWizard({
                   )}
                 </div>
                 <input
-                  aria-label={"제품 " + (i + 1) + " 이름"}
+                  aria-label={products.length > 1 ? `촬영 품목 ${i + 1}` : "촬영 품목"}
                   name={"product" + i}
                   value={p.name}
-                  placeholder="제품명 · 색상 또는 품번"
+                  placeholder="예) 린넨 셔츠 · 아이보리 · SH-01"
                   maxLength={60}
                   required
                   onChange={(e) => change(i, { name: e.target.value })}
@@ -296,7 +305,7 @@ export default function RequestWizard({
               type="button"
               onClick={() => update([...products, product()])}
             >
-              제품 추가
+              촬영 품목 추가
             </button>
           </>
         )}
@@ -305,7 +314,7 @@ export default function RequestWizard({
             <b className="row">
               <CalendarDays size={19} /> 희망 일정
             </b>
-            <div className="fields">
+            <div className="fields two">
               {Object.entries(dates).map(([k, l]) => (
                 <label key={k}>
                   {l}
@@ -321,19 +330,24 @@ export default function RequestWizard({
               ))}
             </div>
             <label>
-              희망 견적
+              희망 견적 (원)
               <input
                 name="budget"
-                placeholder="예) 50만 원 이내 또는 협의"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                placeholder="예) 500000"
                 required
                 maxLength={50}
                 value={draft.budget}
-                onChange={(e) => set({ ...draft, budget: e.target.value })}
+                onChange={(e) => {
+                  const budget = e.target.value;
+                  if (/^[0-9]*$/.test(budget)) set({ ...draft, budget });
+                }}
               />
             </label>
             {!!templates.length && (
               <label>
-                이전 기준 가져오기
+                이전 촬영 가이드 가져오기
                 <select
                   defaultValue=""
                   onChange={(e) =>
@@ -348,19 +362,19 @@ export default function RequestWizard({
                   <option value="">직접 작성</option>
                   {templates.map((j) => (
                     <option value={j.id} key={j.id}>
-                      {j.title}
+                      {j.title} · #{j.id}
                     </option>
                   ))}
                 </select>
               </label>
             )}
             <label>
-              검수 기준 및 전달 방식
+              촬영 가이드
               <textarea
                 required
                 maxLength={1500}
                 name="criteria"
-                placeholder="배경, 촬영 각도, 해상도, 전달 방식 등을 적어 주세요."
+                placeholder="배경, 촬영 각도, 조명, 참고 이미지, 납품 형식 등을 적어 주세요."
                 value={draft.criteria}
                 onChange={(e) => set({ ...draft, criteria: e.target.value })}
               />
@@ -390,7 +404,10 @@ export default function RequestWizard({
                 </p>
               </div>
             </div>
-            <h3>{draft.title}</h3>
+            <div className="between">
+              브랜드명 또는 업체명 <b>{draft.title}</b>
+            </div>
+            <h3>촬영 품목</h3>
             {products.map((p) => (
               <div key={p.name} className="between">
                 <b>{p.name}</b>
@@ -409,12 +426,12 @@ export default function RequestWizard({
                 </div>
               ))}
               <div className="between">
-                희망 견적<b>{draft.budget}</b>
+                희망 견적<b>{budgetLabel(draft.budget)}</b>
               </div>
             </div>
             <div>
               <b>
-                검수 기준 ·{" "}
+                촬영 가이드 ·{" "}
                 {draft.returnItem ? "제품 반환 요청" : "반환 불필요"}
               </b>
               <p className="studioBio">{draft.criteria}</p>
@@ -428,7 +445,7 @@ export default function RequestWizard({
         )}
         <div className="between wizardFoot">
           <b>
-            제품 {products.length}개 · 총 {count}컷
+            촬영 품목 {products.length}개 · 총 {count}컷
           </b>
           <div className="row">
             {step > 0 && (
@@ -441,7 +458,7 @@ export default function RequestWizard({
               {step === 2 ? (
                 <>
                   <Send size={17} />
-                  견적 요청 보내기
+                  견적 문의 보내기
                 </>
               ) : (
                 <>
