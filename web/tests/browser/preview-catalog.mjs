@@ -42,7 +42,7 @@ try {
   async function checkGuide() {
     await page.goto("/guide");
     await page.locator(".gstage").waitFor();
-    const images = page.locator(".gphoto img, .gterms img");
+    const images = page.locator(".gphoto img, .shootingType img");
     const seen = new Set();
     for (const role of await page.locator(".groles button").all()) {
       await role.click();
@@ -53,16 +53,19 @@ try {
         const paths = await images.evaluateAll((list) =>
           Promise.all(
             list.map(async (image) => {
+              // 화면 밖 사진은 나중에 불러오므로 확인 전에 바로 불러오게 한다.
+              image.loading = "eager";
               await image.decode();
               return new URL(image.src).pathname;
             }),
           ),
         );
-        assert.equal(paths.length, 5);
+        // 단계 사진 1장과 촬영 용어 사진 9장
+        assert.equal(paths.length, 10);
         for (const path of paths) {
           assert.match(
             path,
-            /^\/photos\/samples\/[AMOPW]\d{2}_0[1-5]_\w+\.webp$/,
+            /^\/photos\/samples\/[AKMOPW]\d{2}_(0[1-5]_\w+|[A-Z]{2}_001)\.webp$/,
           );
           seen.add(path);
         }
@@ -73,7 +76,7 @@ try {
         );
       }
     }
-    assert.equal(seen.size, 9);
+    assert.equal(seen.size, 14);
   }
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: 900 });

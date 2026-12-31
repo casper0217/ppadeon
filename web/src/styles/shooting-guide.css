@@ -49,8 +49,7 @@
 }
 .gflow,
 .glower,
-.gstage,
-.gterms > div {
+.gstage {
   display: grid;
   gap: 24px;
 }
@@ -163,28 +162,9 @@
 .gadvance button:last-child {
   margin-left: auto;
 }
-.gterms,
 .glower,
 .gend {
   margin-top: 72px;
-}
-.gterms > div {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
-  margin-top: 22px;
-}
-.gterms img {
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  object-fit: cover;
-  border-radius: 12px;
-  background: #f4f4f4;
-}
-.gterms h3 {
-  margin: 13px 0 0;
-}
-.gterms p {
-  margin-top: 5px;
 }
 .glower {
   grid-template-columns: 0.9fr 1.1fr;
@@ -322,17 +302,9 @@
   .gtxt dt {
     min-width: 64px;
   }
-  .gterms > div {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 16px 10px;
-  }
-  .gterms,
   .glower,
   .gend {
     margin-top: 42px;
-  }
-  .gterms p {
-    font-size: 13px;
   }
   .gnav button {
     font-size: 12px;

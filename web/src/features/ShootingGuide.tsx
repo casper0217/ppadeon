@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { photo } from "../components/fields";
+import ShootingTypes from "../components/ShootingTypes";
 import {
   ArrowRight,
   ChevronRight,
@@ -68,32 +69,6 @@ const steps = [
     "수정 요청|배너 오른쪽에 문구를 넣을 여백을 남겨 주세요.",
     "M08_05_campaign",
     "가로 배너",
-  ],
-];
-const terms = [
-  [
-    "바닥컷",
-    "제품을 평평하게 펼쳐 바로 위에서 찍은 사진",
-    "W03_01_main",
-    "마루에 펼친 세이지색 니트",
-  ],
-  [
-    "디테일컷",
-    "소재의 질감이나 마감이 보이도록 가까이 찍은 사진",
-    "W05_03_detail",
-    "니트의 짜임과 단추",
-  ],
-  [
-    "옷걸이컷",
-    "옷걸이에 걸어 어깨선과 전체 실루엣을 보여 주는 사진",
-    "O01_01_main",
-    "옷걸이에 건 올리브색 항공 점퍼",
-  ],
-  [
-    "연출컷",
-    "소품이나 배경을 활용해 분위기를 살린 사진",
-    "M06_04_styled",
-    "의자에 걸친 카고 팬츠",
   ],
 ];
 const tasks = [
@@ -227,18 +202,7 @@ export default function ShootingGuide({
           </div>
         </div>
       </div>
-      <div className="gterms">
-        <h2>사진으로 보는 촬영 용어</h2>
-        <div>
-          {terms.map(([t, d, id, subject]) => (
-            <div key={t}>
-              <img src={photo(id)} alt={t + " 예시 · " + subject} />
-              <h3>{t}</h3>
-              <p>{d}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ShootingTypes />
       <div className="glower">
         <div className="gcheck">
           <h2>

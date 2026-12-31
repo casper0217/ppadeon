@@ -1,0 +1,196 @@
+/* 이용 가이드의 촬영 용어 */
+.shootingTypes {
+  margin-top: 72px;
+}
+.shootingGuide .shootingNotice {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+.shootingTypes ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px 24px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shootingType > button {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  background: #eef1f4;
+}
+.shootingType > button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+.shootingType img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 300ms ease;
+}
+.shootingType [data-wide="true"] img {
+  object-fit: contain;
+}
+.shootingType h3 {
+  margin: 16px 0 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.shootingGuide .shootingType p,
+.shootingGuide .shootingCaption p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+@media (hover: hover) {
+  .shootingType > button:hover img {
+    transform: scale(1.03);
+  }
+}
+
+/* 확대 화면. 사진을 넘겨도 버튼 위치가 움직이지 않도록 사진 칸의 크기를 고정한다. */
+.shootingViewer {
+  overflow: hidden auto;
+  width: min(820px, 94vw);
+  max-width: none;
+  max-height: 96dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: white;
+  color: inherit;
+}
+.shootingViewer::backdrop {
+  background: rgb(18 28 39 / 72%);
+}
+.shootingStage {
+  position: relative;
+  height: min(68dvh, 760px);
+  background: #eef1f4;
+}
+.shootingStage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.shootingStage button {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 92%);
+  color: #25394e;
+}
+.shootingStage button:focus-visible,
+.shootingPair button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.shootingStage .prev,
+.shootingStage .next {
+  top: calc(50% - 22px);
+  left: 16px;
+}
+.shootingStage .next {
+  right: 16px;
+  left: auto;
+}
+.shootingStage .close {
+  top: 16px;
+  right: 16px;
+}
+.shootingCaption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 24px;
+  /* 설명이 한 줄이든 두 줄이든 창 높이가 같다. */
+  min-height: 148px;
+  padding: 22px 28px 24px;
+}
+.shootingCaption h3 {
+  margin: 0;
+  font-size: 22px;
+}
+.shootingGuide .shootingCaption small {
+  grid-column: 1 / -1;
+  align-self: end;
+  color: #64768b;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  word-break: keep-all;
+}
+.shootingPair {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #eef2f6;
+}
+.shootingPair button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 15px;
+}
+.shootingPair [aria-pressed="true"] {
+  background: #354f69;
+  color: white;
+}
+
+@media (max-width: 760px) {
+  .shootingTypes {
+    margin-top: 42px;
+  }
+  .shootingTypes ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 16px;
+  }
+}
+@media (max-width: 620px) {
+  .shootingTypes ul {
+    gap: 16px 14px;
+  }
+  .shootingType > button {
+    border-radius: 14px;
+  }
+  .shootingType h3 {
+    margin-top: 12px;
+    font-size: 17px;
+  }
+  .shootingGuide .shootingType p {
+    margin-top: 5px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .shootingStage {
+    height: min(60dvh, 116vw);
+  }
+  .shootingCaption {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    grid-template-rows: auto 1fr;
+    /* 비교 버튼이 있는 사진과 없는 사진의 창 높이를 맞춘다. */
+    min-height: 236px;
+    padding: 18px 20px 20px;
+  }
+  .shootingPair button {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shootingType img {
+    transition: none;
+  }
+}
