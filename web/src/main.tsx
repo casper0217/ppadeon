@@ -1055,7 +1055,7 @@ function App() {
           {error}　×
         </button>
       )}
-        {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={available} request={request} initiallyOpen={openChatAfterLogin} />}
+        {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={studios} request={request} openStudio={openStudio} initiallyOpen={openChatAfterLogin} />}
       {!u && ["", "explore", "saved"].includes(page) && (
         <button className="chatbotFab" aria-label="업무 도우미 챗봇 열기" onClick={() => {
           loginIntent.current = "chat";

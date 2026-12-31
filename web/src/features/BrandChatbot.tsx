@@ -16,6 +16,8 @@ type ChatAction = {
   jobId?: number;
   projectAction?: string;
   studioId?: number;
+  /** 의뢰할 수 없는 테스트 스튜디오라 포트폴리오만 연다. */
+  view?: boolean;
   cut?: string;
   url?: string;
   support?: boolean;
@@ -58,17 +60,23 @@ function historyAccessDenied(error: unknown) {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
+/** 카드에 보일 사진의 순서. 컷 종류를 물었으면 그 컷으로 확인된 사진을 고른다. */
+const shownWork = (studio: any, cut?: string) =>
+  cut ? worksOf(studio).findIndex((work) => work.cut === cut) : 0;
+
 export default function BrandChatbot({
   brandId,
   go,
   studios,
   request,
+  openStudio,
   initiallyOpen = false,
 }: {
   brandId: number;
   go: (page: string, id?: number, category?: string) => void;
   studios: any[];
   request: (studio?: any) => void;
+  openStudio: (studio: any, start?: number, tab?: string) => void;
   initiallyOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -340,7 +348,9 @@ export default function BrandChatbot({
     if (action.studioId) {
       const studio = studios.find((item) => item.id === action.studioId);
       setOpen(false);
-      request(studio);
+      if (!action.view) request(studio);
+      else if (studio) openStudio(studio, Math.max(0, shownWork(studio, action.cut)), "works");
+      else go("explore");
       return;
     }
     if (action.page) {
@@ -513,21 +523,17 @@ export default function BrandChatbot({
               <div className="chatbotActions">
                 {message.actions?.map((action) => {
                   const studio = action.studioId && studios.find(item => item.id === action.studioId);
-                  const works = studio ? worksOf(studio) : [];
-                  // 컷 종류를 물었으면 그 컷으로 확인된 사진을 보여 준다.
-                  const work = action.cut
-                    ? works.find(item => item.cut === action.cut)
-                    : works[0];
+                  const work = studio && worksOf(studio)[shownWork(studio, action.cut)];
                   if (work) return (
                     <button type="button" className="chatbotStudioCard" key={studio.id}
                       aria-label={testCopy(action.label)} onClick={() => runAction(action, message)}
                       disabled={busy || deletingId !== null}>
                       <img src={work.src} alt={work.note} />
-                      <span><strong>{studio.name}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
+                      <span><strong>{studio.name}{" "}{action.view && <small className="sampleBadge">테스트</small>}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
                         {(studio.portfolioCode || studio.demo) && (
                           <small>{studio.photoSource === "local" ? "포트폴리오 예시" : "AI 생성 포트폴리오 예시"}</small>
                         )}
-                        <small>견적 문의하기 ↗</small></span>
+                        <small>{action.view ? "포트폴리오 보기" : "견적 문의하기"} ↗</small></span>
                     </button>
                   );
                   return (

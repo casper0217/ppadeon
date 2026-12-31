@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cloud, cuts
 from .chatbot_checkpoint import AnswerCheckpoint
-from .core import ROOT, check, decode, demo_viewer_password, me, public, require, session_id, transaction, tx, write_transaction
+from .core import ROOT, check, decode, demo_viewer_password, is_qa, me, public, require, session_id, transaction, tx, write_transaction
 from .reference_search import background_description, is_location_mood, is_product_mood, mood_brief, search_plan
 
 router = APIRouter()
@@ -346,6 +346,25 @@ STUDIO_WORDS = ("스튜디오", "촬영 업체", "촬영업체", "견적 문의"
 SUPPORT_WORDS = ("고객센터", "운영사", "운영팀", "상담원", "문의 접수", "도움 요청")
 
 
+def _available_studios(studios, qa_brand: bool) -> list[dict]:
+    """계정이 의뢰할 수 있는 스튜디오. 일반 계정과 테스트 계정은 서로 의뢰할 수 없다.
+
+    일반 계정에 의뢰할 곳이 하나도 없으면 검색 화면에 보이는 테스트 스튜디오를
+    testOnly로 표시해 포트폴리오만 보여 준다.
+    """
+    shown = [studio for studio in studios if studio.get("cover")]
+    own = [studio for studio in shown if bool(studio.get("isQA")) == qa_brand]
+    if own or qa_brand:
+        return own
+    return [{**studio, "testOnly": True} for studio in shown]
+
+
+def _studio_action(studio: dict) -> dict:
+    if studio.get("testOnly"):
+        return {"label": f"{studio['name']} 포트폴리오 보기", "studioId": studio["id"], "view": True}
+    return {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
+
+
 def _studio_summary(studio: dict) -> dict:
     services = studio.get("services") if isinstance(studio.get("services"), list) else []
     return {
@@ -367,6 +386,7 @@ def _studio_summary(studio: dict) -> dict:
         ],
         "cutTypes": _cut_counts(studio),
         "bio": _clean(studio.get("bio"), 200),
+        **({"testOnly": True} if studio.get("testOnly") else {}),
     }
 
 
@@ -657,10 +677,7 @@ def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
     cut = cuts.in_text(message)
     if any(word in lowered for word in STUDIO_WORDS) or (cut and not actions):
         for studio in _matched_studios(message, studios):
-            action = {
-                "label": f"{studio['name']}에 견적 문의하기",
-                "studioId": studio["id"],
-            }
+            action = _studio_action(studio)
             if studio.get("cutTypes", {}).get(cut):
                 action["cut"] = cut
             actions.append(action)
@@ -680,6 +697,8 @@ def _actions(message: str, jobs: list[dict], studios: list[dict]) -> list[dict]:
     actions.append({"label": "운영사 고객센터 문의", "support": True})
     return actions[:8]
 
+
+TEST_ONLY_NOTICE = "지금은 의뢰할 수 있는 스튜디오가 없어 포트폴리오만 볼 수 있어요."
 
 QUICK_QUESTIONS = {
     "reference": "미니멀한 화장품 컷 무드 레퍼런스 찾아줘",
@@ -739,15 +758,18 @@ def _category_quick_answer(action, group, studios):
 
     matches = [studio for studio in studios if _studio_in_group(studio, group)]
     candidates = sorted((_studio_summary(studio) for studio in matches or studios), key=price)[:3]
-    actions = [
-        {"label": f"{studio['name']}에 견적 문의하기", "studioId": studio["id"]}
-        for studio in candidates
-    ]
+    actions = [_studio_action(studio) for studio in candidates]
+    test_only = any(studio.get("testOnly") for studio in candidates)
     if matches:
-        answer = f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
+        answer = (
+            f"{category} 분야의 테스트 스튜디오를 찾았어요. " + TEST_ONLY_NOTICE if test_only else
+            f"{category} 분야의 스튜디오를 찾았어요. 후보를 선택해 견적을 문의할 수 있어요."
+        )
         actions.append({"label": f"{category} 스튜디오 찾기", "page": "explore", "category": category})
     else:
         answer = (
+            f"{category} 분야로 등록된 스튜디오는 아직 없어요. 아래는 다른 분야의 테스트 스튜디오예요. " + TEST_ONLY_NOTICE
+            if test_only else
             f"{category} 분야로 등록된 스튜디오는 아직 없어요. 아래 다른 분야의 스튜디오에 촬영 가능 여부를 문의해 보세요."
             if candidates else "현재 견적을 문의할 수 있는 공개 스튜디오가 없어요."
         )
@@ -763,6 +785,8 @@ def _quick_answer(action, message, jobs, studios):
     elif action == "studio":
         matches = _matched_studios(message, studios)
         answer = (
+            "패션·의류 분야의 테스트 스튜디오를 찾았어요. " + TEST_ONLY_NOTICE
+            if any(studio.get("testOnly") for studio in matches) else
             "패션·의류 촬영 후보를 찾았어요. 아래에서 스튜디오를 선택해 견적을 문의하세요."
             if matches else "조건에 맞는 촬영 후보가 없어요. 스튜디오 목록에서 직접 찾아보세요."
         )
@@ -784,7 +808,7 @@ def _instructions(brand_name: str, jobs: list[dict], studios: list[dict]) -> str
 
 역할:
 - 필수 기능 1: 제품·컷 무드에 맞는 레퍼런스 찾기. 원하는 제품, 분위기, 색감, 구도를 구체화하고 핀터레스트 검색으로 연결합니다. 실제 핀터레스트 결과를 확인한 것처럼 말하지 않습니다.
-- 필수 기능 2: 아래 공개 스튜디오 목록에서 분야·지역·전문 컷·시작 가격 기준으로 후보를 추천하고, 견적 문의 버튼으로 연결합니다. 마네킹컷·고스트컷·바닥컷·옷걸이컷·모델컷·디테일컷·연출컷·기획전컷·제품 단독컷(가방·신발 전용)을 물으면 cutTypes(확인된 사진의 컷 종류별 장수)에 그 컷이 있는 스튜디오만 예시 사진이 있다고 말하고, services에 있는 컷만 바로 의뢰할 수 있는 상품이라고 말합니다. 둘 다 없으면 아직 없다고 말합니다. 목록에 없는 스튜디오나 가격을 지어내지 않습니다.
+- 필수 기능 2: 아래 공개 스튜디오 목록에서 분야·지역·전문 컷·시작 가격 기준으로 후보를 추천하고, 견적 문의 버튼으로 연결합니다. 마네킹컷·고스트컷·바닥컷·옷걸이컷·모델컷·디테일컷·연출컷·기획전컷·제품 단독컷(가방·신발 전용)을 물으면 cutTypes(확인된 사진의 컷 종류별 장수)에 그 컷이 있는 스튜디오만 예시 사진이 있다고 말하고, services에 있는 컷만 바로 의뢰할 수 있는 상품이라고 말합니다. 둘 다 없으면 아직 없다고 말합니다. 목록에 없는 스튜디오나 가격을 지어내지 않습니다. testOnly가 true인 곳은 서비스 시험용 테스트 스튜디오입니다. 소개할 때 테스트 스튜디오라고 밝히고, 이 계정으로는 견적 문의나 의뢰를 할 수 없어 포트폴리오만 볼 수 있다고 안내합니다.
 - 필수 기능 3: 해결되지 않는 문제, 계정·구독·결제·분쟁·긴급 건은 운영사 고객센터 문의로 연결합니다.
 - 촬영 의뢰, 견적 검토·확정·변경 요청, 제품 전달, 테스트 촬영 승인, 본 촬영일과 최종 납기 확정, 본 촬영, 납품 검수, 반려·재납품, 승인본 ZIP 다운로드, 제품 반환 절차를 안내합니다. 새 견적은 작업본 수정 첫 회 무료, 이후 비용 합의가 필요하며 정산은 외부 지급 기록입니다. 촬영 단계는 테스트 촬영으로 표기합니다.
 - 아래 프로젝트 현황을 근거로 현재 상태와 브랜드 담당자가 다음에 해야 할 일을 알려줍니다.
@@ -1064,9 +1088,8 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
             studio_profiles = (
                 cuts.resolve(public(row)) for row in studio_rows
                 if dict(row).get("review_status", "approved") == "approved"
-                and dict(row).get("is_qa", 0) == dict(u).get("is_qa", 0)
             )
-            available_studios = [studio for studio in studio_profiles if studio.get("cover")]
+            available_studios = _available_studios(studio_profiles, is_qa(u))
             brand_name = _clean(u["name"], 40)
 
     def check_current_user(db):

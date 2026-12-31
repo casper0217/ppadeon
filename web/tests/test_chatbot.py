@@ -88,12 +88,22 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
         db.execute("UPDATE users SET active=0 WHERE id IN (901, 902)")
     response = brand.post("/api/chatbot", json=outdoor_question)
     assert response.status_code == 200
+    assert "테스트 스튜디오" in response.json()["answer"]
+    assert response.json()["actions"] == [
+        {"label": "QA 아웃도어 스튜디오 포트폴리오 보기", "studioId": 903, "view": True},
+        {"label": "아웃도어 스튜디오 찾기", "page": "explore", "category": "아웃도어"},
+    ]
+
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=0 WHERE id=903")
+    response = brand.post("/api/chatbot", json=outdoor_question)
     assert "공개 스튜디오가 없어요" in response.json()["answer"]
     assert response.json()["actions"] == [
         {"label": "전체 스튜디오 보기", "page": "explore"},
     ]
 
     with core.transaction() as db:
+        db.execute("UPDATE users SET active=1 WHERE id=903")
         db.execute("UPDATE users SET is_qa=1 WHERE id=9")
     response = brand.post("/api/chatbot", json=outdoor_question)
     assert response.status_code == 200
@@ -115,6 +125,58 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
             "quickAction": "studio", "category": category, "message": "아웃도어 촬영 스튜디오 추천해줘",
         })
         assert response.status_code == 400
+
+
+def test_test_studios_are_view_only_and_only_without_real_studios(tmp_path, monkeypatch):
+    """일반 계정은 테스트 스튜디오에 의뢰할 수 없으므로 의뢰 버튼 없이 포트폴리오만 보여 준다."""
+    from collections import defaultdict, deque
+
+    brand = _clients(tmp_path, monkeypatch)(9)
+    from backend import chatbot, core
+
+    prompts = []
+    monkeypatch.setattr(chatbot, "_rate_hits", defaultdict(deque))
+    monkeypatch.setattr(chatbot, "_provider_key", lambda: "test")
+    monkeypatch.setattr(chatbot, "_ask_llm",
+                        lambda instructions, *_: prompts.append(instructions) or "답변이에요.")
+    question = {"message": "가방 촬영 잘하는 스튜디오 추천해줘"}
+
+    def studio_actions(body=question):
+        response = brand.post("/api/chatbot", json=body)
+        assert response.status_code == 200
+        return [a for a in response.json()["actions"] if "studioId" in a]
+
+    # 실제 스튜디오가 있으면 예전처럼 실제 스튜디오에만 견적을 문의한다.
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE role='studio' AND id<>127")
+    assert studio_actions() == [{"label": "토트 필름에 견적 문의하기", "studioId": 127}]
+    assert '"testOnly"' not in prompts[-1]
+
+    # 운영 사이트처럼 테스트 스튜디오만 있는 경우
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE role='studio'")
+    shown = studio_actions()
+    assert len(shown) == 3
+    assert all(a["view"] is True and a["label"].endswith(" 포트폴리오 보기") for a in shown)
+    with core.transaction() as db:
+        for action in shown:
+            row = db.execute("SELECT profile FROM users WHERE id=?", (action["studioId"],)).fetchone()
+            assert core.decode(row["profile"])["category"].startswith("잡화")
+    assert '"testOnly": true' in prompts[-1]
+    quick = brand.post("/api/chatbot", json={
+        "quickAction": "studio", "message": "패션 의류 촬영 스튜디오 추천해줘"}).json()
+    assert "테스트 스튜디오" in quick["answer"] and "견적을 문의하세요" not in quick["answer"]
+
+    # 테스트 브랜드는 테스트 스튜디오에 의뢰할 수 있다.
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=1 WHERE id=9")
+    own = studio_actions()
+    assert [a["studioId"] for a in own] == [a["studioId"] for a in shown]
+    assert all("view" not in a and a["label"].endswith("에 견적 문의하기") for a in own)
+    # 실제 스튜디오만 있으면 테스트 브랜드에는 추천하지 않는다.
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=0 WHERE role='studio'")
+    assert studio_actions() == []
 
 
 @pytest.mark.parametrize("committed", [False, True])
