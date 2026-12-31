@@ -28,8 +28,13 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     with TemporaryDirectory(prefix="ppadeon-chatbot-") as data_dir:
         os.environ.update(PPA_DEMO="1", PPA_DATA=data_dir)
-        from backend import chatbot
+        from backend import chatbot, core
         import server
+
+        if os.getenv("CHATBOT_TEST_QA_STUDIOS") == "1":
+            # 테스트 스튜디오만 공개된 운영 사이트와 같은 상태로 만든다.
+            with core.transaction() as db:
+                db.execute("UPDATE users SET is_qa=1 WHERE role='studio'")
 
         chatbot._ask_llm = demo_answer
         chatbot._pinterest_references = lambda _query: []
