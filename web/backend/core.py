@@ -213,7 +213,7 @@ def me(req: Request, db=Depends(tx)):
         (session_id(req), time.time()),
     ).fetchone()
     if user and cloud.AWS:
-        require(aws_account_allowed(user))
+        require(aws_account_allowed(user, req))
     if user and user["role"] == "admin":
         require(cloud.admin_allowed(req))
     # A new member has no market permissions until their one-time selection.
@@ -227,12 +227,15 @@ def is_qa(u):
     return "is_qa" in u.keys() and u["is_qa"] == 1
 
 
-def aws_account_allowed(user):
+def aws_account_allowed(user, req):
     if not user or not user["active"]:
         return False
     if not is_qa(user):
         return True
     if not cloud.internal_qa_login() or user["role"] not in ("brand", "studio"):
+        return False
+    # Only the loopback gateway sets this marker, after checking the socket peer.
+    if req.headers.getlist("x-ppa-office") != ["1"]:
         return False
     role, email = user["role"], user["email"]
     # Existing QA personas only. A separate opt-in lets us suspend shared team credentials.

@@ -3,8 +3,17 @@ from pathlib import Path
 from runpy import run_path
 
 import pytest
+from ipaddress import ip_network
 
 rules = run_path(str(Path(__file__).resolve().parents[2] / "deploy/aws/private_routes.py"))
+
+
+def test_office_marker_comes_from_socket_only():
+    headers = {"x-ppa-office": "1", "x-forwarded-for": "192.0.2.1", "accept": "text/html"}
+    network = ip_network("192.0.2.1/32")
+    forward = rules["upstream_headers"]
+    assert forward(headers, {"accept"}, "192.0.2.2", network) == {"accept": "text/html"}
+    assert forward({}, {"accept"}, "192.0.2.1", network) == {"x-ppa-office": "1"}
 
 
 def test_alias_keeps_encoded_path_and_query():

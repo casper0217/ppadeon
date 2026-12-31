@@ -1,4 +1,5 @@
-"""Rules for the temporary company-only EC2 HTTPS relay (not Caddy)."""
+"""Routing rules for the EC2 HTTPS relay. Only direct office peers can use QA."""
+from ipaddress import ip_address
 import re
 
 CANONICAL = "ppadeon.com"
@@ -8,6 +9,14 @@ PROVIDERS = {
     "kakao": "https://kauth.kakao.com/oauth/authorize",
     "naver": "https://nid.naver.com/oauth2.0/authorize",
 }
+
+
+def upstream_headers(headers, allowed, peer, network):
+    # Never pass through client-provided trust markers or forwarding headers.
+    out = {k: v for k, v in headers.items() if k in allowed and k != "x-ppa-office"}
+    if ip_address(peer) in network:
+        out["x-ppa-office"] = "1"
+    return out
 
 
 def social_allowed(host, path, method):

@@ -11,6 +11,7 @@ https://{$PPA_HOST} {
     @backend path /api /api/* /photos/*
     handle @backend {
         reverse_proxy api:8080 {
+            header_up -X-Ppa-Office
             header_up X-Ppa-Client {remote_host}
         }
     }

@@ -41,17 +41,26 @@ def test_internal_qa_session(env, monkeypatch, role):
     assert login().status_code == 403
     monkeypatch.setenv("PPA_INTERNAL_QA_LOGIN", "1")
     monkeypatch.delenv("PPA_INTERNAL_TEAM_LOGIN", raising=False)
+    from types import SimpleNamespace
+    from starlette.datastructures import Headers
+    c.headers["x-ppa-office"] = "1"
+    office = SimpleNamespace(headers=Headers(c.headers))
     assert login().status_code == 403
-    assert core.aws_account_allowed(dict(role=role, active=1, is_qa=1, email=f"{role}01@qa.ppadeon.example"))
+    assert core.aws_account_allowed(dict(role=role, active=1, is_qa=1, email=f"{role}01@qa.ppadeon.example"), office)
     monkeypatch.setenv("PPA_INTERNAL_TEAM_LOGIN", "1")
     assert login(password="invalid-secret").status_code == 403
     assert login(mode="admin").status_code == 403
     assert login().status_code == 200
     assert c.get("/api/state").json()["user"]["isQA"]
     assert c.post("/api/admin/qa-login/1").status_code == 403
-    assert not core.aws_account_allowed(dict(role="admin", active=1, is_qa=1))
-    assert not core.aws_account_allowed(dict(role=role, active=1, is_qa=1, email="other@example.test"))
-    assert not core.aws_account_allowed(dict(role=role, active=0, is_qa=1))
+    assert not core.aws_account_allowed(dict(role="admin", active=1, is_qa=1), office)
+    assert not core.aws_account_allowed(dict(role=role, active=1, is_qa=1, email="other@example.test"), office)
+    assert not core.aws_account_allowed(dict(role=role, active=0, is_qa=1), office)
+    del c.headers["x-ppa-office"]
+    assert c.get("/api/state").status_code == 403
+    assert login().status_code == 403
+    c.headers["x-ppa-office"] = "1"
+    assert c.get("/api/state").status_code == 200
     monkeypatch.delenv("PPA_INTERNAL_QA_LOGIN")
     assert c.get("/api/state").status_code == 403
 

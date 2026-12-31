@@ -111,7 +111,7 @@ def limit(req: Request):
 def issue(db, res, req, uid, *, joined=False, login=True):
     if cloud.AWS:
         account = db.execute("SELECT active,is_qa,role,email FROM users WHERE id=?", (uid,)).fetchone()
-        require(aws_account_allowed(account), "이 환경에서 사용할 수 없는 계정입니다.")
+        require(aws_account_allowed(account, req), "이 환경에서 사용할 수 없는 계정입니다.")
     if login and not cloud.DEMO_POSTGRES:
         now = time.time()
         db.execute("UPDATE users SET login_at=?, joined_at=COALESCE(?,joined_at) WHERE id=?",
