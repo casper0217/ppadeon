@@ -73,16 +73,29 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
     }
     response = brand.post("/api/chatbot", json=outdoor_question)
     assert response.status_code == 200
-    assert "다른 분야의 스튜디오" in response.json()["answer"]
+    # 그 분야를 찍는 테스트 스튜디오를 포트폴리오로 안내하고, 다른 분야의 스튜디오는 섞지 않는다.
+    assert "추천 스튜디오" in response.json()["answer"]
     assert response.json()["actions"] == [
-        {"label": "가상 의류 스튜디오에 견적 문의하기", "studioId": 902},
-        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
-        {"label": "전체 스튜디오 보기", "page": "explore"},
+        {"label": "QA 아웃도어 스튜디오 포트폴리오 보기", "studioId": 903, "view": True},
+        {"label": "아웃도어 스튜디오 찾기", "page": "explore", "category": "아웃도어"},
     ]
 
     typed = brand.post("/api/chatbot", json={"message": outdoor_question["message"]})
     assert typed.status_code == 200
     assert typed.json() == response.json()
+
+    # 그 분야의 테스트 스튜디오도 없으면 다른 분야의 일반 스튜디오만 안내한다.
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=0 WHERE id=903")
+    response = brand.post("/api/chatbot", json=outdoor_question)
+    assert "등록된 스튜디오는 아직 없어요" in response.json()["answer"]
+    assert response.json()["actions"] == [
+        {"label": "가상 의류 스튜디오에 견적 문의하기", "studioId": 902},
+        {"label": "가상 가방 스튜디오에 견적 문의하기", "studioId": 901},
+        {"label": "전체 스튜디오 보기", "page": "explore"},
+    ]
+    with core.transaction() as db:
+        db.execute("UPDATE users SET active=1 WHERE id=903")
 
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE id IN (901, 902)")
@@ -127,7 +140,7 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
         assert response.status_code == 400
 
 
-def test_test_studios_are_view_only_and_only_without_real_studios(tmp_path, monkeypatch):
+def test_test_studios_are_recommended_together_but_view_only(tmp_path, monkeypatch):
     """일반 계정은 테스트 스튜디오에 의뢰할 수 없으므로 의뢰 버튼 없이 포트폴리오만 보여 준다."""
     from collections import defaultdict, deque
 
@@ -146,10 +159,39 @@ def test_test_studios_are_view_only_and_only_without_real_studios(tmp_path, monk
         assert response.status_code == 200
         return [a for a in response.json()["actions"] if "studioId" in a]
 
-    # 실제 스튜디오가 있으면 예전처럼 실제 스튜디오에만 견적을 문의한다.
+    # 실제 스튜디오를 먼저 놓고 남는 자리에 같은 분야의 테스트 스튜디오를 넣는다.
     with core.transaction() as db:
         db.execute("UPDATE users SET is_qa=1 WHERE role='studio' AND id<>127")
-    assert studio_actions() == [{"label": "토트 필름에 견적 문의하기", "studioId": 127}]
+    first, *rest = studio_actions()
+    assert first == {"label": "토트 필름에 견적 문의하기", "studioId": 127}
+    assert len(rest) == 2 and all(a["view"] is True for a in rest)
+    # 물어본 분야를 찍지 않는 실제 스튜디오는 섞지 않는다.
+    with core.transaction() as db:
+        kinds = {row["id"]: core.decode(row["profile"])["category"]
+                 for row in db.execute("SELECT id,profile FROM users WHERE role='studio'")}
+    for message, kind in (("의류 촬영 스튜디오 추천해줘", "의류"),
+                          ("원피스 예쁘게 찍는 스튜디오 추천해줘", "의류 WOMEN"),
+                          ("키즈 촬영 스튜디오 추천해줘", "키즈")):
+        tests = studio_actions({"message": message})
+        assert len(tests) == 3
+        assert all(a["view"] is True and kinds[a["studioId"]].startswith(kind) for a in tests)
+    # 분야를 말하지 않아도 테스트 스튜디오를 함께 추천한다.
+    first, *rest = studio_actions({"message": "스튜디오 추천해줘"})
+    assert first["studioId"] == 127 and "view" not in first
+    assert len(rest) == 2 and all(a["view"] is True for a in rest)
+    # 실제 촬영을 하지 않는 견적 연습용 스튜디오는 맨 아래에 놓는다.
+    with core.transaction() as db:
+        name = db.execute("SELECT name FROM users WHERE id=127").fetchone()["name"]
+        db.execute("UPDATE users SET name='빠던 테스트 스튜디오 · 실제 촬영 불가' WHERE id=127")
+    *others, last = studio_actions({"message": "스튜디오 추천해줘"})
+    assert len(others) == 2 and all(a["view"] is True for a in others)
+    assert last == {"label": "빠던 테스트 스튜디오 · 실제 촬영 불가에 견적 문의하기", "studioId": 127}
+    with core.transaction() as db:
+        db.execute("UPDATE users SET name=? WHERE id=127", (name,))
+    # 실제 스튜디오로 세 자리가 차면 테스트 스튜디오는 추천에도, AI가 읽는 목록에도 넣지 않는다.
+    with core.transaction() as db:
+        db.execute("UPDATE users SET is_qa=0 WHERE role='studio' AND profile LIKE '%잡화%'")
+    assert all("view" not in a for a in studio_actions())
     assert '"testOnly"' not in prompts[-1]
 
     # 운영 사이트처럼 테스트 스튜디오만 있는 경우

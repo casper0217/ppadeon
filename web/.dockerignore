@@ -11,4 +11,7 @@ backend/*
 !backend/fashion-groups.json
 !backend/cut-types.json
 !backend/images.json
+!backend/new-studios.json
+!backend/freelance.json
+!backend/tag-groups.json
 !backend/prod-ca-2021.crt

@@ -304,7 +304,9 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           </h3>
           <p>
             컷당 가격과 1 SKU에 찍을 최대 컷 수, 상품을 설명하는 해시태그를
-            입력하세요. 최종 견적은 의뢰별로 조율할 수 있습니다.
+            입력하세요. 최종 견적은 의뢰별로 조율할 수 있습니다. 해시태그는
+            브랜드에게 스튜디오를 추천할 때 쓰이므로 촬영 스타일과 장점을
+            적어 주세요.
           </p>
           {u.services
             ?.filter((r) => r.status === "컷 종류 확인 필요")
