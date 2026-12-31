@@ -40,6 +40,10 @@ def test_internal_qa_session(env, monkeypatch, role):
         return c.post("/api/auth", json={**creds, "mode": "login", **values})
     assert login().status_code == 403
     monkeypatch.setenv("PPA_INTERNAL_QA_LOGIN", "1")
+    monkeypatch.delenv("PPA_INTERNAL_TEAM_LOGIN", raising=False)
+    assert login().status_code == 403
+    assert core.aws_account_allowed(dict(role=role, active=1, is_qa=1, email=f"{role}01@qa.ppadeon.example"))
+    monkeypatch.setenv("PPA_INTERNAL_TEAM_LOGIN", "1")
     assert login(password="invalid-secret").status_code == 403
     assert login(mode="admin").status_code == 403
     assert login().status_code == 200

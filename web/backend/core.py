@@ -234,8 +234,13 @@ def aws_account_allowed(user):
         return True
     if not cloud.internal_qa_login() or user["role"] not in ("brand", "studio"):
         return False
-    return user["email"] in {
-        f"team-{user['role']}{number:02d}@qa.ppadeon.example" for number in range(1, 6)
+    role, email = user["role"], user["email"]
+    # Existing QA personas only. A separate opt-in lets us suspend shared team credentials.
+    count = 10 if role == "brand" else 46
+    if email in {f"{role}{i:02d}@qa.ppadeon.example" for i in range(1, count + 1)}:
+        return True
+    return os.getenv("PPA_INTERNAL_TEAM_LOGIN") == "1" and email in {
+        f"team-{role}{i:02d}@qa.ppadeon.example" for i in range(1, 6)
     }
 
 

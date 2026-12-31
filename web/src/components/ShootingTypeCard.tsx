@@ -1,4 +1,4 @@
-import type { ShootingType } from "./shootingTypes";
+import type { ShootingType } from "./shootingTypeData";
 
 export default function ShootingTypeCard({
   type,
