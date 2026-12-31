@@ -3,12 +3,19 @@ import { ArrowRight, ImagePlus, MapPin, X } from "lucide-react";
 import { ServicePrices, startingPrice } from "../components/ServicePrices";
 import { genders, groups } from "../components/Category";
 import { Field, won } from "../components/fields";
-import { categoriesOf, worksOf } from "../components/studio";
+import {
+  CUTS,
+  captionOf,
+  categoriesOf,
+  cutIn,
+  worksOf,
+} from "../components/studio";
+import { PORTFOLIO_BYTES } from "../api";
 import "../styles/preview.css";
 
 type Item = { path?: string; file?: File; category?: string; shot?: string };
 const MIN_PHOTOS = 5;
-const MAX_PHOTOS = 12;
+const MAX_PHOTOS = 100;
 const lines = (value) =>
   String(value)
     .split("\n")
@@ -26,7 +33,7 @@ function Preview({ item }: { item: Item }) {
     setUrl(local);
     return () => URL.revokeObjectURL(local);
   }, [item]);
-  return <img src={url} alt="포트폴리오 사진" />;
+  return <img src={url} loading="lazy" decoding="async" alt="포트폴리오 사진" />;
 }
 
 type Rate = {
@@ -49,10 +56,10 @@ const tagsOf = (value: string) => [
 export function Profile({ u, cats, options, preview, save, run, busy }) {
   const [photos, update] = useState<Item[]>(() =>
     u.cover
-      ? worksOf(u).map(({ src, category, shot }) => ({
+      ? worksOf(u).map(({ src, category, cut }) => ({
           path: src,
           category,
-          shot,
+          shot: cut,
         }))
       : [],
   );
@@ -63,6 +70,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
   const kindOf = (item: Item) =>
     item.category && kinds.includes(item.category) ? item.category : kinds[0];
   const [error, message] = useState("");
+  const [progress, setProgress] = useState("");
   const [bio, setBio] = useState(u.bio || "");
   const [rates, setRates] = useState<Rate[]>(() =>
     (u.services || [])
@@ -74,10 +82,12 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
         tags: (r.tags || []).map((tag) => "#" + tag).join(" "),
       })),
   );
+  // 새 사진은 파일 이름에 적힌 컷 종류를 먼저 골라 준다. 없으면 직접 고른다.
   const shotOf = (item: Item) =>
-    rates.some((r) => r.specialty === item.shot)
-      ? item.shot
-      : rates[0]?.specialty;
+    item.shot ??
+    cutIn((item.file?.name || "").normalize("NFC").replace(/\s/g, ""))[0];
+  const statusOf = (specialty: string) =>
+    u.services?.find((r) => r.specialty === specialty)?.status;
   const [tiers, setTiers] = useState<{ min: string; percent: string }[]>(() =>
     (u.discounts || []).map((t) => ({
       min: String(t.min),
@@ -92,7 +102,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
       ...rates,
       {
         specialty,
-        price: String(options.prices[specialty]),
+        price: String(options.prices[specialty] ?? ""),
         unit: "컷",
         maxCuts: options.maxCuts,
         tags: "",
@@ -133,6 +143,11 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
             return message(
               `포트폴리오 사진을 ${MIN_PHOTOS}장 이상 등록하세요. 지금은 ${photos.length}장입니다.`,
             );
+          const unset = photos.findIndex(
+            (p) => !p.path?.startsWith("/photos/") && !shotOf(p),
+          );
+          if (unset >= 0)
+            return message(`사진 ${unset + 1}의 컷 종류를 선택하세요.`);
           const discounts = tiers
             .map((t) => ({ min: Number(t.min), percent: Number(t.percent) }))
             .sort((a, b) => a.min - b.min);
@@ -177,6 +192,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                 category: kindOf(item),
                 shot: shotOf(item),
               })),
+              setProgress,
             ),
           );
         }}
@@ -290,6 +306,14 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
             컷당 가격과 1 SKU에 찍을 최대 컷 수, 상품을 설명하는 해시태그를
             입력하세요. 최종 견적은 의뢰별로 조율할 수 있습니다.
           </p>
+          {u.services
+            ?.filter((r) => r.status === "컷 종류 확인 필요")
+            .map((r) => (
+              <p className="hint" key={r.specialty}>
+                {r.specialty} {won(r.price)}은 컷 종류를 확인할 때까지 공개되지
+                않습니다. 위에서 맞는 컷 상품을 골라 주세요.
+              </p>
+            ))}
           {!rates.length && (
             <div className="priceHint">
               컷 상품을 선택하면 가격을 입력할 수 있습니다.
@@ -300,7 +324,12 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           )}
           {rates.map(({ specialty, price, maxCuts, tags }) => (
             <div key={specialty} className="productEdit">
-              <b>{specialty}</b>
+              <b>
+                {specialty}
+                {statusOf(specialty) && statusOf(specialty) !== "공개" && (
+                  <small> · {statusOf(specialty)}</small>
+                )}
+              </b>
               <label>
                 컷당 가격(원)
                 <input
@@ -353,7 +382,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           </div>
           <p>
             검색에 표시할 대표 사진을 선택하세요. 공개 가능한 JPG·PNG만 등록할
-            수 있습니다. ({MIN_PHOTOS}~{MAX_PHOTOS}장, 장당 최대 12MB·3,200만
+            수 있습니다. ({MIN_PHOTOS}~{MAX_PHOTOS}장, 장당 최대 {PORTFOLIO_BYTES / 1_000_000}MB·3,200만
             화소)
           </p>
           <div className="galleryEdit">
@@ -377,9 +406,11 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                     ))}
                   </select>
                 )}
-                {rates.length > 1 && (
+                {/^\/photos\//.test(item.path || "") ? (
+                  <small>{shotOf(item) || "컷 종류 확인 중"}</small>
+                ) : (
                   <select
-                    aria-label={"사진 " + (i + 1) + " 컷 상품"}
+                    aria-label={"사진 " + (i + 1) + " 컷 종류"}
                     value={shotOf(item)}
                     onChange={(e) =>
                       update(
@@ -389,8 +420,9 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                       )
                     }
                   >
-                    {rates.map((r) => (
-                      <option key={r.specialty}>{r.specialty}</option>
+                    <option value="">컷 종류 선택</option>
+                    {CUTS.map((name) => (
+                      <option key={name}>{name}</option>
                     ))}
                   </select>
                 )}
@@ -432,14 +464,14 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
                       return message(
                         `사진은 최대 ${MAX_PHOTOS}장까지 등록할 수 있습니다.`,
                       );
-                    if (
-                      more.some(
-                        (f) =>
-                          f.size > 12000000 ||
-                          !["image/jpeg", "image/png"].includes(f.type),
-                      )
-                    )
-                      return message("JPG·PNG 형식과 용량을 확인하세요.");
+                    const invalid = more.find(
+                      (f) => !f.size || f.size > PORTFOLIO_BYTES ||
+                        !["image/jpeg", "image/png"].includes(f.type),
+                    );
+                    if (invalid)
+                      return message(
+                        `${invalid.name} 파일을 확인하세요. JPG·PNG 사진만 장당 ${PORTFOLIO_BYTES / 1_000_000}MB까지 등록할 수 있습니다.`,
+                      );
                     update([...photos, ...more.map((file) => ({ file }))]);
                     message("");
                   }}
@@ -590,7 +622,7 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
           )}
           <button className="primary" disabled={busy}>
             {busy
-              ? "저장 중…"
+              ? progress || "저장 중…"
               : options.reviewEnabled
                 ? "저장하고 심사 요청"
                 : "저장하고 공개하기"}
@@ -608,7 +640,8 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
 
 export function StudioDetail({ studio, request, view, viewer }) {
   const [current, pick] = useState<number>(studio.start || 0);
-  const images = worksOf(studio).map((work) => work.src);
+  const works = worksOf(studio);
+  const images = works.map((work) => work.src);
   return (
     <>
       <h2>{studio.name}</h2>
@@ -619,6 +652,7 @@ export function StudioDetail({ studio, request, view, viewer }) {
           alt={studio.name + " 대표 작업"}
         />
       </button>
+      {works[current] && <p className="hint">{captionOf(works[current])}</p>}
       {images.length > 1 && (
         <div className="thumbs">
           {images.map((src, i) => (

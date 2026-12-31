@@ -74,7 +74,7 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
                 "action": "new",
                 "studio": 1,
                 "title": title,
-                "budget": "협의",
+                "budget": "500000",
                 "criteria": "흰 배경",
                 **dates,
                 "products": [
@@ -129,7 +129,6 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
         studio,
         "quote",
         **dates,
-        valid=today,
         arrival=today,
         reply=today,
         testCost=0,
@@ -146,6 +145,8 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     assert brand_a.get(sample).status_code == 403
     act(studio, "sample", photo=sample)
     act(brand_a, "accept")
+    act(studio, "proposeSchedule", shoot=today, due=today)
+    act(brand_a, "confirmSchedule")
     act(studio, "start")
     delivery = upload("blue")
     assert brand_a.get(delivery).status_code == 403
@@ -179,9 +180,11 @@ def test_project_photo_and_chat_access_by_account(env, monkeypatch, tmp_path):
     admin_state = state(admin)
     assert {"users", "companies", "logs", "inquiries", "summary"} <= admin_state.keys()
     assert all(
-        set(item) == {"id", "status", "brand", "studio"}
+        set(item) == {"id", "status", "brand", "studio", "due"}
+        and (item["due"] is None or date.fromisoformat(item["due"]))
         for item in admin_state["summary"]
     )
+    assert all(title not in str(admin_state["summary"]) for title in titles)
     assert any("제품 반환 문의" in item["message"] for item in admin_state["inquiries"])
     for account in (brand_b, other_studio, guest):
         assert {"inquiries", "summary", "logs"}.isdisjoint(state(account))
@@ -396,7 +399,7 @@ def test_studio_bookmarks_and_views(env):
         action="new",
         studio=1,
         title="제품",
-        budget="협의",
+        budget="500000",
         sample=today,
         shoot=today,
         due=today,
@@ -496,7 +499,7 @@ def test_gallery_ownership_and_removal(env):
     profile = {
         "city": "city",
         "activityName": "사진실",
-        "services": [{"specialty": "의류 누끼컷", "price": 123, "unit": "컷"}],
+        "services": [{"specialty": "바닥컷", "price": 123, "unit": "컷"}],
         "bio": "intro",
         "category": "product",
         "photo": a,
@@ -511,6 +514,35 @@ def test_gallery_ownership_and_removal(env):
     assert s.post("/api/profile", json={**profile, "gallery": []}).status_code == 200
     assert guest.get(b).status_code == 403
     assert guest.get(a).status_code == 200
+
+
+def test_portfolio_upload_and_count_limits(env):
+    _, client = env
+    studio = client(1)
+    buf = BytesIO()
+    Image.new("RGB", (12, 12)).save(buf, "PNG")
+    small = buf.getvalue()
+    limit = small.ljust(20_000_000, b"\0")
+
+    def upload(data, query=""):
+        return studio.post("/api/upload" + query, files={"file": ("work.png", data)})
+
+    first = upload(limit, "?job=0")
+    assert first.status_code == 200
+    assert upload(limit + b"x").status_code == 400
+    assert upload(limit, "?job=1").status_code == 413
+    profile = dict(
+        activityName="포트폴리오 테스트", bio="촬영", category="의류 WOMEN",
+        photo=first.json(), gallery=[upload(small).json() for _ in range(99)],
+        services=[dict(specialty="바닥컷", price=8000, unit="컷")],
+        workFiles=["가" * 210 + ".png"] * 100,
+    )
+    assert studio.post("/api/profile", json=profile).status_code == 200
+    assert len(studio.get("/api/state").json()["user"]["gallery"]) == 99
+    profile["gallery"].append(upload(small).json())
+    profile["workFiles"].append("extra.png")
+    rejected = studio.post("/api/profile", json=profile)
+    assert rejected.status_code == 400 and "100장" in rejected.json()["detail"]
 
 
 def test_studio_onboarding_and_public_prices(env):
@@ -534,11 +566,11 @@ def test_studio_onboarding_and_public_prices(env):
         "company": company,
     }
     uid = s.post("/api/auth", json=data).json()["id"]
-    assert len(s.get("/api/state").json()["profileOptions"]["specialties"]) == 4
+    assert len(s.get("/api/state").json()["profileOptions"]["specialties"]) == 9
     buf = BytesIO()
     Image.new("RGB", (24, 24)).save(buf, format="PNG")
     photo = s.post("/api/upload", files={"file": ("work.png", buf.getvalue())}).json()
-    cut = {"specialty": "의류 누끼컷", "price": "15000", "unit": "컷"}
+    cut = {"specialty": "바닥컷", "price": "15000", "unit": "컷"}
     video = {"specialty": "고스트컷", "price": 150000, "unit": "컷"}
     options = {"maxCuts": 5, "tags": []}
     profile = {
@@ -547,6 +579,7 @@ def test_studio_onboarding_and_public_prices(env):
         "category": "패션",
         "photo": photo,
         "services": [video, cut],
+        "workShots": ["고스트컷"],
         "price": 1,
     }
     for invalid in [
@@ -554,6 +587,9 @@ def test_studio_onboarding_and_public_prices(env):
         {"activityName": "법인비공개"},
         {"activityName": "x" * 41},
         {"bio": "가" * 301},
+        {"workShots": [""]},
+        {"workShots": ["의류 누끼컷"]},
+        {"workFiles": ["W01_팬츠_마네킹컷_정면_001.png"]},  # 파일 이름과 다른 컷 종류
         {"services": []},
         {"services": [cut, cut]},
         {"services": [None]},
@@ -568,11 +604,14 @@ def test_studio_onboarding_and_public_prices(env):
     public = guest.get("/api/state")
     assert company["name"] not in public.text
     row = next(r for r in public.json()["studios"] if r["id"] == uid)
-    assert row["name"] == "여름 사진관" and row["price"] == 15000
-    assert (
-        row["services"] == [{**video, **options}, {**cut, "price": 15000, **options}]
-        and row["bio"] == profile["bio"]
-    )
+    # 바닥컷 사진은 없으므로 고스트컷 상품만 공개된다. 스튜디오에게는 이유가 보인다.
+    assert row["name"] == "여름 사진관" and row["price"] == 150000
+    assert row["services"] == [{**video, **options}] and row["bio"] == profile["bio"]
+    assert row["cover"] == photo and row["workShots"] == ["고스트컷"]
+    assert s.get("/api/state").json()["user"]["services"] == [
+        {**video, **options, "status": "공개"},
+        {**cut, "price": 15000, **options, "status": "이미지 등록 필요"},
+    ]
     assert (
         s.post(
             "/api/profile",
@@ -584,7 +623,7 @@ def test_studio_onboarding_and_public_prices(env):
     assert (
         user["name"] == "여름 영상"
         and user["price"] == 150000
-        and user["services"] == [{**video, **options}]
+        and user["services"] == [{**video, **options, "status": "공개"}]
     )
     with closing(core.connect()) as db:
         assert (
@@ -724,26 +763,24 @@ def test_demo_catalog_and_multiple_categories(env):
     assert len({row["cover"] for row in studios}) == len(studios)
     for row in studios:
         photos = [row["cover"], *row["gallery"]]
-        # 스튜디오마다 같은 상품을 찍은 사진 5장이 있고 다른 스튜디오와 겹치지 않는다.
-        assert len(photos) == 5 and len({p.split("/")[-1][:3] for p in photos}) == 1
+        # 한 스튜디오는 자기 사진만 쓰고 다른 스튜디오와 겹치지 않는다.
+        assert len({p.split("/")[-1][:3] for p in photos}) == 1
         assert used.isdisjoint(photos)
         used.update(photos)
-        for key in ("workCategories", "workShots", "workNotes"):
+        for key in ("workCategories", "workShots", "workNotes", "workTags"):
             assert len(photos) == len(row[key])
         assert row["bio"] and row["detail"] and row["process"] and row["discounts"]
         offered = {rate["specialty"]: rate for rate in row["services"]}
-        # 마네킨컷은 아직 예시 사진이 없다.
-        shots = Counter(row["workShots"])
-        assert offered.keys() - shots.keys() <= {"마네킨컷"}
-        assert shots.keys() <= offered.keys() and min(shots.values()) >= 2
+        # 공개한 상품에는 같은 컷 종류로 확인된 사진이 있다.
+        assert offered.keys() <= {*row["workShots"]}
         for name, rate in offered.items():
-            assert rate["price"] == (8000 if "누끼컷" in name else 10000)
+            assert rate["price"] == (10000 if name in ("고스트컷", "마네킹컷") else 8000)
             assert 1 <= rate["maxCuts"] <= 5 and rate["tags"]
         assert set(row["workCategories"]) == set(row["categories"])
         days = [row[key] for key in ("prepDays", "testDays", "editDays")]
         assert min(days) >= 1 and sum(days) == row["leadDays"]
         assert all((public / p.lstrip("/")).is_file() for p in photos)
-    assert len(used) == 230
+    assert len(used) == 326
 
     s = client(1)
     mine = s.get("/api/state").json()["user"]
@@ -777,7 +814,7 @@ def test_demo_catalog_and_multiple_categories(env):
         {"workShots": ["없는 상품"] * (1 + len(mine["gallery"]))},
         {"services": [{**mine["services"][0], "maxCuts": 6}]},
         {"services": [{**mine["services"][0], "tags": ["가" * 21]}]},
-        {"services": [{**mine["services"][0], "specialty": "모델컷"}]},
+        {"services": [{**mine["services"][0], "specialty": "의류 누끼컷"}]},
         {"minCuts": 31},
     ]:
         assert s.post("/api/profile", json={**body, **invalid}).status_code == 400

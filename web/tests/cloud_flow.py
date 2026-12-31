@@ -175,7 +175,7 @@ def test_cloud(monkeypatch):
         bio="소개",
         photo=pic,
         gallery=[picture()],
-        services=[dict(specialty="의류 누끼컷", unit="컷", price=5000)],
+        services=[dict(specialty="바닥컷", unit="컷", price=5000)],
     )
     assert g.get(pic).status_code == 403
     post(admin, "admin/review", id=sid, version=1, decision="approved")
@@ -191,7 +191,7 @@ def test_cloud(monkeypatch):
         action="new",
         title="촬영",
         studio=sid,
-        budget="협의",
+        budget="500000",
         criteria="흰 배경",
         products=[{"name": "상의", "views": [{"label": "정면", "count": 1}]}],
         **dates,
@@ -206,7 +206,6 @@ def test_cloud(monkeypatch):
         version=1,
         action="quote",
         arrival=today,
-        valid=today,
         reply=today,
         **dates,
         testCost=0,
@@ -238,6 +237,8 @@ def test_cloud(monkeypatch):
     step(b, "accept")
     work_order = f"/api/jobs/{jid}/work-order"
     assert s.get(work_order).status_code == 409
+    step(s, "proposeSchedule", shoot=today, due=today)
+    step(b, "confirmSchedule")
     step(s, "start")
     assert b.get(work_order).status_code == 403
     order = s.get(work_order).json()

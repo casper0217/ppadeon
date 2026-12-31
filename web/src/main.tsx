@@ -1,3 +1,4 @@
+import { displayStage } from "./components/fields";
 import ShootingGuide from "./features/ShootingGuide";
 import { Business } from "./features/Business";
 import Access from "./features/Access";
@@ -5,16 +6,18 @@ import Access from "./features/Access";
 import { Profile, StudioDetail } from "./features/Portfolio";
 import StudioPage from "./features/StudioPage";
 import { DemoButtons, AdminLogin } from "./features/Login";
-import { api, ApiError, MAX_UPLOAD_BYTES, UnconfirmedSaveError } from "./api";
+import { api, ApiError, MAX_UPLOAD_BYTES, PORTFOLIO_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
-import Workspace from "./features/Workspace";
+import Workspace, { nextJob } from "./features/Workspace";
+import { useProjectChat } from "./features/ProjectChat";
 import Project from "./features/Project";
 import { StudioTools } from "./features/StudioTools";
 import { useRef, useEffect, useState as state } from "react";
 import { createRoot } from "react-dom/client";
 import lens from "./components/lens.svg";
+import BrandLogo from "./components/BrandLogo";
 import { Bell, Search, Bookmark, X, Menu } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
@@ -47,6 +50,7 @@ function App() {
     [pick, select] = state<any>(),
     [cat, filter] = state(categoryFromLocation),
     [query, search] = state(""),
+    [cut, pickCut] = state(""),
     [role, as] = state("brand"),
     [busy, wait] = state(false),
     [error, err] = state(""),
@@ -60,12 +64,21 @@ function App() {
     brand = u?.role == "brand",
     studio = u?.role == "studio",
     admin = u?.role == "admin";
+  // Studio sign-in opens the workspace, but visiting / explicitly opens the public home.
   const page =
-    u && ["", "login", "email", "company", "signup", "projects"].includes(path)
+    u && ((!path && !studio) || ["login", "email", "company", "signup", "projects"].includes(path))
       ? u.role
       : path;
+  const canBrowse = !u || brand || studio;
+  const discover = (canBrowse && (page === "" || page === "explore")) ||
+    ((!u || brand) && page === "saved") || (!u && page === "brand");
   const job = jobs.find((j) => j.id == current);
+  const chat = useProjectChat(
+    data.messagesEnabled && page === u?.role ? u.id : undefined, jobs, brand, current,
+  );
   const available = studios.filter(a => !!a.isQA === !!u?.isQA);
+  const partner = data.qaPartner;
+  const pairedStudio = brand && partner ? available.find(s => s.id === partner.id) : undefined;
   useEffect(() => enlarge(false), [zoom]);
   const sequence = useRef(0);
   const listScroll = useRef<number | null>(null);
@@ -82,6 +95,25 @@ function App() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+  // Sync the other participant's progress only on idle local QA screens.
+  const syncTeam = partner && page === u?.role && !busy && !modal && !zoom &&
+    (!job || (!nextJob(job, brand) && !["철회", "거절"].includes(job.status)));
+  useEffect(() => {
+    if (!syncTeam) return;
+    let loading = false;
+    const timer = window.setInterval(async () => {
+      if (loading || document.hidden || document.activeElement?.matches("input, textarea, select, [contenteditable]")) return;
+      loading = true;
+      try {
+        await load();
+      } catch {
+        // Retry on the next tick without interrupting the workspace.
+      } finally {
+        loading = false;
+      }
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [syncTeam, u?.id, current]);
   useEffect(() => {
     view("");
     expand(false);
@@ -148,6 +180,7 @@ function App() {
     err("");
     expand(false);
     search("");
+    pickCut("");
     filter(chosenCategory || "전체");
     window.scrollTo(0, 0);
     load().catch((e) => err(e.message));
@@ -211,7 +244,7 @@ function App() {
       return (
         <div className="empty">
           공개된 스튜디오를 찾을 수 없습니다.{" "}
-          <button onClick={() => go(u && !brand ? u.role : "explore")}>
+          <button onClick={() => go(canBrowse ? "explore" : u.role)}>
             돌아가기
           </button>
         </div>
@@ -245,7 +278,7 @@ function App() {
         back={() =>
           listScroll.current !== null
             ? history.back()
-            : go(u && !brand ? u.role : "explore")
+            : go(canBrowse ? "explore" : u.role)
         }
       />
     );
@@ -284,7 +317,7 @@ function App() {
       if (
         a?.role == "brand" &&
         (intent === "request" || pick?.cover) &&
-        ["login", "company", "email"].includes(page)
+        ["login", "company", "email", "signup"].includes(page)
       )
         dialog("new", pick && !!pick.isQA === !!a.isQA ? pick : undefined);
     });
@@ -296,8 +329,9 @@ function App() {
     };
   }
   async function upload(file, id = 0) {
-    if (!file?.size || file.size > MAX_UPLOAD_BYTES)
-      throw Error("12MB 이하의 JPG·PNG 파일을 선택하세요.");
+    const limit = id ? MAX_UPLOAD_BYTES : PORTFOLIO_BYTES;
+    if (!file?.size || file.size > limit)
+      throw Error(`${limit / 1_000_000}MB 이하의 JPG·PNG 파일을 선택하세요.`);
     let requestKey = uploadRequestKeys.current.get(file);
     if (!requestKey) {
       requestKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
@@ -341,7 +375,7 @@ function App() {
       dialog(u ? "switch" : "login", st);
       return;
     }
-    dialog("new", st);
+    dialog("new", st ?? pairedStudio);
   }
   function handle(p) {
     if (p == "new") return request();
@@ -357,6 +391,7 @@ function App() {
       ]
     : studio
       ? [
+          ["", "홈"],
           ["studio", "작업 관리"],
           ...(u.active && data.deliveryEnabled ? [["studio-tools", "프로그램 설치"]] : []),
           ["profile", u.cover ? "입점 정보" : "입점 등록"],
@@ -375,15 +410,22 @@ function App() {
             ["projects", "내 프로젝트"],
             ["guide", "이용 가이드"],
           ];
-  async function saveProfile(values, photos) {
+  async function saveProfile(values, photos, progress) {
     const paths: string[] = [];
-    for (const p of photos) paths.push(p.path || (await upload(p.file)));
+    const total = photos.filter((p) => !p.path).length;
+    let current = 0;
+    for (const p of photos) {
+      if (!p.path) progress(`사진 업로드 중 · ${++current} / ${total}`);
+      paths.push(p.path || (await upload(p.file)));
+    }
+    progress("입점 정보 저장 중…");
     await api("profile", {
       ...values,
       photo: paths[0],
       gallery: paths.slice(1),
       workCategories: photos.map((p) => p.category),
       workShots: photos.map((p) => p.shot),
+      workFiles: photos.map((p) => p.file?.name || ""),
     });
     go("studio");
   }
@@ -429,6 +471,7 @@ function App() {
       return (
         <Project
           key={job.id}
+          chatButton={chat.trigger(job)}
           deliveryEnabled={data.deliveryEnabled}
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
           refresh={load}
@@ -437,15 +480,32 @@ function App() {
     return (
       <Workspace
         key={u.id}
+        chatButton={chat.trigger}
         name={u.name}
         brand={brand}
         jobs={jobs}
         hasProfile={!!u.cover}
+        review={data.profileOptions?.review}
         onCreate={() => (brand ? request() : go("profile"))}
         onOpen={(id) => go(u.role, id)}
         onRefresh={() => run(load)}
         controls={
           <>
+            {partner && (
+              <div className="team-pair">
+                {pairedStudio && <img src={pairedStudio.cover} alt="" />}
+                <div>
+                  <small>QA {partner.number} · 테스트 {brand ? "스튜디오" : "브랜드"}</small>
+                  <strong>{partner.name || (brand
+                    ? "같은 번호의 스튜디오가 의뢰를 받을 수 없습니다. 입점 승인과 계정 상태를 확인하세요."
+                    : "같은 번호의 브랜드 계정 상태를 확인하세요.")}</strong>
+                </div>
+                {pairedStudio && (
+                  <button className="primary" onClick={() => request(pairedStudio)}>이 스튜디오에 의뢰</button>
+                )}
+                {studio && partner.name && <span>브랜드가 보낸 의뢰는 아래 목록에 자동으로 표시됩니다.</span>}
+              </div>
+            )}
             {!u.active && (
               <p className="warn">
                 구독이 중지되었습니다. 관리자에게 복구를 요청하세요.
@@ -484,6 +544,7 @@ function App() {
       <Access
         key={accessPage}
         page={accessPage}
+        localQA={data.localQA}
         {...{ go, role, as, auth, busy, error, form, demo, labels }}
       />
     );
@@ -491,9 +552,15 @@ function App() {
     <>
       <header>
         <div className="wrap bar">
-          <button className="logo" onClick={() => go(u?.role || "")}>
-            <img src={lens} alt="" />
-            ppadeon
+          <button className="logo" onClick={() => go(studio ? "" : u?.role || "")}>
+            {page === "brand" ? (
+              <BrandLogo />
+            ) : (
+              <>
+                <img src={lens} alt="" />
+                ppadeon
+              </>
+            )}
           </button>
           <nav className={expanded ? "expanded" : ""}>
             {nav.map(([p, l]) => (
@@ -507,7 +574,7 @@ function App() {
             ))}
           </nav>
           <div className="row right">
-            {(!u || brand) && (
+            {canBrowse && (
               <button aria-label="검색" onClick={() => go("explore")}>
                 <Search />
               </button>
@@ -572,9 +639,10 @@ function App() {
         {(admin || u?.role === "chat_viewer") && (
           <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
         )}
-        {(!u || brand) && (["", "explore", "saved"].includes(page) || (!u && page === "brand")) ? (
+        {discover ? (
           <Discover
             page={!u && page === "brand" ? "" : page}
+            studioViewer={studio}
             {...{
               studios,
               saved,
@@ -588,6 +656,8 @@ function App() {
               filter: filterExplore,
               query,
               search,
+              cut,
+              pickCut,
             }}
           />
         ) : page === "studios" || page === "product" ? (
@@ -632,6 +702,7 @@ function App() {
 
             {modal === "new" && brand && (
               <RequestWizard
+                brandName={u.name}
                 studios={available}
                 picked={pick}
                 templates={u.active ? jobs : []}
@@ -662,7 +733,7 @@ function App() {
                       onClick={() => go(u.role, e.id)}
                     >
                       <b>
-                        {e.title} · {e.status}
+                        {e.title} · {displayStage(e.status)}
                       </b>
                       <span>{e.note}</span>
                       <small>
@@ -801,6 +872,7 @@ function App() {
           dialog("login");
         }}>업무 도우미 챗봇 열기</button>
       )}
+      {chat.dialog}
       {busy && <div className="busy" />}
     </>
   );

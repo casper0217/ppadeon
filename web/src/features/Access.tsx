@@ -4,7 +4,24 @@ import { Field } from "../components/fields";
 import { DemoButtons } from "./Login";
 import { CompleteSignup, SocialButtons } from "./SocialLogin";
 
-function Company({ go, role, as, submit, busy }) {
+function RoleChoice({ role, as }) {
+  return (
+    <div className="typeSelect" role="group" aria-label="회원 유형">
+      {["brand", "studio"].map((r, i) => (
+        <button
+          type="button"
+          key={r}
+          aria-pressed={role === r}
+          onClick={() => as(r)}
+        >
+          {i ? "스튜디오 · 촬영 제공" : "브랜드 · 촬영 의뢰"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Company({ go, role, as, submit, busy, localQA }) {
   const [next, set] = useState(false);
   const [info, update] = useState({
     name: "",
@@ -30,18 +47,7 @@ function Company({ go, role, as, submit, busy }) {
         <h1>기업 계정 만들기</h1>
         <form key="account" onSubmit={submit(info)}>
           <p>{info.name}</p>
-          <div className="typeSelect">
-            {["brand", "studio"].map((r, i) => (
-              <button
-                type="button"
-                key={r}
-                aria-pressed={role === r}
-                onClick={() => as(r)}
-              >
-                {i ? "스튜디오 · 촬영 제공" : "브랜드 · 촬영 의뢰"}
-              </button>
-            ))}
-          </div>
+          <RoleChoice {...{ role, as }} />
           {role === "studio" && (
             <small>
               가입 후 입점 등록 화면에서 활동명, 전문 분야, 소개글, 서비스
@@ -59,6 +65,11 @@ function Company({ go, role, as, submit, busy }) {
   return (
     <>
       <h1>기업 회원가입</h1>
+      {localQA && (
+        <button className="qaJoinLink" onClick={() => go("signup")}>
+          사업자 정보 없이 QA 회원가입
+        </button>
+      )}
       <form
         key="company"
         className="companyForm"
@@ -180,11 +191,11 @@ function Company({ go, role, as, submit, busy }) {
   );
 }
 
-function Credentials({ join, company = false, busy }) {
+function Credentials({ join, company = false, busy, studio = false }) {
   return (
     <>
       {join && !company && (
-        <Field label="브랜드 이름" name="name" maxLength={40} />
+        <Field label={studio ? "스튜디오 활동명" : "브랜드 이름"} name="name" maxLength={40} />
       )}
       <Field
         label="이메일"
@@ -237,9 +248,13 @@ export default function Access({
   form,
   demo,
   labels,
+  localQA,
 }) {
-  const [join, set] = useState(false),
+  // 소셜 가입은 인증 콜백에서 전달한 role과 서버의 일회성 인증 정보를 사용한다.
+  const qaSignup = localQA && page === "signup" && !new URLSearchParams(location.search).has("role");
+  const [emailJoin, set] = useState(false),
     [warning, warn] = useState("");
+  const join = qaSignup || emailJoin;
   const company = page === "company";
   const submit = (info) => (e) => {
     e.preventDefault();
@@ -255,7 +270,7 @@ export default function Access({
     auth({
       ...values,
       mode: signing ? "join" : "login",
-      role: company ? role : "brand",
+      role: company || qaSignup ? role : "brand",
       ...(company ? { name: info.name, company: info } : {}),
     });
   };
@@ -269,10 +284,10 @@ export default function Access({
       </header>
       <div className={"accessBody " + (page === "login" ? "chooser" : "")}>
         <div className="accessCard">
-          {page === "signup" ? (
+          {page === "signup" && !qaSignup ? (
             <CompleteSignup {...{ go, form }} />
           ) : company ? (
-            <Company {...{ go, role, as, submit, busy }} />
+            <Company {...{ go, role, as, submit, busy, localQA }} />
           ) : page === "login" ? (
             <>
               <h1>제품 촬영의 모든 과정, 빠던</h1>
@@ -286,6 +301,11 @@ export default function Access({
                 <Mail size={18} />
                 이메일로 시작하기
               </button>
+              {localQA && (
+                <button className="continue qaStart" onClick={() => go("signup")}>
+                  브랜드 · 스튜디오 회원가입
+                </button>
+              )}
               <div className="accessLinks">
                 <button onClick={() => go("email")}>기존 계정 로그인</button>
                 <button onClick={() => go("company")}>기업 회원가입</button>
@@ -294,13 +314,25 @@ export default function Access({
             </>
           ) : (
             <>
-              <h1>{join ? "브랜드 회원가입" : "이메일 로그인"}</h1>
+              <h1>{qaSignup ? "QA 회원가입" : join ? "브랜드 회원가입" : "이메일 로그인"}</h1>
               <form key={String(join)} onSubmit={submit(null)}>
-                <Credentials join={join} busy={busy} />
+                {qaSignup && (
+                  <div className="qaSignup">
+                    <RoleChoice {...{ role, as }} />
+                    <small>
+                      {role === "studio"
+                        ? "가입 후 입점 정보를 등록하세요. 심사 승인 후 브랜드에 공개됩니다."
+                        : "가입 후 테스트 스튜디오에 촬영을 의뢰할 수 있습니다."}
+                      <br />내부망 테스트용 이메일과 전용 비밀번호를 사용하세요.
+                    </small>
+                  </div>
+                )}
+                <Credentials join={join} busy={busy} studio={qaSignup && role === "studio"} />
               </form>
               <div className="accessLinks">
                 <button
                   onClick={() => {
+                    if (localQA) return go(qaSignup ? "email" : "signup");
                     set(!join);
                     warn("");
                   }}

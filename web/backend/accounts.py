@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from . import cloud, demo_catalog, operations
+from . import cloud, cuts, demo_catalog, operations
 from .auth import limit, throttle, verify
 from .core import (
     DEMO,
@@ -68,8 +68,10 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     rows = list(db.execute("SELECT * FROM users"))
     people = [public(r) for r in rows if dict(r).get("review_status", "approved") == "approved"]
     studios = [
-        r for r in people if r["role"] == "studio" and r["active"] and r.get("cover")
+        cuts.resolve(r) for r in people if r["role"] == "studio" and r["active"]
     ]
+    # 컷 종류가 확인된 사진이 한 장도 없으면 공개하지 않는다.
+    studios = [r for r in studios if r.get("cover")]
     counts = {
         r["studio"]: r["n"]
         for r in db.execute(
@@ -80,8 +82,17 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
         r["savedCount"] = counts.get(r["id"], 0)
         if DEMO:
             r["savedCount"] += demo_catalog.sample_saves(r["id"])
-    data = dict(user=public(u) if u else None, studios=studios, jobs=[], demo=DEMO)
+    data = dict(
+        user=cuts.resolve(public(u), public=False) if u else None,
+        studios=studios,
+        jobs=[],
+        demo=DEMO,
+        localQA=cloud.LOCAL_POSTGRES,
+    )
+    if partner := operations.qa_partner(u, rows):
+        data["qaPartner"] = partner
     if u and u["role"] in ("studio", "brand"):
+        data["messagesEnabled"] = bool(u["active"]) and not cloud.DEMO_POSTGRES
         data["deliveryEnabled"] = cloud.delivery_enabled()
         data["localDelivery"] = data["deliveryEnabled"]  # Older cached web bundles.
     if DEMO:
@@ -98,7 +109,7 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             "reason": dict(u).get("review_reason"),
             "specialties": SPECIALTIES,
             "units": PRICE_UNITS,
-            "prices": demo_catalog.PRICES,
+            "prices": demo_catalog.STARTING_PRICES,
             "maxCuts": MAX_CUTS,
             "activityName": u["name"]
             if not company or data["user"].get("services")
@@ -147,13 +158,8 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
             ],
         )
         data["summary"] = [
-            dict(
-                id=r["id"],
-                status=decode(r["doc"])["status"],
-                brand=r["brand"],
-                studio=r["studio"],
-            )
-            for r in db.execute("SELECT * FROM jobs")
+            operations.project_summary(r)
+            for r in db.execute("SELECT id,brand,studio,doc FROM jobs ORDER BY id DESC")
         ]
     elif u:
         for row in db.execute(

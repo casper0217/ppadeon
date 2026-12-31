@@ -202,7 +202,7 @@ def rehearse(path, _network):
                 )
                 with db.transaction():
                     db.execute("SET LOCAL ROLE ppadeon_api")
-                    for table in ("users", "jobs", "photos", "questions", "chat_turns"):
+                    for table in ("users", "jobs", "photos", "questions", "chat_turns", "project_messages"):
                         need(
                             db.execute(
                                 f"SELECT count(*) FROM ppadeon.{table}"

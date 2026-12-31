@@ -1269,3 +1269,57 @@ body:has(.studioViewer[open]) {
   margin-right: 6px;
   vertical-align: -1px;
 }
+/* 컷 종류 고르기 */
+.cutTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 18px;
+}
+.cutTabs button {
+  padding: 8px 12px;
+  border: 1px solid #d6dee7;
+  border-radius: 6px;
+  background: white;
+  font-size: 13px;
+  font-weight: 620;
+}
+.cutTabs button[aria-pressed="true"] {
+  background: #394f68;
+  border-color: #394f68;
+  color: white;
+}
+.cutTabs small {
+  opacity: 0.7;
+}
+/* 옷걸이와 여백까지 보이도록 사진을 자르지 않는다. */
+.cutGrid .card img {
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  background: #f5f8fb;
+}
+.cutChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cutChips span {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #eaf0f6;
+  color: #394f68;
+  font-size: 12px;
+}
+.cutChips i {
+  align-self: center;
+  color: #6b7a8b;
+  font-size: 12px;
+  font-style: normal;
+}
+.cutList small {
+  color: #6b7a8b;
+}
+.relatedCuts {
+  display: block;
+  margin: 28px auto;
+}

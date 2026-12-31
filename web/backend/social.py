@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
 from . import cloud
-from .auth import issue
+from .auth import issue, mark_local_signup
 from .core import DEMO, check, public, require, string, transaction, tx
 
 router = APIRouter(prefix="/api/social")
@@ -208,6 +208,7 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
         "INSERT INTO users(name,role) VALUES(?,?) RETURNING id",
         (string(b, "name", 40), b["role"]),
     ).fetchone()["id"]
+    mark_local_signup(db, uid)
     db.execute(
         "INSERT INTO social_accounts VALUES(?,?,?)",
         (flow["provider"], flow["subject"], uid),

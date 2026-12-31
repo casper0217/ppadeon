@@ -1,4 +1,5 @@
 export const MAX_UPLOAD_BYTES = 12_000_000;
+export const PORTFOLIO_BYTES = 20_000_000;
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {

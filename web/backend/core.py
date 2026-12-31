@@ -10,7 +10,7 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from fastapi import Depends, HTTPException, Request
 
-from . import cloud, demo_catalog
+from . import cloud, cuts, demo_catalog
 
 hasher = PasswordHasher()
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,8 +27,10 @@ else:
 DEMO = os.getenv("PPA_DEMO") == "1"
 # Service rates are stored separately from the final project quote.
 # 컷 상품과 기본 단가. 1 SKU에 최대 MAX_CUTS컷까지 스튜디오가 정한다.
-SPECIALTIES = tuple(demo_catalog.PRICES)
+SPECIALTIES = cuts.NAMES
 MAX_CUTS = 5
+PORTFOLIO_BYTES = 20_000_000
+PROJECT_PHOTO_BYTES = 12_000_000
 PRICE_UNITS = ("컷", "건", "시간")
 
 
@@ -86,6 +88,14 @@ def init():
         CREATE TABLE IF NOT EXISTS support_request_receipts(brand_id INTEGER NOT NULL, request_id TEXT NOT NULL, payload_digest TEXT NOT NULL, PRIMARY KEY(brand_id,request_id));
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
+        CREATE TABLE IF NOT EXISTS project_messages(
+            id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+            sender INTEGER NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
+            body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000), sent_at REAL NOT NULL,
+            seen INTEGER NOT NULL DEFAULT 0 CHECK(seen IN (0,1)), UNIQUE(job_id,sender,request_id));
+        CREATE INDEX IF NOT EXISTS messages_by_job ON project_messages(job_id,id);
+        CREATE INDEX IF NOT EXISTS unseen_by_job ON project_messages(job_id,sender) WHERE seen=0;
+        CREATE INDEX IF NOT EXISTS messages_by_sender ON project_messages(sender,sent_at);
         CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, msg TEXT);
         CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY, owner INTEGER, job INTEGER, public INTEGER, content_digest TEXT);
         """)

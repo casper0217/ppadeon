@@ -1,5 +1,7 @@
 """시연 모드(PPA_DEMO=1) 전용 가상 스튜디오. 실제 업체와 요금이 아니다."""
 
+from . import cuts as cut_rules
+
 GROUPS = ("의류", "잡화(ACC)", "이너웨어", "아웃도어")
 GENDERS = ("MEN", "WOMEN")
 KIDS = "키즈"  # 성별로 나누지 않는다
@@ -12,9 +14,12 @@ CLOTHING = tuple(
     "상의 아우터 팬츠 스커트 원피스 투피스/세트 트레이닝 이너웨어/잠옷 신발 가방".split()
 )
 ACCESSORY = "잡화 누끼컷"
-# 컷 상품과 컷당 가격
+# 등록된 컷 상품과 컷당 가격. 누끼컷은 화면에 내보낼 때 실제 촬영 방식으로 바뀐다(cuts.py).
 PRICES = {"의류 누끼컷": 8000, ACCESSORY: 8000, "고스트컷": 10000, "마네킨컷": 10000}
-DEMO_VERSION = 10  # 예시 내용을 바꾸면 올린다
+# 입점 화면에서 컷 상품을 고를 때 채워 주는 가격. 나머지는 스튜디오가 직접 정한다.
+STARTING_PRICES = {"고스트컷": 10000, "마네킹컷": 10000, "바닥컷": 8000, "옷걸이컷": 8000,
+                   "제품 단독컷": 8000}
+DEMO_VERSION = 14  # 예시 내용을 바꾸면 올린다
 # 아래 표에서 쓰는 줄임말
 _C = dict(zip("cM cW aM aW iM iW oM oW k".split(), CATEGORIES, strict=True))
 _P = dict(zip("NAGM", PRICES, strict=True))
@@ -435,7 +440,7 @@ STUDIOS = (
         "K06",
     ),
 )
-# 사진 묶음 → 상품. 묶음마다 같은 상품을 찍은 사진이 5장 있다.
+# 사진 묶음 → 상품. 묶음마다 같은 상품을 찍은 사진이 있다. 목록은 images.json에 있다.
 PRODUCTS = {
     "W01": "와인 벨벳 팬츠",
     "W02": "페트롤 블루 스커트",
@@ -547,23 +552,23 @@ PROCESS_PLANS = (
     (
         "의뢰서와 참고 이미지를 보고 구도, 배경, 컷 수를 정리해 견적을 보냅니다.",
         "제품이 도착하면 수량과 상태를 확인하고 스팀 다림질을 합니다.",
-        "대표 제품 한 벌로 샘플 컷을 찍어 조명과 색감을 확인받습니다.",
-        "승인된 샘플과 같은 조건으로 본 촬영을 진행합니다.",
+        "대표 제품 한 벌로 테스트 컷을 찍어 조명과 색감을 확인받습니다.",
+        "승인된 테스트 촬영본과 같은 조건으로 본 촬영을 진행합니다.",
         "먼지와 잔주름을 정리하고 실물과 색을 맞춰 보정합니다.",
         "컷별로 검수받고 수정까지 마친 뒤 제품을 돌려보냅니다.",
     ),
     (
         "판매할 쇼핑몰 규격을 확인하고 필요한 컷 목록을 함께 정합니다.",
         "제품을 받아 라벨을 붙이고 다림질과 형태 잡기를 합니다.",
-        "샘플 컷 두 가지 구도를 보내 드리면 하나를 고릅니다.",
+        "테스트 컷 두 가지 구도를 보내 드리면 하나를 고릅니다.",
         "정한 구도로 전체 제품을 찍고 디테일 컷을 추가합니다.",
         "배경 정리와 색 보정을 마친 파일을 올려 드립니다.",
     ),
     (
         "브랜드 분위기를 들은 뒤 배경과 조명 시안을 제안합니다.",
         "제품 입고 후 소재별로 조명을 나눠 준비합니다.",
-        "샘플 컷으로 배경과 색감을 먼저 확인받습니다.",
-        "누끼컷을 먼저 찍고 고스트컷과 마네킨컷을 이어서 찍습니다.",
+        "테스트 컷으로 배경과 색감을 먼저 확인받습니다.",
+        "상품 전체 컷을 먼저 찍고 디테일 컷을 이어서 찍습니다.",
         "보정본을 컷별로 올리고 요청한 부분을 수정합니다.",
     ),
 )
@@ -578,30 +583,16 @@ EXTRAS = ("테스트 촬영비", "소품 구매비", "왕복 배송비", "당일
 STUDIO_IDS = frozenset(row[0] for row in STUDIOS)
 
 
-def studio_photos():
-    """id → [(사진 경로, 분류, 컷 상품, 사진 설명)]. 스튜디오 한 곳에 사진 묶음 하나를 쓴다."""
-    photos = {}
-    for uid, _, _, kinds, cuts, _, pack in STUDIOS:
-        # 상품이 둘 이상이면 앞 석 장은 누끼컷, 연출 사진 두 장은 고스트컷에서 보여 준다.
-        split = 3 if "G" in cuts else len(ROLES)
-        photos[uid] = [
-            (
-                f"/photos/samples/{pack}_{name}.webp",
-                _C[kinds],
-                _P[cuts[0] if n < split else "G"],
-                f"{PRODUCTS[pack]} · {role}",
-            )
-            for n, (name, role) in enumerate(ROLES)
-        ]
-    return photos
+def studio_images(pack):
+    """사진 묶음 하나의 사진 목록. 확인 전인 사진도 담고, 공개 여부는 cuts.py가 정한다."""
+    return [row for row in cut_rules.IMAGES.values() if row["studio_id"] == pack]
 
 
 def profiles():
     """(id, 활동명, 프로필) 목록을 만든다."""
-    photos = studio_photos()
-    for i, (uid, name, city, kinds, cuts, bio, _) in enumerate(STUDIOS):
+    for i, (uid, name, city, kinds, cuts, bio, pack) in enumerate(STUDIOS):
         categories = [_C[k] for k in kinds.split()]
-        works = photos[uid]
+        images = studio_images(pack)
         notes = [
             GROUP_NOTES[g]
             for g in GROUP_NOTES
@@ -627,11 +618,11 @@ def profiles():
                 category=categories[0],
                 categories=categories,
                 city=city,
-                cover=works[0][0],
-                gallery=[path for path, *_ in works[1:]],
-                workCategories=[category for _, category, *_ in works],
-                workShots=[cut for _, _, cut, _ in works],
-                workNotes=[note for *_, note in works],
+                imageCode=pack,
+                cover=images[0]["image_url"],
+                gallery=[row["image_url"] for row in images[1:]],
+                workImages=[row["image_id"] for row in images],
+                workCategories=[categories[0]] * len(images),
                 price=min(s["price"] for s in services),
                 services=services,
                 bio=bio,

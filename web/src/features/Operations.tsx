@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { captionOf, worksOf } from "../components/studio";
 import "../styles/operations.css";
 
 export const channels = {
@@ -23,47 +24,6 @@ const status = {
   returned: "보완 요청",
 };
 
-export function Metrics({ users, go }) {
-  const members = users.filter(
-    (u) =>
-      ["brand", "studio"].includes(u.role) && u.provider !== "demo" && !u.isQA,
-  );
-  const recent = members.filter(
-    (u) => u.joined && u.joined * 1000 >= Date.now() - 7 * 86400000,
-  );
-  const waiting = users.filter((u) => u.review === "pending").length;
-  return (
-    <section className="ops panel">
-      <div className="ops-tools">
-        <h3>가입 경로 · 실회원 {members.length}명</h3>
-        <button onClick={() => go("reviews")}>
-          입점 심사 대기 {waiting}건 →
-        </button>
-      </div>
-      <p>
-        QA 계정 {users.filter((u) => u.isQA).length}명 제외 · 최근 7일 가입{" "}
-        {recent.length}명 · 가입일 미기록{" "}
-        {members.filter((u) => !u.joined).length}명
-      </p>
-      {Object.entries(channels)
-        .filter(([k]) => k !== "demo")
-        .map(([k, label]) => {
-          const count = members.filter((u) => u.provider === k).length;
-          return (
-            <div className="ops-bar" key={k}>
-              <span>{label}</span>
-              <progress
-                max={members.length || 1}
-                value={count}
-                aria-label={label}
-              />
-              <strong>{count}명</strong>
-            </div>
-          );
-        })}
-    </section>
-  );
-}
 
 export function Operations({ data, run, load, busy }) {
   const [query, search] = useState("");
@@ -120,18 +80,24 @@ export function Operations({ data, run, load, busy }) {
             {u.services
               ?.map(
                 (s) =>
-                  s.specialty + " " + s.price.toLocaleString() + "원/" + s.unit,
+                  s.specialty +
+                  " " +
+                  s.price.toLocaleString() +
+                  "원/" +
+                  s.unit +
+                  (s.status && s.status !== "공개" ? ` (${s.status})` : ""),
               )
               .join(" · ")}
           </p>
           <div className="ops-photos">
-            {[u.cover, ...(u.gallery || [])].map((src, i) => (
-              <a key={src} href={src} target="_blank" rel="noreferrer">
+            {worksOf(u).map((work) => (
+              <a key={work.src} href={work.src} target="_blank" rel="noreferrer">
                 <img
                   loading="lazy"
-                  src={src}
-                  alt={u.name + " 사진 " + (i + 1)}
+                  src={work.src}
+                  alt={u.name + " " + captionOf(work)}
                 />
+                <small>{work.cut || "컷 종류 확인 중"}</small>
               </a>
             ))}
           </div>

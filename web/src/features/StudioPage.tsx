@@ -1,3 +1,4 @@
+import { testCopy } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -12,7 +13,9 @@ import {
 import { startingPrice } from "../components/ServicePrices";
 import { won } from "../components/fields";
 import {
+  captionOf,
   categoriesOf,
+  heldCuts,
   similarStudios,
   worksFor,
   worksOf,
@@ -35,8 +38,8 @@ const STANDARD_PROCESS = [
   "브랜드가 제품과 필요한 컷, 희망 일정을 적어 의뢰합니다.",
   "스튜디오가 항목별 비용과 일정을 담은 견적을 보냅니다.",
   "견적을 확정하면 제품을 스튜디오로 보냅니다.",
-  "샘플 컷으로 조명과 구도를 확인하고 승인합니다.",
-  "승인된 샘플을 기준으로 본 촬영과 보정을 진행합니다.",
+  "테스트 컷으로 조명과 구도를 확인하고 승인합니다.",
+  "테스트 촬영 승인 후 본 촬영일과 납기를 확정하고 촬영·보정을 진행합니다.",
   "컷별로 검수하고 최종 사진을 내려받습니다.",
 ];
 
@@ -79,9 +82,11 @@ function Works({ studio, start, product }) {
   const [index, pick] = useState(0);
   const [kind, filter] = useState("전체");
   const kinds = [...new Set(works.map((w) => w.category))].filter(Boolean);
-  const visible = works.filter((w) => kind === "전체" || w.category === kind);
+  const [cut, pickCut] = useState("");
+  const inKind = works.filter((w) => kind === "전체" || w.category === kind);
+  const cuts = product ? [] : heldCuts(studio).map((c) => c.name);
+  const visible = inKind.filter((w) => !cut || w.cut === cut);
   const current = visible[index] || visible[0];
-  const name = (w) => [w.category, w.note].filter(Boolean).join(" · ");
   const step = (amount: number) =>
     pick((i) => (i + visible.length + amount) % visible.length);
   // 촬영 예시에서 고른 사진이 있으면 그 사진부터 보여 준다.
@@ -118,6 +123,28 @@ function Works({ studio, start, product }) {
             ))}
           </div>
         )}
+        {cuts.length > 1 && (
+          <div className="cutTabs" role="group" aria-label="컷 종류">
+            {["", ...cuts].map((c) => (
+              <button
+                key={c}
+                aria-pressed={cut === c}
+                onClick={() => {
+                  pickCut(c);
+                  pick(0);
+                }}
+              >
+                {c || "모든 컷"}{" "}
+                <small>
+                  {inKind.filter((w) => !c || w.cut === c).length}
+                </small>
+              </button>
+            ))}
+          </div>
+        )}
+        {works.length > 0 && !visible.length && (
+          <p className="empty">확인된 {cut} 사진이 아직 없습니다.</p>
+        )}
         <ul className="cutList">
           {visible.map((work, i) => (
             <li
@@ -133,11 +160,14 @@ function Works({ studio, start, product }) {
               >
                 <img
                   src={work.src}
-                  alt={studio.name + " " + name(work)}
+                  alt={studio.name + " " + captionOf(work)}
                   loading={i ? "lazy" : "eager"}
                 />
               </button>
-              <span>{name(work)}</span>
+              <span>{captionOf(work)}</span>
+              {work.tags.length > 0 && (
+                <small>{work.tags.map((tag) => "#" + tag).join(" ")}</small>
+              )}
             </li>
           ))}
         </ul>
@@ -156,12 +186,12 @@ function Works({ studio, start, product }) {
           }}
         >
           <div className="between">
-            <strong>{name(current)}</strong>
+            <strong>{captionOf(current)}</strong>
             <button aria-label="닫기" onClick={() => viewer.current?.close()}>
               <X />
             </button>
           </div>
-          <img src={current.src} alt={studio.name + " " + name(current)} />
+          <img src={current.src} alt={studio.name + " " + captionOf(current)} />
           <div className="between">
             <button aria-label="이전 사진" onClick={() => step(-1)}>
               <ChevronLeft />
@@ -204,6 +234,9 @@ function PriceAndProcess({ studio }) {
     <>
       <section>
         <h2>가격</h2>
+        {!studio.services?.length && (
+          <p className="hint">아직 공개된 상품이 없습니다.</p>
+        )}
         {studio.services?.length > 0 && (
           <table>
             <thead>
@@ -261,7 +294,7 @@ function PriceAndProcess({ studio }) {
         <ol className="studioSteps">
           {(studio.process?.length ? studio.process : STANDARD_PROCESS).map(
             (text) => (
-              <li key={text}>{text}</li>
+              <li key={text}>{testCopy(text)}</li>
             ),
           )}
         </ol>
@@ -404,9 +437,19 @@ export default function StudioPage({
           </p>
         )}
         {!product && <p className="studioBio">{studio.bio}</p>}
+        {!product && heldCuts(studio).length > 0 && (
+          <p className="cutChips" aria-label="사진이 있는 컷 종류">
+            {heldCuts(studio).map((c) => (
+              <span key={c.name}>
+                {c.name} {c.count}
+              </span>
+            ))}
+          </p>
+        )}
         {sample && (
           <p className="hint">
-            시연용 가상 스튜디오입니다. 사진, 요금, 저장 수는 예시입니다.
+            시연용 가상 스튜디오입니다. 사진은 AI로 만든 예시이고 요금, 저장
+            수도 예시입니다.
           </p>
         )}
       </div>
@@ -464,7 +507,7 @@ export default function StudioPage({
       role="tabpanel"
       aria-labelledby={"tab-" + tab}
     >
-      {tab === "products" && studio.services?.length > 0 && (
+      {tab === "products" && (
         <section>
           <h2>{product ? "다른 상품" : "상품"}</h2>
           <Products studio={studio} except={product} open={pickProduct} />
@@ -476,7 +519,14 @@ export default function StudioPage({
       {tab === "price" && <PriceAndProcess studio={studio} />}
       {tab === "questions" && (
         <section>
-          <h2>문의</h2>
+          <div className="between">
+            <h2>문의</h2>
+            {canRequest && (
+              <button className="soft" onClick={() => request(studio)}>
+                견적 문의 <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
           {talk ? (
             <Questions
               data={talk}
@@ -508,7 +558,7 @@ export default function StudioPage({
           <Gallery key={product} studio={studio} product={product} />
           <aside>
             {head}
-            {price && (
+            {price && canRequest && (
               <button
                 className="quoteButton"
                 aria-haspopup="dialog"
@@ -523,13 +573,17 @@ export default function StudioPage({
                 <ChevronRight size={18} />
               </button>
             )}
-            <OrderForm
-              studio={studio}
-              quote={quote}
-              change={change}
-              switchProduct={choose}
-              submit={canRequest ? ask : undefined}
-            />
+            {canRequest ? (
+              <OrderForm
+                studio={studio}
+                quote={quote}
+                change={change}
+                switchProduct={choose}
+                submit={ask}
+              />
+            ) : (
+              <Estimate studio={studio} quote={quote} change={change} />
+            )}
           </aside>
           <div className="details">
             <p className="studioBio">{studio.bio}</p>
@@ -583,7 +637,7 @@ export default function StudioPage({
           </div>
         </div>
       )}
-      <dialog
+      {canRequest && <dialog
         ref={sheet}
         className="quoteSheet"
         aria-label="모의 견적"
@@ -619,7 +673,7 @@ export default function StudioPage({
             </button>
           </>
         )}
-      </dialog>
+      </dialog>}
     </article>
   );
 }

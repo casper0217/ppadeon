@@ -103,6 +103,33 @@ def test_role_and_tenant_isolation(job):
         assert c.get(url).status_code in (403, 404)
 
 
+def test_zip_revision_fee_and_settlement(job):
+    core, client = job
+    studio, brand = client(1), client(9)
+    with core.transaction() as db:
+        doc = core.decode(db.execute("SELECT doc FROM jobs WHERE id=1").fetchone()["doc"])
+        doc.update(workflowVersion=2, quotes=[dict(testCost=0, mainCost=50000, editCost=0, otherCost=0)])
+        db.execute("UPDATE jobs SET doc=? WHERE id=1", (core.encode(doc),))
+
+    def act(c, action, version, **fields):
+        response = c.post("/api/job", json=dict(id=1, action=action, version=version, **fields))
+        assert response.status_code == 200, response.text
+
+    first = upload(studio, archive()).json()["id"]
+    act(brand, "reviseZip", 1, packageId=first, note="밝기 조정")
+    second = upload(studio, archive(), 2).json()["id"]
+    act(brand, "reviseZip", 3, packageId=second, note="추가 합성")
+    assert upload(studio, archive(), 4).status_code == 409
+    act(studio, "proposeFee", 4, amount=5000, note="추가 합성")
+    assert upload(studio, archive(), 5).status_code == 409
+    act(brand, "approveFee", 5)
+    third = upload(studio, archive(), 6).json()["id"]
+    act(brand, "approveZip", 7, packageId=third)
+    saved = brand.get("/api/state").json()["jobs"][-1]
+    assert saved["revisionCount"] == 2
+    assert saved["settlement"] == {"state": "정산 대기", "amount": 55000}
+
+
 def test_review_and_replacement(job):
     _, client = job
     studio, brand = client(1), client(9)

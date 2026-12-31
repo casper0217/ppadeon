@@ -1,0 +1,483 @@
+body:has(.adRoot) {
+  background: #f5f7fb;
+}
+main:has(.adRoot) {
+  padding-top: 18px;
+}
+main:has(.adRoot) > button {
+  font-size: 13px;
+  color: #526985;
+}
+section.adRoot {
+  color: #1a3049;
+  margin: 16px 0 48px;
+  font-variant-numeric: tabular-nums;
+}
+.adRoot small {
+  font-size: 12px;
+  color: #596f87;
+  line-height: 1.5;
+}
+.adTop,
+.adHead,
+.adControls,
+.adScope,
+.adPager,
+.adCards button > div,
+.adBox h3,
+.adInputs,
+.adChannels {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.adTop,
+.adHead {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.adTop {
+  margin: 0 0 20px;
+}
+.adTop h2 {
+  font-size: 30px;
+  margin-top: 3px;
+}
+.adTop > div > small {
+  font-size: 13px;
+}
+.adControls {
+  flex-wrap: wrap;
+}
+.adScope,
+.adAction,
+.adPager button {
+  background: white;
+  border: 1px solid #dce4ef;
+  border-radius: 10px;
+}
+.adScope {
+  padding: 3px;
+  gap: 3px;
+}
+.adScope button,
+.adAction,
+.adPager button {
+  color: #425978;
+  font-size: 13px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.adAction {
+  min-height: 36px;
+}
+.adScope button[aria-pressed="true"] {
+  background: #214a75;
+  color: white;
+}
+.adCards,
+.adBottom,
+.adGrid,
+.adSplit {
+  display: grid;
+  gap: 16px;
+}
+.adCards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.adCards button,
+.adBox {
+  background: white;
+  border: 1px solid #dee6f0;
+  box-shadow: 0 2px 4px #28426504;
+  border-radius: 16px;
+  padding: 20px;
+  min-width: 0;
+}
+.adCards button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  color: #18334e;
+  text-align: left;
+}
+.adCards button:hover {
+  border-color: #9cb8d7;
+  transform: translateY(-2px);
+}
+.adCards button > div {
+  width: 100%;
+  color: #425979;
+  font-size: 14px;
+  gap: 8px;
+}
+.adCards button svg:first-child {
+  color: #305e94;
+}
+.adCards button:nth-child(2) svg:first-child {
+  color: #7d59b6;
+}
+.adCards button:nth-child(3) svg:first-child {
+  color: #168379;
+}
+.adCards button:last-child svg:first-child,
+.adUrgent,
+.adUrgent small {
+  color: #b74619;
+}
+.adCards button svg:last-child {
+  margin-left: auto;
+  color: #7d92ac;
+}
+.adCards b {
+  font-size: 32px;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+.adCards b small {
+  margin-left: 5px;
+  font-size: 14px;
+}
+.adCards button span {
+  font-size: 13px;
+  font-weight: 500;
+  color: #576b82;
+}
+.adGrid {
+  grid-template-columns: minmax(0, 2.3fr) minmax(290px, 1fr);
+  margin: 16px 0;
+  align-items: start;
+}
+.adSide {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.adBox {
+  overflow-wrap: anywhere;
+  scroll-margin-top: 85px;
+}
+.adBox h3 {
+  font-size: 18px;
+  gap: 7px;
+}
+.adBox h3 span {
+  font-size: 14px;
+  color: #2d6096;
+}
+.adBox p,
+.adBox summary,
+.adBox button,
+.adHead > button {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.adBox details,
+.adLog {
+  border-top: 1px solid #e7edf4;
+  padding: 12px 0;
+  margin: 0;
+}
+.adBox details p {
+  white-space: pre-wrap;
+}
+.adHead button,
+.adEntry button {
+  color: #315d91;
+}
+.adAction:hover,
+.adPager button:hover,
+.adStage:hover,
+.adSplit button:hover {
+  background: #f0f5fc;
+}
+.adBox button:disabled,
+.adRoot .adPager button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.adBox input,
+.adBox select {
+  margin: 0;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  padding: 10px 12px;
+  height: 40px;
+  border: 1px solid #dbe4ef;
+  border-radius: 9px;
+  background-color: #fff;
+}
+.adInputs {
+  margin: 16px 0;
+  gap: 8px;
+}
+.adInputs label {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.adInputs label svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #5d7291;
+}
+.adInputs label input[type="search"] {
+  width: 100%;
+  margin: 0;
+  padding-left: 36px;
+}
+.adInputs select {
+  flex-shrink: 0;
+}
+.adLabels,
+.adEntry {
+  display: grid;
+  grid-template-columns: 0.6fr 1.8fr 0.8fr 0.85fr;
+  gap: 12px;
+  align-items: center;
+}
+.adLabels {
+  background: #f4f7fb;
+  border-radius: 8px;
+  color: #506781;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 10px;
+}
+.adEntry {
+  padding: 13px 10px;
+  border-bottom: 1px solid #edf1f6;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.adEntry:hover {
+  background: #f9fbff;
+}
+.adEntry > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.adEntry button {
+  display: block;
+  text-align: left;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.adEntry button:hover {
+  text-decoration: underline;
+}
+.adEntry button + button {
+  color: #53677c;
+}
+.adPill {
+  justify-self: start;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #554494;
+  background: #f1edff;
+  padding: 5px 8px;
+  font-weight: 650;
+}
+.adPill.quote {
+  background: #eaf3ff;
+  color: #245792;
+}
+.adPill.done {
+  background: #def7ef;
+  color: #12654d;
+}
+.adPill.off {
+  background: #eef0f3;
+  color: #536176;
+}
+.adFoot {
+  margin-top: 14px;
+}
+.adPager {
+  justify-content: flex-end;
+  font-size: 13px;
+  color: #526580;
+}
+.adPager button {
+  padding: 6px;
+}
+.adStage {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 72px 1fr 28px;
+  align-items: center;
+  text-align: left;
+  padding: 9px 6px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: #435a75;
+}
+.adStage[aria-pressed="true"] {
+  color: #214d86;
+  background: #eff5ff;
+}
+.adStage b {
+  text-align: right;
+}
+.adStage progress {
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #edf2f9;
+}
+.adStage progress::-webkit-progress-bar {
+  background: #edf2f9;
+}
+.adStage progress::-webkit-progress-value {
+  background: #5783bd;
+  border-radius: 5px;
+}
+.adStage progress::-moz-progress-bar {
+  background: #5783bd;
+}
+.adSide h3 {
+  margin-bottom: 10px;
+}
+.adHead h3 {
+  margin-bottom: 0;
+}
+.adSplit,
+.adBottom {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.adSplit {
+  margin: 18px 0 10px;
+  gap: 8px;
+}
+.adSplit button {
+  display: grid;
+  padding: 12px;
+  background: #f5f8fc;
+  border-radius: 10px;
+  color: #445977;
+}
+.adSplit b {
+  font-size: 20px;
+  color: #1a3759;
+}
+.adChannels {
+  margin-top: 14px;
+  flex-wrap: wrap;
+  color: #576b85;
+  font-size: 13px;
+}
+.adBottom .adHead {
+  margin-bottom: 14px;
+}
+.adBottom input {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.adEmpty {
+  text-align: center;
+  padding: 50px 12px;
+  color: #5d7088;
+  font-size: 14px;
+}
+.adRoot .adminsearch {
+  flex-wrap: wrap;
+}
+.adRoot .adminsearch input {
+  flex: 1 1 240px;
+}
+.adRoot .line b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .adGrid {
+    grid-template-columns: 1fr;
+  }
+  .adSide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adCards button {
+    padding: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .adCards,
+  .adGrid,
+  .adSide,
+  .adBottom {
+    gap: 10px;
+  }
+  .adCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adBottom,
+  .adSide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adCards button > div {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .adCards button > div svg:last-child {
+    display: none;
+  }
+  .adCards button span {
+    font-size: 12px;
+  }
+  .adBox,
+  .adRoot .panel {
+    padding: 14px;
+  }
+  .adInputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .adInputs label {
+    grid-column: 1/-1;
+  }
+  .adInputs select {
+    width: 100%;
+  }
+  .adLabels {
+    display: none;
+  }
+  .adEntry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px 0;
+  }
+  .adEntry .adPill {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .adEntry > div:last-child {
+    text-align: right;
+  }
+  .adControls {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .adScope button,
+  .adAction {
+    padding: 8px;
+  }
+  .adTop h2 {
+    font-size: 25px;
+  }
+  .adRoot .adminsearch {
+    align-items: stretch;
+  }
+  .adRoot .adminsearch input {
+    flex: auto;
+  }
+}

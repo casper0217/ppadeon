@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps
-from . import cloud, core, storage, operations
+from . import cloud, core, cuts, storage, operations
 from .core import (
     MAX_CUTS,
     PRICE_UNITS,
@@ -30,7 +30,7 @@ from .core import (
 from .media_trace import request_trace
 
 router = APIRouter()
-MAX_PHOTOS = 12  # 대표 사진 포함
+MAX_PHOTOS = 100  # 대표 사진 포함
 ZIP_READS_PER_REQUEST = 2
 ZIP_READS_PER_PROCESS = 8
 zip_storage_reads = ThreadPoolExecutor(
@@ -165,8 +165,9 @@ def prepare_upload(file, job, u, db, trace):
             in ["샘플 촬영", "샘플 수정", "본 촬영", "수정 요청"]
         )
     trace.stage = "photo_validation"
-    raw = file.file.read(12_000_001)
-    check(len(raw) <= 12_000_000, "사진은 12MB 이하로 올려 주세요.")
+    limit = core.PROJECT_PHOTO_BYTES if job else core.PORTFOLIO_BYTES
+    raw = file.file.read(limit + 1)
+    check(len(raw) <= limit, f"사진은 {limit // 1_000_000}MB 이하로 올려 주세요.")
     try:
         im = Image.open(BytesIO(raw), formats=["JPEG", "PNG"])
         check(im.width * im.height <= 32000000, "사진 해상도가 너무 큽니다.")
@@ -407,6 +408,16 @@ def service_rates(raw):
     return rates
 
 
+def held_services(profile):
+    """컷 종류를 정하지 못해 숨긴 상품. 스튜디오가 저장해도 가격을 잃지 않게 남긴다."""
+    held = []
+    for old, new in zip(profile.get("services") or [],
+                        cuts.resolve(profile, public=False).get("services") or []):
+        if new.get("status") == cuts.UNSURE and old["specialty"] in cuts.RETIRED:
+            held.append(old)
+    return held
+
+
 def clothing_categories(b):
     """1~8 kinds per studio. Older clients send a single `category`."""
     raw = b.get("categories", [b.get("category")])
@@ -493,7 +504,7 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
     require(u and u["role"] == "studio")
     if operations.review_enabled():
         u = db.execute(core.locked("SELECT * FROM users WHERE id=?"), (u["id"],)).fetchone()
-    current = public(u)
+    current = cuts.with_catalog_photos(public(u))
 
     def owned_photo(path):
         if (
@@ -506,7 +517,8 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
 
     cover = owned_photo(b.get("photo") or current.get("cover"))
     gallery = b.get("gallery", current.get("gallery", []))
-    check(isinstance(gallery, list) and len(gallery) < MAX_PHOTOS)
+    check(isinstance(gallery, list) and len(gallery) < MAX_PHOTOS,
+          f"포트폴리오는 대표 사진 포함 최대 {MAX_PHOTOS}장까지 등록할 수 있습니다.")
     paths = [cover] + [owned_photo(p) for p in gallery]
     check(len(set(paths)) == len(paths), "중복된 사진입니다.")
     check(cover, "대표 사진을 등록해 주세요.")
@@ -529,14 +541,31 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         and all(item in categories for item in works),
         "사진마다 촬영 분류를 선택하세요.",
     )
-    offered = [rate["specialty"] for rate in rates]
-    shots = b.get("workShots", [offered[0]] * len(paths))
+    # 통합 목록에 있는 사진은 확인된 컷 종류를 쓰므로 여기서 바꾸지 않는다.
+    known = cuts.image_ids(current)
+    single = rates[0]["specialty"] if len(rates) == 1 else ""
+    shots = b.get("workShots", [single] * len(paths))
     check(
         isinstance(shots, list)
         and len(shots) == len(paths)
-        and all(item in offered for item in shots),
-        "사진마다 컷 상품을 선택하세요.",
+        and all(
+            shot in SPECIALTIES or (path in known and not shot)
+            for shot, path in zip(shots, paths)
+        ),
+        "사진마다 컷 종류를 선택하세요.",
     )
+    files = b.get("workFiles", [""] * len(paths))
+    check(isinstance(files, list) and len(files) == len(paths))
+    for i, (file, shot, path) in enumerate(zip(files, shots, paths), 1):
+        check(
+            path in known or cuts.fits(shot, works[i - 1]),
+            f"사진 {i}: 제품 단독컷은 잡화 사진에만 고를 수 있습니다.",
+        )
+        written = cuts.parse_filename(file)["cut"] if isinstance(file, str) else ""
+        check(
+            path in known or not written or written == shot,
+            f"사진 {i}의 파일 이름에는 {written}이라고 적혀 있습니다. 컷 종류를 확인하세요.",
+        )
     info = {
         "cover": cover,
         "gallery": gallery,
@@ -546,15 +575,16 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         "workCategories": works,
         "workShots": shots,
         "price": min(rate["price"] for rate in rates),
-        "services": rates,
+        "services": rates + held_services(current),
         "bio": string(b, "bio", 300),
         **studio_page(b, current),
     }
+    if known:
+        info["workImages"] = [known.get(path) for path in paths]
+        if current.get("imageCode"):
+            info["imageCode"] = current["imageCode"]
     if current.get("isQA") and current.get("portfolioCode"):
         info["portfolioCode"] = current["portfolioCode"]
-        notes = dict(zip([current.get("cover"), *current.get("gallery", [])],
-                         current.get("workNotes", [])))
-        info["workNotes"] = [notes.get(path, shot) for path, shot in zip(paths, shots)]
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(
         "UPDATE photos SET public=1 WHERE id=? AND owner=? AND job=0",

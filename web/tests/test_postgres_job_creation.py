@@ -46,7 +46,7 @@ def test_job_creation_replays_across_two_postgres_servers():
             today = date.today().isoformat()
             payload = {
                 "action": "new", "requestId": secrets.token_hex(16), "studio": studio,
-                "title": "가상 촬영 의뢰", "criteria": "흰 배경", "budget": "협의",
+                "title": "가상 촬영 의뢰", "criteria": "흰 배경", "budget": "500000",
                 "sample": today, "shoot": today, "due": today,
                 "products": [{"name": "가상 제품", "views": [{"label": "정면", "count": 1}]}],
             }

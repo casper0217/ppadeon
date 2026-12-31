@@ -5,7 +5,14 @@ import groups, {
   matchesGroup,
 } from "../components/FashionGroups";
 import { Options, Compare, Editorial } from "./Magazine";
-import { categoriesOf, worksOf } from "../components/studio";
+import {
+  CUTS,
+  categoriesOf,
+  cutIn,
+  heldCuts,
+  worksOf,
+  type Work,
+} from "../components/studio";
 import { useEffect, useRef, useState as state } from "react";
 import {
   Search,
@@ -36,7 +43,7 @@ const slides = [
     "행거에 걸린 재킷 촬영",
   ],
   [
-    "샘플 테스트부터",
+    "테스트 촬영부터",
     "컷별 검수까지 한곳에서",
     "이용방법 보기",
     "A03_05_campaign",
@@ -47,6 +54,7 @@ const slides = [
 
 export default function Discover({
   page,
+  studioViewer,
   studios,
   saved,
   bookmark,
@@ -59,8 +67,11 @@ export default function Discover({
   filter,
   query,
   search,
+  cut,
+  pickCut,
 }) {
   const [options, setOptions] = state([true, true, true, true, true]);
+  const [related, showRelated] = state(false);
   const [slide, move] = state(1),
     [order, sort] = state("추천순"),
     [row, shift] = state(0);
@@ -75,6 +86,11 @@ export default function Discover({
 
   const activeGroup = groupFor(cat)?.name;
   const s = slides[slide];
+  const headline = studioViewer && slide === 0
+    ? ["새 의뢰부터 최종 납품까지", "작업 관리에서 확인하세요"]
+    : studioViewer && slide === 1
+      ? ["다양한 스튜디오의", "촬영 포트폴리오를 둘러보세요"]
+      : s;
   const shutterBusy = useRef(false);
 
   async function selectCategory(button: HTMLButtonElement, category: string) {
@@ -107,17 +123,23 @@ export default function Discover({
     filter(category);
   }
 
-  function card(a) {
+  function card(a, photo = -1) {
     const marked = saved.includes(a.id);
     // 분야를 고르면 그 분야의 작업 사진을 보여 준다.
     const works = worksOf(a);
-    const start = Math.max(
-      0,
-      page ? works.findIndex((w) => matchesItem(cat, w.category)) : 0,
-    );
+    const start =
+      photo >= 0
+        ? photo
+        : Math.max(
+            0,
+            page ? works.findIndex((w) => matchesItem(cat, w.category)) : 0,
+          );
     return (
-      <article key={a.id}>
-        <button className="card" onClick={() => openStudio(a, start)}>
+      <article key={works[start].src}>
+        <button
+          className="card"
+          onClick={() => openStudio(a, start, photo < 0 ? "" : "works")}
+        >
           {!page ? (
             <div className="exposure">
               {" "}
@@ -131,7 +153,21 @@ export default function Discover({
           )}{" "}
           <h3>{a.name}{" "}
             {a.isQA && <small className="sampleBadge">테스트 {a.portfolioCode}</small>}</h3>
-          <p>{a.bio}</p>
+          <p>{photo < 0 ? a.bio : works[start].note}</p>
+          {page && (
+            <p className="cutChips">
+              {photo < 0 ? (
+                heldCuts(a).map((c) => <span key={c.name}>{c.name}</span>)
+              ) : (
+                <>
+                  <span>{works[start].cut}</span>
+                  {works[start].tags.map((tag) => (
+                    <i key={tag}>#{tag}</i>
+                  ))}
+                </>
+              )}
+            </p>
+          )}
         </button>
         {a.services?.length > 0 && (
           <button
@@ -143,27 +179,40 @@ export default function Discover({
             상품 <b>{a.services.length}</b>
           </button>
         )}
-        <button
-          className="bookmark"
-          aria-label={a.name + " 북마크"}
-          aria-pressed={marked}
-          onClick={() => bookmark(a.id)}
-        >
-          <Bookmark
-            size={24}
-            fill={marked ? "#435f7d" : "#34496222"}
-            color="white"
-          />
-        </button>
+        {!studioViewer && (
+          <button
+            className="bookmark"
+            aria-label={a.name + " 북마크"}
+            aria-pressed={marked}
+            onClick={() => bookmark(a.id)}
+          >
+            <Bookmark
+              size={24}
+              fill={marked ? "#435f7d" : "#34496222"}
+              color="white"
+            />
+          </button>
+        )}
       </article>
     );
   }
   function list() {
     const home = !page;
-    let arr = studios.filter(
+    const shown = studios.filter(
       (a) =>
-        (page != "saved" || saved.includes(a.id)) &&
-        matchesGroup(cat, a) &&
+        (page != "saved" || saved.includes(a.id)) && matchesGroup(cat, a),
+    );
+    // 컷 종류는 버튼으로 고르거나 검색어에 적을 수 있다.
+    const [named, words] = home ? ["", ""] : cutIn(normalize(query));
+    const wanted = home ? "" : named || cut;
+    const photosWhere = (a, match: (work: Work) => boolean) =>
+      worksOf(a).flatMap((work, index) =>
+        matchesItem(cat, work.category) && match(work)
+          ? [{ studio: a, index }]
+          : [],
+      );
+    let arr = shown.filter(
+      (a) =>
         normalize(
           [
             a.name,
@@ -177,11 +226,19 @@ export default function Discover({
               ...(r.tags || []),
             ]),
           ].join(" "),
-        ).includes(normalize(query)),
+        ).includes(words),
     );
     if (home && !arr.length) return null;
     arr.sort((a, b) => Number(!!a.isQA) - Number(!!b.isQA));
-    if (order == "가격 낮은순" && !home) arr.sort((a, b) => a.price - b.price);
+    if (order == "가격 낮은순" && !home) 
+      arr.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+    // 컷 종류를 고르면 대표 컷이 같은 사진만 보여 준다. 보조 태그는 따로 펼쳐 본다.
+    const photos = wanted
+      ? arr.flatMap((a) => photosWhere(a, (w) => w.cut === wanted))
+      : [];
+    const tagged = wanted
+      ? arr.flatMap((a) => photosWhere(a, (w) => w.tags.includes(wanted)))
+      : [];
     return (
       <section>
         <div className="between">
@@ -230,7 +287,7 @@ export default function Discover({
               <input
                 autoFocus
                 value={query}
-                placeholder="스튜디오명, 지역, 상품명, 폴더 코드 검색"
+                placeholder="스튜디오명, 지역, 상품명, 컷 종류 검색"
                 onChange={(e) => search(e.target.value)}
               />
             </label>
@@ -247,20 +304,72 @@ export default function Discover({
               ))}
             </div>
             <GroupLooks selection={cat} select={filter} />
+            <div className="cutTabs" role="group" aria-label="컷 종류">
+              {CUTS.map((name) => (
+                <button
+                  key={name}
+                  aria-pressed={wanted === name}
+                  onClick={() => {
+                    if (named) search("");
+                    showRelated(false);
+                    pickCut(wanted === name ? "" : name);
+                  }}
+                >
+                  {name}{" "}
+                  <small>
+                    {shown.reduce(
+                      (n, a) =>
+                        n + photosWhere(a, (w) => w.cut === name).length,
+                      0,
+                    )}
+                  </small>
+                </button>
+              ))}
+            </div>
           </>
         )}
         {!home && arr.length > 0 && (
           <p className="hint" aria-live="polite">
-            {cat === "전체" ? "" : activeGroup + " 촬영 "}스튜디오 {arr.length}
-            곳
+            {cat === "전체" ? "" : activeGroup + " 촬영 "}
+            {wanted
+              ? `${wanted} 사진 ${photos.length}장 · 스튜디오 ${
+                  new Set(photos.map((p) => p.studio.id)).size
+                }곳`
+              : `스튜디오 ${arr.length}곳`}
           </p>
         )}
-        <div className="grid">
-          {(home
-            ? [...arr.slice(row), ...arr.slice(0, row)].slice(0, 4)
-            : arr
-          ).map(card)}
-        </div>
+        {wanted ? (
+          <>
+            <div className="grid cutGrid">
+              {photos.map((p) => card(p.studio, p.index))}
+            </div>
+            {tagged.length > 0 && (
+              <button
+                className="soft relatedCuts"
+                aria-expanded={related}
+                onClick={() => showRelated(!related)}
+              >
+                #{wanted} 태그가 붙은 다른 컷 {tagged.length}장{" "}
+                {related ? "접기" : "보기"}
+              </button>
+            )}
+            {related && (
+              <div className="grid cutGrid relatedGrid">
+                {tagged.map((p) => card(p.studio, p.index))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="grid">
+            {(home
+              ? [...arr.slice(row), ...arr.slice(0, row)].slice(0, 4)
+              : arr
+            ).map((a) => card(a))}
+          </div>
+        )}
+        {arr.length > 0 && wanted && !photos.length && (
+          <p className="empty">확인된 {wanted} 사진이 아직 없습니다.</p>
+        )}
         {!arr.length && (
           <p className="empty">
             {page == "saved"
@@ -301,20 +410,24 @@ export default function Discover({
                     <em>{["Motion", "Focus", "Details"][slide]}</em>
                   </h1>
                   <p>
-                    {s[0]} {s[1]}
+                    {headline[0]} {headline[1]}
                   </p>
                 </>
               ) : (
                 <>
                   <h1>
-                    {s[0]}
+                    {headline[0]}
                     <br />
-                    {s[1]}
+                    {headline[1]}
                   </h1>
                 </>
               )}
-              <button onClick={() => (slide ? go(String(s[4])) : request())}>
-                {s[2]}
+              <button onClick={() => {
+                if (slide) go(s[4]);
+                else if (studioViewer) go("studio");
+                else request();
+              }}>
+                {!slide && studioViewer ? "작업 관리로 이동" : s[2]}
                 <ArrowRight size={18} />
               </button>
             </div>
@@ -353,8 +466,8 @@ export default function Discover({
           </div>
           {studios.length > 0 && list()}
           {options[3] && <Compare />}
-          {options[4] && <Editorial go={go} />}
-          {studios.length <= 4 && (
+          {options[4] && <Editorial />}
+          {!studioViewer && studios.length <= 4 && (
             <section className="panel">
               <h3>스튜디오로 참여하기</h3>
               <p>

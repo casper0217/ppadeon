@@ -9,8 +9,14 @@ def _clients(tmp_path, monkeypatch):
     monkeypatch.setenv("PPA_DATA", str(tmp_path))
     monkeypatch.setenv("PPA_DEMO", "1")
     import server
-    from backend import core
+    from backend import chatbot, core
 
+    # Keep demo requests independent of the developer's real .env and provider keys.
+    monkeypatch.setattr(chatbot, "ROOT", tmp_path)
+    for name in ("PPA_ENV_FILE", "PPA_CHATBOT_PROVIDER", "PPA_OLLAMA_MODEL", "MODEL_API_KEY",
+                 "PPA_MUSE_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "PPA_GEMINI_API_KEY",
+                 "OPENAI_API_KEY", "PPA_OPENAI_API_KEY", "SERPAPI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(core, "DATA", tmp_path)
     server.init()
 
@@ -43,7 +49,7 @@ def test_shoot_category_quick_actions_use_matching_or_eligible_studios(tmp_path,
     with core.transaction() as db:
         db.execute("UPDATE users SET active=0 WHERE role='studio'")
         for sid, name, profile in (
-            (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/samples/A03_01_main.webp", "price": 20000}),
+            (901, "가상 가방 스튜디오", {"category": "가방", "cover": "/photos/samples/A03_05_campaign.webp", "price": 20000}),
             (902, "가상 의류 스튜디오", {"categories": ["상의"], "cover": "/photos/samples/W03_01_main.webp", "price": 1}),
             (903, "QA 아웃도어 스튜디오", {"categories": ["아웃도어 MEN"], "cover": "/photos/samples/O02_01_main.webp", "price": 1}),
             (904, "심사 중인 아웃도어 스튜디오", {"categories": ["아웃도어 WOMEN"], "cover": "/photos/samples/O02_01_main.webp", "price": 1}),
@@ -211,7 +217,7 @@ def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
         "action": "new",
         "title": "챗봇 테스트 캠페인",
         "studio": 1,
-        "budget": "협의",
+        "budget": "500000",
         "criteria": "white",
         "cuts": "정면",
         "sample": today,
@@ -251,7 +257,7 @@ def test_brand_chatbot_uses_only_own_projects(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("status", "label", "kind"),
     [
-        ("샘플 검토", "샘플 검수로 이동", "sample_review"),
+        ("샘플 검토", "테스트 촬영본 검수로 이동", "sample_review"),
         ("납품 검수", "납품 검수로 이동", "delivery_review"),
         ("완료", "승인본 ZIP 받으러 가기", "approved_zip"),
         ("수정 요청", "프로젝트 상태 보기", "project_status"),
@@ -296,7 +302,7 @@ def test_project_quick_question_has_one_current_action(tmp_path, monkeypatch, st
         assert "촬영 의뢰가 없" in result.json()["answer"]
     else:
         assert action == {"label": label, "page": "brand", "jobId": 1, "projectAction": kind}
-        assert status in result.json()["answer"]
+        assert ("테스트 촬영본 검수" if status == "샘플 검토" else status) in result.json()["answer"]
     if status == "수정 요청":
         assert "스튜디오" in result.json()["answer"]
 
@@ -919,3 +925,27 @@ def test_ollama_chat_and_unavailable_server(tmp_path, monkeypatch):
         chatbot._check_rate_limit(777, "support")
     chatbot._check_rate_limit(777, "chat")  # must not raise
     chatbot._rate_hits.clear()
+
+
+def test_cut_type_questions_recommend_studios_with_confirmed_photos(tmp_path, monkeypatch):
+    client = _clients(tmp_path, monkeypatch)
+    from backend import chatbot
+
+    rows = client(9).get("/api/state").json()["studios"]
+    studios = [chatbot._studio_summary(row) for row in rows]
+    shots = {row["id"]: row["workShots"] for row in rows}
+
+    def recommended(message):
+        return [a for a in chatbot._actions(message, [], studios) if "studioId" in a]
+
+    for message, cut in (
+        ("옷걸이컷 잘하는 스튜디오 추천해줘", "옷걸이컷"),
+        ("키즈 탑 촬영 스튜디오 추천해줘", "바닥컷"),
+        ("행거 컷 찍어 주는 곳 있어?", "옷걸이컷"),
+    ):
+        actions = recommended(message)
+        assert actions and all(a["cut"] == cut for a in actions)
+        assert all(cut in shots[a["studioId"]] for a in actions)
+    # 고스트컷 사진이 없는 스튜디오는 고스트컷 질문에 추천하지 않는다.
+    for a in recommended("고스트컷 스튜디오 추천해줘"):
+        assert a["cut"] == "고스트컷" and "고스트컷" in shots[a["studioId"]]

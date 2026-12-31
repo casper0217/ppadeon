@@ -1,13 +1,28 @@
+import {
+  QuoteForm,
+  ScheduleForm,
+  RevisionFee,
+  Settlement,
+  quoteTotal as sum,
+} from "./QuoteWorkflow";
 import Inspection from "./Inspection";
 import WorkOrderDownload from "./WorkOrderDownload";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { dates, costs, won, Field } from "../components/fields";
+import {
+  budgetLabel,
+  requestDates,
+  costs,
+  won,
+  Field,
+  displayStage,
+} from "../components/fields";
 import DeliveryForm from "./DeliveryForm";
 import { ArchivePanel } from "./StudioTools";
 
 export default function Project({
   job: j,
+  chatButton,
   brand,
   act,
   form,
@@ -33,9 +48,8 @@ export default function Project({
     studio &&
     st === "본 촬영" &&
     !j.files.some((v) => v.length);
-  const [total, price] = useState<number | null>(null);
-  const sum = (values) =>
-    Object.keys(costs).reduce((n, k) => n + Number(values[k] || 0), 0);
+  const current = j.workflowVersion === 2;
+  const plan = j.confirmedSchedule || j.proposedSchedule;
   const inState = (...s) => s.includes(st);
   const button = (action, label, style = "primary", disabled = false) => (
     <button
@@ -76,19 +90,22 @@ export default function Project({
     />
   );
   const stages = [
-    "견적 협의",
+    "견적 문의",
     "제품 전달",
-    "샘플 테스트",
+    "테스트 촬영",
     "본 촬영",
     "검수",
-    "완료",
+    "납품 완료",
   ];
+  if (current) stages.push("정산");
   const step =
-    st == "완료"
-      ? 5
-      : inState("납품 검수", "수정 요청")
+    st === "완료"
+      ? j.settlement?.state === "정산 완료"
+        ? 6
+        : 5
+      : inState("납품 검수", "수정 요청", "수정비 검토", "수정비 협의")
         ? 4
-        : st == "본 촬영"
+        : inState("본 촬영", "일정 검토", "일정 확정")
           ? 3
           : st.includes("샘플")
             ? 2
@@ -97,11 +114,14 @@ export default function Project({
               : 0;
   return (
     <section className="work">
-      <button className="row" onClick={() => go(u.role)}>
-        <ArrowLeft size={17} /> 프로젝트 목록
-      </button>
+      <div className="between">
+        <button className="row" onClick={() => go(u.role)}>
+          <ArrowLeft size={17} /> 프로젝트 목록
+        </button>
+        {chatButton}
+      </div>
       <h2>
-        {j.title} <em>{st}</em>
+        {j.title} <em>{displayStage(st)}</em>
       </h2>
       <div className="progress">
         {stages.map((s, i) => (
@@ -113,7 +133,37 @@ export default function Project({
       <div className="columns">
         <div>
           <div className="panel">
-            <h3>{st}</h3>
+            <h3>{displayStage(st)}</h3>
+            {plan && (
+              <div className="planSummary">
+                <b>
+                  {j.confirmedSchedule ? "확정 일정" : "스튜디오 제안 일정"}
+                </b>
+                <p>
+                  본 촬영 {plan.shoot} · 최종 납기 {plan.due}
+                </p>
+              </div>
+            )}
+            {current &&
+              inState(
+                "납품 검수",
+                "수정 요청",
+                "수정비 검토",
+                "수정비 협의",
+              ) && (
+                <p>
+                  작업본 수정 {j.revisionCount || 0}회 · 첫 회 무료, 2회부터
+                  비용 협의 후 진행합니다.
+                </p>
+              )}
+            {j.proposedFee && (
+              <p>
+                추가 수정비 {won(j.proposedFee.amount)} · {j.proposedFee.reason}
+              </p>
+            )}
+            {zip && inState("수정비 검토", "수정비 협의") && (
+              <p>수정 요청 · {j.deliveries.at(-1).note}</p>
+            )}
             {studio && !zip && inState("본 촬영", "수정 요청") && (
               <WorkOrderDownload
                 jobId={j.id}
@@ -122,57 +172,17 @@ export default function Project({
                 run={run}
               />
             )}
-            {!zip && last.note && (
+            {(!zip || st === "수정비 협의") && last.note && (
               <p className="warn">
                 {last.by} · {last.note}
               </p>
             )}
             {studio && inState("견적 요청", "재견적 요청") ? (
               <>
-                <form
-                  onChange={(e) =>
-                    price(
-                      sum(Object.fromEntries(new FormData(e.currentTarget))),
-                    )
-                  }
-                  onSubmit={form((b) => act("quote", j, b))}
-                >
-                  <div className="fields">
-                    {Object.entries(dates).map(([k, v]) => (
-                      <Field
-                        key={k}
-                        type="date"
-                        label={v}
-                        name={k}
-                        value={q?.[k] || j[k]}
-                      />
-                    ))}
-                  </div>
-                  <div className="fields two">
-                    {Object.entries(costs).map(([k, v]) => (
-                      <Field
-                        key={k}
-                        type="number"
-                        label={v + " (원)"}
-                        name={k}
-                        value={q?.[k] ?? 0}
-                      />
-                    ))}
-                  </div>
-                  <Field
-                    type="area"
-                    name="terms"
-                    value={q?.terms}
-                    label="세금 포함 여부 · 수정 범위 · 반환 조건"
-                  />
-                  <div className="quoteValue">
-                    견적 합계<strong>{won(total ?? sum(q || {}))}</strong>
-                  </div>
-                  <button className="primary">견적서 보내기</button>
-                </form>
+                <QuoteForm job={j} form={form} act={act} />
                 <details>
-                  <summary>진행 불가</summary>
-                  {note("decline", "거절")}
+                  <summary>의뢰 반려</summary>
+                  {note("decline", "반려")}
                 </details>
               </>
             ) : brand && inState("견적 요청", "재견적 요청") ? (
@@ -186,19 +196,23 @@ export default function Project({
                   최신 견적 v{j.quotes.length}
                   <strong>{won(sum(q))}</strong>
                 </div>
-                <p>
-                  희망 견적 {j.budget} · 유효기한 {q.valid}
-                </p>
-                {["sample", "shoot", "due"].map((k) => (
+                <p>희망 견적 {budgetLabel(j.budget)}</p>
+                {Object.keys(requestDates).map((k) => (
                   <p key={k} className="between">
-                    {dates[k]}
+                    {requestDates[k]}
                     <b>{j[k] === q[k] ? q[k] : j[k] + " → " + q[k]}</b>
                   </p>
                 ))}
                 <p>{q.terms}</p>
+                {current && (
+                  <p>
+                    본 촬영일과 최종 납기는 테스트 촬영 승인 후 확정합니다.
+                    작업본 수정은 첫 회 무료이며, 2회부터 추가비용을 협의합니다.
+                  </p>
+                )}
                 <div className="actions">
-                  {button("approve", "일정·견적 확정")}
-                  {button("cancel", "거절 후 철회", "soft")}
+                  {button("approve", "테스트 일정·견적 확정")}
+                  {button("cancel", "견적 반려 후 철회", "soft")}
                 </div>
                 {note("change", "견적 변경 요청")}
               </>
@@ -216,23 +230,42 @@ export default function Project({
                   act("sample", j, { photo: await upload(b.file, j.id) }),
                 )}
               >
-                {file("file", "테스트 샘플 · JPG/PNG 12MB 이하")}
-                <button className="primary">샘플 제출</button>
+                {file("file", "테스트 촬영본 · JPG/PNG 12MB 이하")}
+                <button className="primary">테스트 촬영본 제출</button>
               </form>
             ) : brand && st == "샘플 검토" ? (
               <>
-                {picture(sample.photo, "테스트 샘플")}
+                {picture(sample.photo, "테스트 촬영본")}
                 <p>{j.criteria}</p>
                 {!reviewEnabled && (
                   <p className="warn">
-                    구독 복구 후 샘플을 검수할 수 있습니다.
+                    구독 복구 후 테스트 촬영본을 검수할 수 있습니다.
                   </p>
                 )}
-                {button("accept", "샘플 승인", "primary", !reviewEnabled)}
-                {note("retry", "샘플 수정 요청", -1, !reviewEnabled)}
+                {button(
+                  "accept",
+                  "테스트 촬영 승인",
+                  "primary",
+                  !reviewEnabled,
+                )}
+                {note("retry", "테스트 재촬영 요청", -1, !reviewEnabled)}
               </>
-            ) : studio && st == "샘플 승인" ? (
+            ) : studio && current && st === "샘플 승인" ? (
+              <ScheduleForm job={j} form={form} act={act} />
+            ) : brand && st === "일정 검토" ? (
+              <>
+                {button("confirmSchedule", "본 촬영일·납기 확정")}
+                {note("changeSchedule", "일정 변경 요청")}
+              </>
+            ) : studio && inState("샘플 승인", "일정 확정") ? (
               button("start", "본 촬영 시작")
+            ) : studio && st === "수정비 협의" ? (
+              <RevisionFee job={j} form={form} act={act} />
+            ) : brand && st === "수정비 검토" ? (
+              <>
+                {button("approveFee", "수정비 승인")}
+                {note("changeFee", "수정비 변경 요청")}
+              </>
             ) : zip || (studio && inState("본 촬영", "수정 요청")) ? (
               <>
                 {canChoose && (
@@ -315,6 +348,7 @@ export default function Project({
               </p>
             )}
           </div>
+          {j.settlement && <Settlement job={j} brand={brand} button={button} />}
           {j.files[0].length > 0 && (
             <Inspection
               key={j.id + "-" + j.events.length}
@@ -329,12 +363,12 @@ export default function Project({
           )}
           {j.samples.length > 0 && (
             <div className="panel">
-              <h3>샘플 이력</h3>
+              <h3>테스트 촬영 이력</h3>
               {j.samples.map((a, i) => (
                 <div key={i}>
                   {picture(
                     a.photo,
-                    "v" + (i + 1) + " · " + (a.result || "검토 중"),
+                    "v" + (i + 1) + " · " + displayStage(a.result || "검토 중"),
                   )}
                   <p>{a.note}</p>
                 </div>
@@ -344,7 +378,9 @@ export default function Project({
         </div>
         <aside>
           {sample?.result == "샘플 승인" && (
-            <div className="panel">{picture(sample.photo, "승인 샘플")}</div>
+            <div className="panel">
+              {picture(sample.photo, "승인 테스트 촬영본")}
+            </div>
           )}
           {j.quotes
             .slice()
@@ -352,15 +388,16 @@ export default function Project({
             .map((v, i) => (
               <details key={i} className="panel" open={!i}>
                 <summary>
-                  견적 v{j.quotes.length - i} ·{" "}
-                  {won(Object.keys(costs).reduce((n, k) => n + v[k], 0))}
+                  견적 v{j.quotes.length - i} · {won(sum(v))}
                 </summary>
-                {Object.entries({ ...dates, ...costs }).map(([k, l]) => (
+                {Object.entries({ ...requestDates, ...costs }).map(([k, l]) => (
                   <p key={k} className="between">
                     {l}
                     <b>{k in costs ? won(v[k]) : v[k]}</b>
                   </p>
                 ))}
+                {v.otherReason && <p>기타 추가비용 사유 · {v.otherReason}</p>}
+                {v.shoot && <p>이전 견적 본 촬영일 · {v.shoot}</p>}
                 <p>{v.terms}</p>
               </details>
             ))}
@@ -370,12 +407,13 @@ export default function Project({
               {j.brand} → {j.studio}
             </p>
             <p>{j.cuts.join(" · ")}</p>
-            <p>{j.criteria}</p>
+            <b>촬영 가이드</b>
+            <p className="studioBio">{j.criteria}</p>
             <p>{j.returnState}</p>
-            <p>희망 견적　{j.budget}</p>
-            {["sample", "shoot", "due"].map((k) => (
+            <p>희망 견적　{budgetLabel(j.budget)}</p>
+            {Object.keys(requestDates).map((k) => (
               <p className="between" key={k}>
-                {dates[k]} <b>{j[k]}</b>
+                {requestDates[k]} <b>{j[k]}</b>
               </p>
             ))}
           </div>
@@ -390,7 +428,7 @@ export default function Project({
                     {e.time} · {e.by}
                   </small>
                   <br />
-                  {e.status} {e.note}
+                  {displayStage(e.status)} {e.note}
                 </p>
               ))}
           </div>
