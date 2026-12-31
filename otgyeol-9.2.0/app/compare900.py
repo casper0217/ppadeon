@@ -19,14 +19,14 @@ body{background:#edf2f5;color:#143338;margin:0;font:15px/1.6 "Malgun Gothic",san
 <button onclick="bg('#111')">검정</button><button onclick="bg('#596674')">회색</button><button onclick="bg('#fff')">흰색</button>　<select onchange="show(this.value)">''']
     sections=[]
     for group,items in groups.items():
-        edits=[i for i in items if i.get('outputs',{}).get('png',{}).get('state')=='성공']
+        edits=[i for i in items if (i.get('outputs',{}).get('png') or i.get('outputs',{}).get('preview',{})).get('state')=='성공']
         if not edits:continue
         page.append(f'<option value="{len(sections)}">{escape(group)}</option>')
         refs=''.join(f'<a target="_blank" href="{link(path)}"><img loading="lazy" src="{link(path)}">{escape(i["row"][2])} ↗</a>' for i in items for path in [inside(root,i["source"])])
         out=[f'<article hidden><h2>{escape(group)}</h2><p>같은 제품의 사진을 열어 장식과 봉제선을 확인하세요.</p><div class="refs">{refs}</div>']
         for i in edits:
             original=inside(root,i['source'])
-            saved=inside(root,i['outputs']['png']['path'])
+            saved=inside(root,(i['outputs'].get('png') or i['outputs']['preview'])['path'])
             with Image.open(saved) as im:w,h=im.size
             rec=i.get('fabric901') or i.get('repair853',{})
             out.append(f'<main><h3>{escape(i["row"][2])}　{escape(original.name)}　<strong>{escape(i.get("status",{}).get("검사 결과","확인 전"))}</strong></h3>')

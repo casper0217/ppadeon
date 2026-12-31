@@ -171,3 +171,4 @@ def test_candidate(src,image,item,matte):
         rec['events'].append(label+' 원본 복원')
     rec['status']='복원 채택' if result is not image else ('확인 필요' if rec['warnings'] else '유지')
     return result
+

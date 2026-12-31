@@ -47,6 +47,34 @@ def repair(im,ref,box):
     for rect,patch in fixes:im.paste(patch,rect[:2])
     return f' · 원단 미세 복원 {len(fixes)}곳 확인' if fixes else ''
 
+def detached_side_rail(im):
+    """Remove a tall frame-edge stand only across a fully transparent gap."""
+    w,h=im.size
+    alpha=im.getchannel('A')
+    mask=np.asarray(alpha)
+    if not (mask[:,0].any() or mask[:,-1].any()):return ''
+    _,labels,stats,_=cv.connectedComponentsWithStats(np.uint8(mask>0))
+    if len(stats)<3:return ''
+    main=1+int(stats[1:,4].argmax())
+    x,y,b,c,size=stats[main]
+    if b<.4*w or c<.45*h or abs(x+b/2-w/2)>.1*w:return ''
+    removed=[]
+    for i,(l,t,bw,bh,n) in enumerate(stats[1:],1):
+        if i==main or bw>.125*w or bh<.58*h or bh<8*bw or n>.2*size:continue
+        if not (l==0 and bw+.04*w<x or l+bw==w and l>x+b+.04*w):continue
+        if t!=0 and t+bh!=h:continue
+        removed.append(i)
+    if not removed:return ''
+    cleaned=mask.copy()
+    for i in removed:
+        cleaned[labels==i]=0
+        # Clear near-invisible matte dust only within the removed stand's span.
+        l,_,bw,_,_=stats[i]
+        strip=cleaned[:,l:l+bw]
+        strip[strip<=1]=0
+    im.putalpha(Image.fromarray(cleaned))
+    return ' · 하의와 분리된 화면 가장자리 촬영대 제거'
+
 def rail(im):
     a=np.asarray(im.resize((400,600)))
     m=a[:,:,3]>80

@@ -1,5 +1,6 @@
 from pathlib import Path
 from store910 import MODELS
+from edit_timing import timed
 from functools import lru_cache
 import cv2 as cv
 import numpy as np
@@ -11,6 +12,12 @@ def session(name):
     opt.enable_mem_pattern=False
     opt.intra_op_num_threads=4
     opt.log_severity_level=3
+    if name=='model':
+        import hanger_ai
+        if hanger_ai.enabled():
+            opt.add_session_config_entry('session.intra_op.allow_spinning','0')
+            opt.enable_cpu_mem_arena=False
+            opt.graph_optimization_level=ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     return ort.InferenceSession(str((MODELS/(name+'.onnx'))),opt,providers=['CPUExecutionProvider'])
 
 def prepare(rgb):
@@ -19,6 +26,7 @@ def prepare(rgb):
     x/=[.229,.224,.225]
     return np.ascontiguousarray(x.transpose(2,0,1)[None])
 
+@timed('BiRefNet')
 def biref(rgb):
     m=session('model')
     y=m.run(None,{m.get_inputs()[0].name:prepare(rgb)})[0][0,0]
@@ -26,8 +34,9 @@ def biref(rgb):
     if not np.isfinite(y).all() or y.max()-y.min()<.1:raise ValueError('BiRefNet')
     return cv.resize(y,rgb.shape[1::-1])
 
+@timed('SAM 2')
 def select(buf,x,y,reference=None):
-    rgb=cv.imdecode(np.frombuffer(buf,np.uint8),cv.IMREAD_COLOR)[:,:,::-1]
+    rgb=buf if isinstance(buf,np.ndarray) and buf.ndim==3 else cv.imdecode(np.frombuffer(buf,np.uint8),cv.IMREAD_COLOR)[:,:,::-1]
     h,w=rgb.shape[:2]
     if not (0<=x<w and 0<=y<h and max(h,w)<=1024):raise ValueError()
     enc=session('sam2_hiera_tiny.encoder')

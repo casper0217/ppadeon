@@ -68,7 +68,7 @@ def repair_white(src, image, patch):
     return result
 
 def commit(root,item,image,export):
-    paths={ext:qa.inside(root,item['outputs'][ext]['path']) for ext in qa.FORMATS}
+    paths={ext:qa.inside(root,item['outputs'][ext]['path']) for ext in qa.work_formats()}
     folder=root/('review_'+qa.uuid.uuid4().hex)
     folder.mkdir()
     try:
@@ -98,13 +98,13 @@ def commit(root,item,image,export):
             backup.unlink(missing_ok=True)
 
     finally:
-        for ext in qa.FORMATS:
+        for ext in qa.work_formats():
             (folder/('new.'+ext)).unlink(missing_ok=True)
         try:folder.rmdir()
         except OSError:pass
 
 def inspect(root,src,item,flags,retry,export,log,curve_main=None,matte=None):
-    path=qa.inside(root,item['outputs']['png']['path'])
+    path=qa.inside(root,item['outputs']['png' if 'png' in qa.FORMATS else 'preview']['path'])
     with Image.open(path) as saved:
         initial=saved.convert('RGBA')
     image=__import__("hanger920").clean_above(initial,item,src)
@@ -148,7 +148,7 @@ def inspect(root,src,item,flags,retry,export,log,curve_main=None,matte=None):
             notes.append('메인 누끼 곡선 보정')
             image=shaped
     if matte is not None and item['row'][2] in ('정면','후면') and '--baseline' not in flags:
-        if item['row'][0].endswith('상의') and item['row'][2]=='정면':
+        if item['row'][0].endswith('상의') and item['row'][2]=='정면' and not item.get('protect_shape'):
             try:
                 import hanger_stage
                 image,tail_note=hanger_stage.tail(image)
@@ -171,6 +171,33 @@ def inspect(root,src,item,flags,retry,export,log,curve_main=None,matte=None):
         except Exception as exc:
             item['detail_review']=dict(status='판정 불가',warnings=['디테일 대조 오류 · '+type(exc).__name__])
             log('디테일 대조 보류 · '+str(exc)[:120])
+    if '--baseline' not in flags:
+        import zipper_detail
+        updated=zipper_detail.protect(image,src,item,log)
+        if updated is not image:
+            image=updated
+            notes.append(item['zipper_edit']['description'])
+            item.setdefault('review66',{}).setdefault('events',[]).append(notes[-1])
+        import detail_audit
+        protected=detail_audit.process(image,src,item,log)
+        if protected is not image:
+            image=protected
+            notes.extend(edit['description'] for edit in item['aligned_check']['edits'])
+        if '--shape-fit' in flags:
+            import collar_retry
+            fixed=collar_retry.apply(image,qa.inside(root,item['source']),item,log)
+            if fixed is not image:
+                image=fixed
+                notes.append(item['collar_retry']['description'])
+                item['review66'].setdefault('events',[]).append(notes[-1])
+            import parts_retry
+            adjusted=parts_retry.apply(image,item,log)
+            if adjusted is not image:
+                image=adjusted
+                for change in item['parts_retry']['edits']:
+                    notes.append(change['description'])
+                    item['review66'].setdefault('events',[]).append(notes[-1])
+                    log(notes[-1])
     if image is not initial:
         directory=control6.folder(root,src)
         directory.mkdir(exist_ok=True,parents=True)
@@ -178,6 +205,10 @@ def inspect(root,src,item,flags,retry,export,log,curve_main=None,matte=None):
         try:
             commit(root,item,image,export)
         except Exception:
+            item.pop('parts_retry',None)
+            item.pop('collar_retry',None)
+            item.pop('aligned_check',None)
+            item.pop('zipper_edit',None)
             detail=item.get('detail_review',{})
             if detail.get('events'):
                 detail.update(status='저장 실패',events=[],warnings=['디테일 복원 저장 실패'])

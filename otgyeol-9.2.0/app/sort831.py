@@ -18,12 +18,14 @@ def cropped(path):
 
 def classify(paths,session,analyze,inspect,stop):
     records=[]
+    tag_hints={}
     for i,p in enumerate(paths):
         if stop():break
         session.log(f'분석 {i+1}/{len(paths)} · {p.name}')
         try:
             _,_,tag=inspect(p,session.log)
         except Exception:tag=''
+        if tag=='세탁택 후보':tag_hints[p]=tag
         if tag and tag not in ('문자택 후보','세탁택 후보'):
             session.flags[p]=tag
             records.append((p,'택'))
@@ -71,6 +73,7 @@ def classify(paths,session,analyze,inspect,stop):
             return groups
         if info is None or info.get('empty'):return groups
         tag=session.flags.get(path,'') if role=='택' else ''
+        if not info.get('angle') and info.get('held'):tag=tag_hints.get(path,tag)
         landscape912.handle(trial,path,info,tag if tag!='문자택 후보' else '')
         if trial.rows and trial.rows[-1][0]==path and trial.rows[-1][1] in ('정면','후면'):
             trial.shots[path]=trial.anchor
@@ -79,6 +82,9 @@ def classify(paths,session,analyze,inspect,stop):
     if not full or not set(session.shots).issubset(full):return groups
     if session.shots and len(trial.groups)<=len(groups):return groups
     if [p for _,rows in trial.groups for p,_ in rows]!=list(paths):return groups
+    if getattr(session,'catalog',None) and any(p in session.catalog.readings and (j or role!='택')
+            for _,rs in trial.groups for j,(p,role) in enumerate(rs)):
+        return groups
     session.shots.update(trial.shots)
     session.turns.update(trial.turns)
     for path,role in records:
@@ -104,7 +110,7 @@ def group(records,s):
     for p,role in records:
         code=s.flags.get(p,'') if role=='택' else ''
         if code.startswith(('품번 ','바코드 ','QR ')):
-            if (codes and code not in codes) or (paired and code not in codes):
+            if (getattr(s,'catalog',None) and p in s.catalog.readings and rows) or (codes and code not in codes) or (paired and code not in codes):
                 groups.append((anchor,rows))
                 rows=[];anchor=first=None;paired=False;codes=set()
             codes.add(code)

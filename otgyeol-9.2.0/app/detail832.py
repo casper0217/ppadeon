@@ -2,7 +2,31 @@ import numpy as np
 import cv2 as cv
 from PIL import Image,ImageOps
 
-def pearls(a):
+def trim_pins(a):
+    """Confirm scattered heads flanking a light vertical trim on a dark coat."""
+    import detect6
+    h,w=a.shape[:2]
+    if w<1500:return set()
+    image=Image.fromarray(a)
+    points=[(x,y,r) for x,y,r in detect6.candidates(image)
+            if abs(x-w/2)<.081*w and .30*h<y<.94*h]
+    if len(points)!=3:return set()
+    points.sort(key=lambda p:p[1])
+    (x,y,r),(u,v,s),(l,t,b)=points
+    if (min(v,t)<.72*h or abs(v-t)>.025*h or abs(l-u)<.07*w
+        or (l-w/2)*(u-w/2)>=0 or v-y<.15*h or max(r,s,b)>1.3*min(r,s,b)
+        or min(abs(x-u),abs(x-l))<.006*w):return set()
+    # Do not treat a button row or a single isolated pearl as equipment.
+    for px,py,d in points:
+        if detect6.score(image,px,py,d)<.85:return set()
+        local=a[py-3*d:py+3*d,px-3*d:px+3*d]
+        if local[:,:,3].min()<220 or np.percentile(local[:,:,:3],90)>68:return set()
+    for row in (y,(t+v)//2):
+        strip=a[row-8:row+8,min(l,u)+2*b:max(l,u)-2*b]
+        if np.count_nonzero((strip[:,:,0]>165)&(strip[:,:,3]>190))<16*.012*w:return set()
+    return {(px,py) for px,py,_ in points}
+
+def pearls(a,confirmed=()):
     h,w=a.shape[:2]
     scale=w/3333
     g=cv.cvtColor(a,cv.COLOR_RGBA2GRAY)
@@ -21,7 +45,8 @@ def pearls(a):
             yy,xx=np.mgrid[-2*r:2*r+1,-2*r:2*r+1]
             dist=np.hypot(xx,yy)
             if patch[:,:,3][dist>r].min()<180 or patch[2*r,2*r,3]<60:continue
-            if abs(X-w/2)<.081*w and patch[2*r,2*r,3]>190:continue
+            if abs(X-w/2)<.081*w and patch[2*r,2*r,3]>190:
+                if not any(abs(X-px)<=2 and abs(Y-py)<=2 for px,py in confirmed):continue
             ring=patch[:,:,:3][(dist>r)&(dist<1.7*r)]
             core=patch[:,:,:3][dist<.35*r]
             if core.mean()-ring.mean()<32 or np.ptp(core.mean(0))>61 or ring.std(0).mean()>32:continue
@@ -39,7 +64,8 @@ def pearls(a):
                 mix=np.clip((1.13*r-dist)/(.34*r),0,1)[:,:,None]
                 before=patch.copy()
                 patch[:,:,:3]=np.rint(patch[:,:,:3]*(1-mix)+best[1][:,:,:3]*mix)
-                patch[:,:,3]=np.rint(before[:,:,3]*(1-mix[:,:,0])+best[1][:,:,3]*mix[:,:,0])
+                if abs(X-w/2)>=.081*w or before[2*r,2*r,3]<=190:
+                    patch[:,:,3]=np.rint(before[:,:,3]*(1-mix[:,:,0])+best[1][:,:,3]*mix[:,:,0])
                 if patch[dist<.35*r,:3].mean()-ring.mean()>25:
                     patch[:]=before
                     continue
@@ -91,7 +117,7 @@ def collar(a,src):
     zone[:,:,:3]=np.rint(zone[:,:,:3]*(1-mix[:,:,None])+raw*mix[:,:,None])
     return True
 
-def finish(im,src,kind,pins):
+def finish(im,src,kind,pins,front=False):
     a=np.array(im)
     notes=''
     if kind=='long':
@@ -103,7 +129,8 @@ def finish(im,src,kind,pins):
         a=candidate
         notes+=' · 배경 장비 제거 후 재검사'
     if pins:
-        n=pearls(a)
+        confirmed=trim_pins(a) if front and kind=='long' else ()
+        n=pearls(a,confirmed)
         if n:notes+=f' · 원형 핀 {n}곳 보정 확인'
     if not notes:return im,''
     out=Image.fromarray(a);out.info.update(im.info)
@@ -144,9 +171,17 @@ def waist(image,rgb,patches):
         yy=np.arange(top,B)[:,None]
         line+=np.clip(sy-cv.GaussianBlur(sy.astype('f')[None],(0,1),3*k)[0],-k,k)
         dy=np.maximum(yy-line,0)
-        texture=rgb[np.minimum(len(rgb)-1,(sy+dy+1.7*k).astype(int)),sx]
+        tex_y=np.minimum(len(rgb)-1,sy+dy+1.7*k)
+        texture=cv.remap(rgb,np.broadcast_to(sx,dy.shape).astype('f'),tex_y.astype('f'),cv.INTER_LINEAR)
+        # Keep the waistband stitching continuous across the two clip boundaries.
+        if len(patches)==2:
+            from studio import align_band
+            texture=align_band(rgb,texture,L,R,top,B,k,limit=2*k)
         mix=np.clip(np.minimum(x-L,R-1-x)/(4*k),0,1)*np.clip((B-yy-4*k)/(9*k),0,1)
         zone=out[top:B,L:R]
+        # Return to the original gathered fabric promptly below the metal jaws.
+        if len(patches)==2:
+            mix*=np.clip((B-yy-6*k)/(8*k),0,1)
         mix=np.maximum(mix,np.clip((5*k-dy)/(4*k),0,1))
         zone[:,:,:3]=np.rint(zone[:,:,:3]*(1-mix[:,:,None])+texture*mix[:,:,None])
         zone[:,:,3]=np.clip((yy-line+.5)*255,0,255)

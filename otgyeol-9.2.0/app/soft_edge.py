@@ -72,8 +72,9 @@ def waist_finish(im):
     alpha=res[:,:,3].astype('f')/255
     level=np.median((alpha>.5).argmax(0)[left:right])
     alpha=np.minimum(alpha,np.clip(y-level+1,0,1))
-    blurred=cv.GaussianBlur(alpha,(0,0),max(1,W*.014))
-    edge=np.clip((blurred-.50)*W*.028+.5,0,1)
+    sigma=max(1,W*.004)
+    blurred=cv.GaussianBlur(alpha,(0,0),sigma)
+    edge=np.clip((blurred-.50)*sigma*2.35+.5,0,1)
     res[:,:,3]=np.rint(255*np.minimum(alpha,np.where(y<target+W*.06,edge,1)))
 
 

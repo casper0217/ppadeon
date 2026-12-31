@@ -16,7 +16,8 @@ def check(seconds,shift,delta,peak=3):
         return 'top',np.ones(3)*(100+delta*i),True
     def inspect(p,log):
         return datetime(2026,1,1)+timedelta(seconds=seconds*int(p.stem)),None,''
-    with patch.object(lite,'analyze',analyze),patch.object(lite.tether_tags,'inspect',inspect):
+    with (patch.object(lite,'analyze',analyze), patch.object(lite.tether_tags,'inspect',inspect),
+          patch('landscape912.detect',return_value=None), patch('sort831.cropped',return_value=False)):
         session.add(Path('0.jpg'))
         session.add(Path('1.jpg'))
     return session.number,session.rows[-1][1],session.flags

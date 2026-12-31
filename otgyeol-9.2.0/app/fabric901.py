@@ -2,6 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 from store910 import MODELS
+from edit_timing import timed
 from PIL import Image,ImageOps
 import numpy as np
 import cv2 as cv
@@ -15,6 +16,7 @@ def model():
     opts.graph_optimization_level=ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     return ort.InferenceSession(str((MODELS/'lama_fp32.onnx')),opts,providers=['CPUExecutionProvider'])
 
+@timed('LaMa')
 def candidate(pixels,area):
     a=pixels.astype('f').transpose(2,0,1)[None]/255
     pred=model().run(None,{'image':np.ascontiguousarray(a),'mask':area.astype('f')[None,None]})[0]

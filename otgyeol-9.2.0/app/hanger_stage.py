@@ -4,6 +4,47 @@ import numpy as np
 from PIL import Image
 import studio
 
+def light_hook(image):
+    """Remove a pale central hook only above a continuous contrasting crew neck."""
+    w,h=image.size
+    k=w/1000
+    box=(round(.26*w),0,round(.74*w),round(.41*h))
+    region=np.array(image.crop(box))
+    alpha=region[:,:,3]
+    rgb=region[:,:,:3]
+    gray=cv.cvtColor(rgb,cv.COLOR_RGB2GRAY)
+    warm=rgb[:,:,0].astype('i2')-rgb[:,:,2].astype('i2')
+    cloth=(alpha>135)&((gray<130)|((warm>18)&(gray<220)))
+    kernel=np.ones((max(3,round(6*k)),max(3,round(3*k))),np.uint8)
+    solid=cv.morphologyEx(cloth.astype('uint8'),cv.MORPH_OPEN,kernel)
+    edge=solid.argmax(0)
+    x=(np.arange(len(edge))-len(edge)/2)/k
+    core=abs(x)<55
+    middle=np.median(edge[core])
+    if not .09*h<middle<.37*h or np.ptp(edge[core])>25*k:return False
+    tips=[]
+    for sign in (-1,1):
+        idx=np.flatnonzero((sign*x>72)&(sign*x<170))
+        peak=idx[edge[idx].argmin()]
+        if not 9*k<middle-edge[peak]<63*k:return False
+        tips.append(peak)
+    left,right=tips
+    if abs((x[left]+x[right])/2)>46 or abs(edge[left]-edge[right])>24*k:return False
+    if np.max(abs(np.diff(edge[left:right+1])))>9*k:return False
+    y=np.arange(len(gray))[:,None]
+    above=(y<middle-50*k)&(y>middle-148*k)
+    stem=(alpha>32)&above&(gray>165)&(abs(x)<58)
+    if np.count_nonzero(stem.any(1))<24*k:return False
+    if np.count_nonzero((alpha>140)&above&(y<min(edge[left],edge[right])-25*k)&(abs(x)>70))>80*k*k:return False
+    # Keep the source transition at the seam. No colour or geometry edits.
+    cutoff=cv.GaussianBlur(edge.astype('f')[None],(0,1),max(1,k*.65))[0]
+    zone=(abs(x)<197)&(y<cutoff+2*k)
+    if np.count_nonzero(zone&(gray<140)&(alpha>140)&(y<cutoff-4*k))>30*k*k:return False
+    feather=np.uint8(np.clip((y-cutoff)/max(1,k*.75)+.75,0,1)*255)
+    alpha[zone]=np.minimum(alpha[zone],feather[zone])
+    image.paste(Image.fromarray(region),box)
+    return True
+
 def collar(pic,a):
     # Look for a rail crossing the air gap above a dark round collar.
     l,t,w,h=cv.boundingRect(a)
@@ -70,6 +111,9 @@ def prepare(im,kind):
     stop=round(end*w/W)
     zone=work[:stop]
     mask=cv.resize(a[:end].astype('f'),(w,stop),interpolation=cv.INTER_LINEAR)
+    import hanger_ai
+    if kind=='bottom':
+        message+=hanger_ai.clips(work,patches,a)
     if kind!='bottom':
         # Only clone the narrow neutral wire, never the centre label.
         top=np.argmax(a,0)
@@ -89,6 +133,12 @@ def prepare(im,kind):
             donor=zone[round(24*w/W):len(yy)+round(24*w/W),x0:x1].copy()
             if not target.any() or np.percentile(donor[target],95)>92:return im,''
             block[target]=donor[target]
+            if hanger_ai.enabled():
+                # Include neighbouring fabric on either side of the wire.
+                left=max(0,x0-144);right=min(w,x1+144)
+                repair=np.zeros((len(zone),right-left),np.uint8)
+                repair[:len(yy),x0-left:x1-left]=target&(yy>base+3)&(mask[:len(yy),x0:x1]>.95)
+                message+=hanger_ai.restore(zone[:,left:right],repair,'뒷목')
     outside=mask<.5
     if kind=='vest':
         # Remove lateral loops without flattening the armhole edging.
@@ -113,3 +163,4 @@ def tail(im):
     if yy.min()<bot-.115*(bot-t) or abs(xx.mean()-(l+r)/2)>.165*(r-l):return im,''
     if np.max(lost.sum(0))>.045*(bot-t):return im,''
     return trial,' · 앞판 경계 대조 후 뒷밑단 정리'
+

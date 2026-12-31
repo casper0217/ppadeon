@@ -14,27 +14,95 @@ def key(p):
     if match:return match[0].lower()
     return re.sub(r'[_ -]*(원본|수정본?|편집본?|완성본?|original|edit(ed)?|final|cut)$','',p.stem.lower())
 
-def groups(paths):
-    buckets={}
-    for p in map(Path,paths):
-        if p.is_dir():
-            for f in p.rglob('*'):
-                if f.is_file() and f.suffix.lower() in FORMATS:
-                    buckets.setdefault(key(f),[]).append(f)
-        elif p.suffix.lower() in FORMATS:
-            buckets.setdefault(key(p),[]).append(p)
-    if len(buckets)>1 and sum(map(len,buckets.values()))<=4 and all(len(b)==1 for b in buckets.values()):
-        return [sum(buckets.values(),[])]
-    return list(buckets.values())
-
-def source_score(p,known):
-    if sha(p) in known:return 10
-    if '원본' in p.parts or '원본' in p.stem or 'original' in p.stem.lower():return 8
-    if re.search(r'(수정|편집|완성|cut|edit|final)',p.stem,re.I):return -2
-    if p.suffix.lower()=='.psd':return -1
+def role(p,known):
+    # Folder names can be inherited from a project root. Only trust the immediate parent.
+    src=bool(re.search(r'원본|original|촬영본',p.stem,re.I) or re.fullmatch(r'(촬영[ _-]*)?(원본|originals?|촬영본)',p.parent.name,re.I))
+    edit=bool(re.search(r'수정|편집|보정|완성|최종|누끼|cut|edit|final',p.stem,re.I) or re.fullmatch(r'수정본?|편집본?|보정본?|완성본?|최종본?|누끼|cut|edits?|final',p.parent.name,re.I))
     with Image.open(p) as im:
-        if 'A' in im.getbands():return 0
-        return 5 if im.getexif().get(272) else 2
+        if im.width*im.height>65000000 or min(im.size)<240:
+            raise ValueError('해상도 범위 밖')
+        alpha='A' in im.getbands() and im.getchannel('A').getextrema()[0]<240
+        camera=bool(im.getexif().get(272))
+    edit=edit or alpha or p.suffix.lower()=='.psd'
+    if known and sha(p) in known:src=True
+    if src and edit:return None
+    if edit:return 'edit'
+    if src or camera:return 'src'
+    return None
+
+def features(p):
+    with Image.open(p) as im:
+        im.draft('RGB',(640,640))
+        im.thumbnail((1000,1000))
+        pic=ImageOps.exif_transpose(im).convert('RGBA')
+    rgb=Image.new('RGB',pic.size,'white')
+    rgb.paste(pic,mask=pic.getchannel('A'))
+    gray=np.array(rgb.convert('L'))
+    h,w=gray.shape
+    mask=np.zeros_like(gray)
+    mask[h//10:h-h//10,w//7:w-w//7]=255
+    points,desc=cv.SIFT_create(nfeatures=900,contrastThreshold=.012).detectAndCompute(gray,mask)
+    if desc is None or len(points)<12:raise ValueError('비교할 세부 특징 부족')
+    return np.float32([pt.pt for pt in points]),desc,np.float32([w,h])
+
+def evidence(src,target):
+    a,d,wh=src
+    b,e,_=target
+    pairs=cv.BFMatcher().knnMatch(e,d,k=2)
+    good=[x for x,y in pairs if x.distance<.73*y.distance]
+    if len(good)<6:return 0
+    u=np.float32([a[x.trainIdx] for x in good])
+    v=np.float32([b[x.queryIdx] for x in good])
+    mat,mask=cv.estimateAffinePartial2D(u,v,ransacReprojThreshold=7)
+    if mat is None or not .5<mat[0,0]<2 or abs(mat[1,0])>.25:return 0
+    hits=u[mask.ravel()!=0]
+    # Repeated keypoints at one button or neck label are not independent evidence.
+    cells=np.unique(np.floor(hits/wh*40),axis=0)
+    if len(hits)<len(good)*.45 or len(cells)<5:return 0
+    span=np.ptp(hits,axis=0)/wh
+    if span[0]<.15 or span[1]<.20:return 0
+    return len(cells)
+
+def groups(paths,known=None,skip=None):
+    known=known or {}
+    if skip is None:skip=lambda p,reason:None
+    files=set()
+    for p in map(Path,paths):
+        for f in (p.rglob('*') if p.is_dir() else [p]):
+            if f.suffix.lower() in FORMATS and f.is_file():files.add(f.resolve())
+    sources={}
+    edits=[]
+    for p in sorted(files):
+        try:
+            kind=role(p,known)
+            if kind=='src':sources[p]=features(p)
+            elif kind=='edit':edits.append(p)
+            else:skip(p,'원본과 편집본 구분 불명확')
+        except Exception as exc:skip(p,str(exc))
+    matches={}
+    for p in edits:
+        try:
+            if not sources:raise ValueError('확실한 촬영 원본 없음')
+            feat=features(p)
+            ranks=sorted(((evidence(f,feat),s) for s,f in sources.items()),reverse=True)
+            score,src=ranks[0]
+            same=key(src)==key(p)
+            if score<(10 if same else 18):raise ValueError('동일 컷 근거 부족')
+            if len(ranks)>1 and ranks[1][0]*2>=score:raise ValueError('유사 원본 경합')
+            if not same and (any(key(s)==key(p) for s in sources) or
+                             all(re.search(r'\d{6}x\d{6}_\d+',x.stem,re.I) for x in (p,src))):
+                raise ValueError('파일명과 이미지 일치 정보 충돌')
+            matches.setdefault(src,[]).append(p)
+        except Exception as exc:skip(p,str(exc))
+    for src in sources:
+        targets=matches.get(src,[])
+        if not targets:
+            skip(src,'연결된 편집본 없음')
+        elif len(targets)>3 or len({t.suffix.lower() for t in targets})!=len(targets):
+            for f in [src]+targets:skip(f,'한 원본에 편집본 후보 중복')
+        else:yield [src]+targets
+
+
 
 def render(p):
     with Image.open(p) as raw:
@@ -107,9 +175,8 @@ def changes(base,edited,transparent):
 
 def analyze(home,files,known):
     if not 2<=len(files)<=4:raise ValueError('원본과 편집본 1~3개를 한 세트로 등록하세요')
-    scores=sorted([(source_score(p,known),p) for p in files],reverse=True)
-    if scores[0][0]==scores[1][0]:raise ValueError('촬영 파일 이름 끝에 _원본 표시 필요')
-    src=scores[0][1]
+    # groups() has already identified and validated the source.
+    src=files[0]
     digest=sha(src)
     folder=home/'sets'/digest
     previous=known.get(digest)
@@ -128,7 +195,7 @@ def analyze(home,files,known):
         group=digest
         base,_=lite.extract(src)
     options=[]
-    for _,p in scores[1:]:
+    for p in files[1:]:
         image,transparent=render(p)
         target=align(base,image)
         if np.mean(np.asarray(target.getchannel('A'))>128)<.025:raise ValueError('제품 영역 부족')
@@ -169,14 +236,21 @@ def ingest(home,rows,paths):
     known={r['sourceHash']:r for r in rows.values() if r.get('deferred') or Path(r['base']).exists()}
     history=personal67.read(home/'recent.json',[])
     accepted=0
-    for files in groups(paths):
+    excluded=[]
+    changed=set()
+    def skip(p,reason):
+        excluded.append(p.name+' · 학습 제외 · '+reason[:130])
+    for files in groups(paths,known,skip):
         try:
             record=analyze(home,files,known)
             records[record['sourceHash']]=record
+            changed.update(personal67.category(record['name'])+'/'+mode for mode in record['modes'])
             accepted+=1
             history.insert(0,record['name']+' · 분석 완료 · '+', '.join(record['modes']))
         except Exception as exc:
-            history.insert(0,files[0].name+' · 확인 필요 · '+str(exc)[:130])
+            for p in files:skip(p,str(exc))
+    history=history[:accepted]+excluded+history[accepted:]
+    dump(home/'last_skipped.json',excluded)
     dump(home/'recent.json',history[:100])
     if accepted:
         dump(home/'sets.json',records)
@@ -184,9 +258,9 @@ def ingest(home,rows,paths):
         personal67.train(home,approved)
         catalog=personal67.read(home/'catalog.json',{})
         for key,profile in catalog.items():
-            if profile['passed'] and any(key==personal67.category(r['name'])+'/'+mode for r in records.values() for mode in r['modes']):
+            if profile['passed'] and key in changed:
                 personal67.manage(home,'enable',key)
-    return summary(home)
+    return f'이번 등록 {accepted}세트 · 학습 제외 {len(excluded)}개 파일\n'+summary(home)
 
 def summary(home):
     records=personal67.read(home/'sets.json',{})

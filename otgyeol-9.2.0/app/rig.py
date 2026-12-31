@@ -2,6 +2,73 @@ import learn30
 import numpy as np,cv2 as cv
 from PIL import Image
 
+def facing_patch(raw,alpha,w):
+    """Find a continuous cream binding touching both sides of a dark back."""
+    h,n=alpha.shape
+    col=np.arange(n)
+    row=np.arange(h)[:,None]
+    gray=cv.cvtColor(raw,cv.COLOR_RGB2GRAY)
+    edge=(alpha>175).argmax(0)
+    red,g,blue=raw.astype('i2').transpose(2,0,1)
+    warm=(red-blue>19)&(red-blue<64)&(red>180)&(g>154)&(blue>125)
+    band=warm&(row>edge-.033*w)&(row<=edge+.006*w)
+    kernel=cv.getStructuringElement(cv.MORPH_ELLIPSE,(max(3,round(w*.003)|1),5))
+    band=cv.morphologyEx(np.uint8(band),cv.MORPH_OPEN,kernel)
+    _,lab,stats,_=cv.connectedComponentsWithStats(band)
+    pieces=[j for j,(x,y,b,c,a) in enumerate(stats[1:],1)
+            if .13*w<b<.28*w and abs(x+b/2-n/2)<.035*w and a>.0015*w*w]
+    if len(pieces)!=1:return
+    part=lab==pieces[0]
+    top=part.argmax(0)
+    end=h-1-part[::-1].argmax(0)
+    valid=part.any(0)&(abs(end-edge)<.009*w)&(top>5)&(edge+.012*w<h)
+    idx=np.flatnonzero(valid)
+    if len(idx)<.13*w or np.max(np.diff(idx))>.006*w:return
+    core=idx[abs(idx-n/2)<.05*w]
+    if len(core)<.093*w or not .008*w<np.median(edge[core]-top[core])<.028*w:return
+    if np.median(gray[edge[core]+round(.01*w),core])>128:return
+    if np.median(gray[top[core]-5,core])<220:return
+    # Follow the actual facing. Neutral wire above the seam is excluded.
+    line=cv.GaussianBlur(np.interp(col,idx,top[idx]).astype('f')[None],(0,1),max(1,w*.001))[0]
+    rim=np.clip((row-line+1)*127,0,255).astype('uint8')
+    keep=(col>=idx[0])&(col<=idx[-1])&(row<=end+2)&(rim>0)
+    if not keep.any() or np.mean(warm[keep])<.86:return
+    # Taper to the two real shoulder peaks, including pale fabric that
+    # becomes almost indistinguishable from the studio backdrop at the ends.
+    base=np.argmax((gray<140)&(row>=edge-.006*w),axis=0)
+    base=cv.GaussianBlur(base.astype('f')[None],(0,1),w*.002)[0]
+    ends=[]
+    for sign,bound in ((-1,idx[0]),(1,idx[-1])):
+        near=np.flatnonzero((abs(col-bound)<.033*w)&(abs(base-edge)<.006*w))
+        if not len(near):return
+        peak=near[np.argmin(base[near])]
+        anchor=peak-sign*max(round(.017*w),sign*(peak-bound)+round(.009*w))
+        if not 0<=anchor<n or sign*(peak-anchor)<4:return
+        side=np.arange(anchor,peak+sign,sign)
+        line[side]=np.linspace(line[anchor],base[peak],len(side))
+        ends.append(peak)
+    line[ends[0]:ends[1]+1]=cv.GaussianBlur(line[None,ends[0]:ends[1]+1],(0,1),w*.0015,borderType=cv.BORDER_REPLICATE)[0]
+    rim=np.clip((row-line+1)*127,0,255).astype('uint8')
+    keep=(col>=ends[0])&(col<=ends[1])&(row<=edge+4)&(rim>0)
+    return keep,rim
+
+def rear_facing(image,mask,source):
+    w,h=image.size
+    if w<1500:return False
+    l=round(.32*w)
+    box=(l,0,w-l,round(.24*h))
+    alpha=np.array(mask.crop(box))
+    raw=source[:box[3],l:w-l]
+    found=facing_patch(raw,alpha,w)
+    if found is None:return False
+    keep,rim=found
+    out=np.array(image.crop(box))
+    out[keep]=raw[keep]
+    alpha[keep]=np.maximum(alpha[keep],rim[keep])
+    image.paste(Image.fromarray(out),box)
+    mask.paste(Image.fromarray(alpha),box)
+    return True
+
 def clean(image,mask):
     w,h=image.size
     if w<1000 or not .6<w/h<.75:return image,mask,''
@@ -182,6 +249,8 @@ def clean(image,mask):
                 roi[repair>0]=restored[repair>0]
         inner=(holes>0)&(yy>y+2)&(yy<y+.026*h)&(roi.max(2)<125)
         if not pale:top[inner]=255
+        import hanger_ai
+        note+=hanger_ai.restore(roi,(holes>0)&(top>240)&(yy>y+3),'목선')
         image=image.copy()
         image.paste(Image.fromarray(roi),(l,0))
     if pale:

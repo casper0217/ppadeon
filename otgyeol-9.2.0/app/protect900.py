@@ -73,6 +73,9 @@ def neck(im,raw,box,rec):
         a=int(ix[0]);b=int(ix[-1])
         if np.median(g[((y>=gap)&(y<low)&ok)])<90:continue
         # Validate rod using a separate SAM 2 prompt on the source crop.
+        if getattr(local_ai,'skip_rod_sam',False):
+            rec['warnings'].append('최소형 · 목선 장비 원본 대조 필요')
+            continue
         seed=int(ix[len(ix)//2]);sy=int((gap[seed]+low[seed])//2)
         wire=((g>73)&(g<202)&(np.ptp(photo[:,:800],2)<38))
         ref=wire&(y>sy-85)&(y<sy+55)&(x>=a-8)

@@ -1,0 +1,168 @@
+<!doctype html><html lang="ko"><meta charset="utf-8">
+<title>매무새  ·  비교 검수</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1e2022;color:#eee9df;font:14px "Malgun Gothic",sans-serif;display:flex;flex-direction:column;height:100vh}header,nav,footer,.bar{display:flex;gap:8px;align-items:center;padding:10px 16px;background:#303235;flex-wrap:wrap}header{border-bottom:1px solid #161616}b{color:#ffc181}strong{font-size:19px;letter-spacing:.06em;margin-right:10px}.fill{flex:1}button,input,textarea{font:inherit;color:inherit;background:#444649;border:1px solid #626468;border-radius:4px;padding:7px 12px}button{cursor:pointer}button:hover,button.on{background:#654731;border-color:#efaa69;color:#ffe1c3}button:disabled{opacity:.4;cursor:default}nav{background:#26282b}main{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;flex:1;min-height:260px}section{display:flex;flex-direction:column;min-width:0;background:#343537}h3{font-size:14px;margin:0;padding:9px 14px}.frame{position:relative;overflow:hidden;flex:1;touch-action:none;cursor:grab;background:#171819}.pic{position:absolute;transform-origin:0 0;background:#f9f8f5}.pic img{height:100%;width:100%;display:block;pointer-events:none}.mark{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;border:2px solid #ce7b12;box-shadow:0 0 1px #fff;cursor:help}.user{border:3px solid #f44336;border-radius:50%}.draw .frame{cursor:crosshair}.bar{background:#282a2c}.bar button{min-width:110px;padding:10px 15px}small{color:#cecbc6}input{min-width:160px;flex:1;background:#202224}dialog{max-width:85%;color:inherit;border:1px solid #777;background:#27282b}dialog::backdrop{background:#000a}pre{font:14px/1.8 "Malgun Gothic";white-space:pre-wrap}progress{accent-color:#df9052;width:100px}#info{padding:6px 16px;min-height:30px;color:#f9be83}#name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
+</style>
+<header><strong>매무새</strong><b>비교 검수</b><span class="fill"></span><span id="name"></span><span class="fill"></span><progress></progress><span id="done"></span><button id="stats">결과 공개</button><button id="export">판정 내보내기</button><button id="import">불러오기</button><input hidden type="file" id="file" accept=".json"></header>
+<nav><button id="prev">‹ 이전</button><span id="index"></span><button id="next">다음 ›</button><span class="fill"></span><button id="minus">−</button><span id="zoom"></span><button id="plus">＋</button><button id="fit">맞춤</button><button id="bg">배경 전환</button><button id="marks">검수·보정 위치</button><button id="draw">문제 표시</button><button id="undo">표시 취소</button></nav>
+<main></main><div id="info"></div>
+<div class="bar"><button data-v="A">1　A 우수</button><button data-v="B">2　B 우수</button><button data-v="tie">3　동일</button><button data-v="reject">4　모두 반려</button><input id="note" placeholder="판정 사유 또는 문제 부위"><button id="clear">판정 취소</button></div>
+<footer><label><input style="min-width:0;accent-color:#de904a" id="common" type="checkbox"> 양쪽 공통 문제</label><small>선택 후 A 또는 B에 표시하면 두 결과에 함께 기록됩니다.</small><span class="fill"></span><small id="save"></small></footer>
+<dialog><button onclick="this.parentNode.close()">닫기</button><pre></pre></dialog>
+<script type="application/json" id="data">__DATA__</script><script>
+(()=>{
+const $=s=>document.querySelector(s), D=JSON.parse($('#data').textContent),P=D.pairs,key='maemuse-'+D.id;
+let i=0,z=1,x=.5,y=.5,drag,marks=false,draw=false,bg=0,answers={};
+try{answers=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+const row=()=>answers[i]??={points:[],note:''}, text=(s,t)=>$(s).textContent=t;
+const host=window.chrome?.webview;
+let connected=false,dirty=false;
+function category(p){
+ const groups=[...new Set(p.views.map(v=>v.group?.split('_').pop()).filter(Boolean))];
+ return groups.length===1?groups[0]:'분류 대조 필요'
+}
+function summary(){
+ let table={};
+ P.forEach((p,j)=>{
+  if(!p.valid)return;
+  const cat=category(p),s=table[cat]??={count:0,common:0,max:0,min:0,tie:0,reject:0,'대기':0,times:{max:[],min:[]}};
+  s.count++;s[winner(p,j)]++;
+  if(answers[j]?.common)s.common++;
+  p.views.forEach((v,k)=>{if(Number.isFinite(v.seconds))s.times[p.order[k]].push(v.seconds)})
+ });
+ for(const s of Object.values(table)){
+  const votes=s.count-s['대기'];
+  for(const k of ['max','min']){
+   const t=s.times[k];
+   s[k+'WinPercent']=votes?+(100*s[k]/votes).toFixed(1):null;
+   s[k+'MeanSeconds']=t.length?+(t.reduce((a,b)=>a+b,0)/t.length).toFixed(2):null;
+  }
+ }
+ return table
+}
+function record(){
+ return {id:D.id,answers,updated:Date.now(),complete:P.some(p=>p.valid)&&P.every((p,j)=>!p.valid||answers[j]?.vote),
+  results:P.map((p,j)=>({name:p.name,category:category(p),order:p.order,winner:winner(p,j),common:!!answers[j]?.common})),summary:summary()}
+}
+function valid(d){
+ return d?.id===D.id&&d.answers&&typeof d.answers==='object'&&Object.entries(d.answers).every(([j,a])=>P[j]&&Array.isArray(a.points)&&a.points.every(t=>Array.isArray(t)&&t.length===3&&[0,1,2,3].includes(t[0])&&t.slice(1).every(v=>Number.isFinite(v)&&v>=0&&v<=1))&&['A','B','tie','reject',null,undefined].includes(a.vote))
+}
+function save(){
+ const d=record();
+ dirty=true;
+ try{localStorage.setItem(key,JSON.stringify(answers));localStorage.setItem(key+'-time',String(d.updated));text('#save','기기 저장 · 파일은 판정 내보내기')}catch{text('#save','자동 저장 불가 · 판정 내보내기 필요')}
+ if(connected){host.postMessage(JSON.stringify(d));text('#save','판정 저장 중…')}
+}
+const frames=['촬영 원본','결과 A','결과 B'].map((label,k)=>{
+ let el=document.createElement('section');el.innerHTML='<h3></h3><div class="frame"><div class="pic"><img draggable="false"></div></div>';
+ $('main').append(el);el.firstChild.textContent=label;
+ const f=el.lastChild,p=f.firstChild,img=p.firstChild;img.onload=layout;
+ f.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?1.25:.8,e,f)};
+ f.onpointerdown=e=>{
+ const r=p.getBoundingClientRect(),a=(e.clientX-r.left)/r.width,b=(e.clientY-r.top)/r.height;
+ if(draw){if(a>=0&&a<=1&&b>=0&&b<=1){row().points.push([k&&row().common?3:k,a,b]);save();paint()}return}
+ f.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y,r.width,r.height]};
+ f.onpointermove=e=>{if(!drag||!e.buttons)return;x=drag[2]-(e.clientX-drag[0])/drag[4];y=drag[3]-(e.clientY-drag[1])/drag[5];layout()};
+ f.onlostpointercapture=()=>drag=null;
+ return {f,p,img}
+});
+function layout(){
+ x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
+ frames.forEach(({f,p,img},k)=>{
+ const W=f.clientWidth,H=f.clientHeight,ratio=(img.naturalWidth||2)/(img.naturalHeight||3);
+ const w=Math.min(W-16,(H-16)*ratio)*z,h=w/ratio;
+ Object.assign(p.style,{width:w+'px',height:h+'px',left:(W/2-w*x)+'px',top:(H/2-h*y)+'px',background:['#fafafa','#797979','#151515'][bg]})
+ });text('#zoom',Math.round(z*100)+'%')
+}
+function scale(factor,e,f){
+ let next=Math.min(16,Math.max(1,z*factor));
+ if(e){const r=f.getBoundingClientRect(),p=f.firstChild.getBoundingClientRect();
+ x+=(e.clientX-r.left-r.width/2)/p.width*(1-z/next);y+=(e.clientY-r.top-r.height/2)/p.height*(1-z/next)}
+ z=next;if(z===1)x=y=.5;layout()
+}
+function paint(){
+ frames.forEach(({p},k)=>{
+ p.querySelectorAll('.mark').forEach(m=>m.remove());
+ function dot(a,b,user,label){let d=document.createElement('div');d.className='mark'+(user?' user':'');d.title=label;d.style.left=a*100+'%';d.style.top=b*100+'%';d.onmouseenter=()=>text('#info',label);p.append(d)}
+ if(k&&marks)for(let [label,[a,b]] of P[i].views[k-1].marks||[])dot(a,b,false,label);
+ for(let [j,a,b] of row().points)if(j===k||(j===3&&k))dot(a,b,true,j===3?'양쪽 공통 문제':'직접 표시')
+ });
+ text('#info',P[i].valid?(marks?'주황색은 검수·보정 후보, 빨간색은 직접 표시입니다. 위치에 마우스를 올려 설명을 보세요.':'사진마다 A와 B의 배치를 무작위로 정했습니다.'):'짝이 없거나 원본 검증 실패 · 집계 제외')
+}
+function status(){
+ const n=P.filter((p,j)=>p.valid&&answers[j]?.vote).length,m=P.filter(p=>p.valid).length;
+ $('progress').max=m||1;$('progress').value=n;text('#done',n+' / '+m+'장 판정');
+ $('#stats').disabled=n<m;
+ document.querySelectorAll('[data-v]').forEach(btn=>{btn.disabled=!P[i].valid;btn.classList.toggle('on',btn.dataset.v===row().vote)})
+}
+function show(j){
+ i=Math.min(P.length-1,Math.max(0,j));let p=P[i];text('#index',(i+1)+' / '+P.length);text('#name',p.name);
+ $('#note').value=row().note||'';$('#common').checked=!!row().common;$('#prev').disabled=!i;$('#next').disabled=i===P.length-1;
+ frames.forEach(({img},k)=>{const src=k?p.views[k-1].src:p.source;img.alt='결과 없음';if(src)img.src=src;else img.removeAttribute('src')});
+ z=1;x=y=.5;layout();paint();status()
+}
+$('#note').oninput=e=>{row().note=e.target.value;save()};
+$('#common').onchange=e=>{
+ if(!e.target.checked&&row().points.some(t=>t[0]===3)){
+  if(!confirm('이 사진의 양쪽 공통 표시를 해제할까요?')){e.target.checked=true;return}
+  row().points=row().points.filter(t=>t[0]!==3)
+ }
+ row().common=e.target.checked;save();paint()
+};
+function vote(v){if(!P[i].valid)return;row().vote=v;save();status()}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vote(b.dataset.v));
+$('#clear').onclick=()=>vote(null);$('#next').onclick=()=>show(i+1);$('#prev').onclick=()=>show(i-1);
+$('#plus').onclick=()=>scale(1.5);$('#minus').onclick=()=>scale(1/1.5);$('#fit').onclick=()=>scale(0);
+$('#bg').onclick=()=>{bg=(bg+1)%3;layout()};
+$('#undo').onclick=()=>{row().points.pop();save();paint()};
+$('#draw').onclick=e=>{draw=!draw;e.target.classList.toggle('on',draw);document.body.classList.toggle('draw',draw)};
+$('#marks').onclick=e=>{marks=!marks;e.target.classList.toggle('on',marks);paint()};
+document.onkeydown=e=>{if(e.target.tagName==='INPUT'||$('dialog').open)return;if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1);if(/^[1-4]$/.test(e.key))vote(['A','B','tie','reject'][+e.key-1])};
+function winner(p,j){let v=answers[j]?.vote;return !p.valid?'제외':v==='A'||v==='B'?p.order[v==='A'?0:1]:v||'대기'}
+const title={max:'최대형',min:'최소형',tie:'동일',reject:'모두 반려'};
+$('#stats').onclick=()=>{
+ let lines=Object.keys(title).map(k=>title[k]+' '+P.filter((p,j)=>winner(p,j)===k).length+'장');
+ lines.push('\n품목별 승률과 평균 편집 시간 · 동일과 모두 반려 포함, 비교 불가 제외');
+ for(const [cat,s] of Object.entries(summary()))lines.push(cat+' '+s.count+'장   최대형 '+s.maxWinPercent+'% / '+(s.maxMeanSeconds??'–')+'초   최소형 '+s.minWinPercent+'% / '+(s.minMeanSeconds??'–')+'초   동일 '+s.tie+'   모두 반려 '+s.reject+'   공통 문제 '+s.common);
+ for(let k of ['max','min']){
+ const s=D.stats[k];lines.push('\n'+title[k]+'   전체 '+s.wall+'초   평균 편집 '+(s.mean??'–')+'초   최대 메모리 '+s.peak+' MiB   저장 '+(s.saved||0)+'장');
+ lines.push('편집 중앙값 '+(s.median??'–')+'초   상위 95% 지점 '+(s.p95??'–')+'초   ·   분류와 시작 시간은 전체에 포함');
+ if(s.code)lines.push('작업 오류 '+s.code);
+ for(let [m,t] of Object.entries(s.models))lines.push(m+'   '+t.count+'회   '+t.seconds+'초 '+[...new Set(t.errors)].map(reason).join(' · '));
+ for(const [m,r] of Object.entries(s.unused||{}))lines.push(m+'   미사용 · '+r)
+ }
+ P.forEach((p,j)=>{
+  const a=answers[j]||{};
+  lines.push('\n'+p.name+'   '+(title[winner(p,j)]||'제외')+(a.common?' · 양쪽 공통 문제':'')+'   '+(a.note||''));
+  p.views.forEach((v,k)=>{
+   lines.push('AB'[k]+'  '+title[p.order[k]]+'  '+[v.group,v.role,v.grade,v.route?.route,v.route?.warning,v.seconds&&v.seconds+'초'].filter(Boolean).join(' · '));
+   for(const e of v.events||[])if(e.state!=='ok')lines.push('   '+e.model+' · '+reason(e.state))
+  })
+ });
+ text('pre',lines.join('\n'));$('dialog').showModal()
+};
+$('#export').onclick=()=>{
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(record(),null,2)],{type:'application/json'}));a.download='매무새_판정_'+D.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+};
+$('#import').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{try{let d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw Error();if(confirm('이 작업의 판정을 파일 내용으로 교체할까요?')){answers=d.answers;save();show(i)}}catch{alert('이 작업의 판정 파일인지 확인하세요.')}e.target.value=''};
+function reason(r){return ({memory:'메모리 부족',unavailable:'모델 또는 로컬 서비스 연결 실패'})[r]||('실행 오류 · '+r)}
+window.onresize=layout;show(0)
+if(host){
+ host.addEventListener('message',e=>{
+  if(e.data==='saved'){text('#save',record().complete?'판정 완료 · 비교판정.json 저장됨':'비교판정.json 저장됨');return}
+  if(e.data==='error'){text('#save','파일 저장 실패 · 판정 내보내기 필요');return}
+  if(!e.data.startsWith('load:'))return;
+  try{
+   const d=e.data.length>5?JSON.parse(e.data.slice(5)):null;
+   if(d&&!valid(d))throw Error();
+   let localTime=0;try{localTime=Number(localStorage.getItem(key+'-time'))}catch{}
+   connected=true;
+   if(!dirty&&d&&localTime<=(d.updated||0)){answers=d.answers;show(i);text('#save','비교판정.json 복원됨')}
+   else if(dirty||Object.values(answers).some(a=>a.vote||a.note||a.common||a.points.length))save()
+  }catch{connected=false;text('#save','기존 판정 확인 필요 · 자동 덮어쓰기 중지')}
+ });
+ host.postMessage('read')
+}
+})();
+</script></html>

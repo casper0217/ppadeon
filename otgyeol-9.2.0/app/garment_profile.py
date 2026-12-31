@@ -185,6 +185,8 @@ def review(item,im):
         thumb=np.asarray(im.convert('RGBA').resize(SIZE,Image.Resampling.LANCZOS))
         g=describe(thumb[:,:,:3],(thumb[:,:,3]>127).astype('uint8'))
         warnings=compare(rec['source'],g)
+        if rec.get('kind') in ('top','vest','long'):
+            warnings=[m for m in warnings if m!='바짓단 사이 분리 확인']
         rec['output']=g
         if rec.get('kind')=='bottom' and rec['source']['cord'] and not g['cord']:
             warnings.append('허리끈 후보 보존 확인')
@@ -235,3 +237,4 @@ def report(root,items):
                     i['checks'].get('원본 대조','미실시'),clean(' / '.join(filter(None,[flag]+alerts))),candidates,
                     details.get('attempts',''),' / '.join(details.get('events',[])),details.get('status','미실시')])
     qa.atomic(root/'의류분석.csv','\ufeff'+text.getvalue())
+

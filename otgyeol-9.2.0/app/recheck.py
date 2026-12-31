@@ -119,7 +119,7 @@ def gallery(root,items):
         def url(p):return quote(p.resolve().relative_to(root.resolve()).as_posix())
         page.append('<article><h3>'+escape(i['row'][0]+' · '+src.name+' · '+i['row'][2])+'</h3><main>')
         paths=[('촬영 원본',src)]
-        jpg=i.get('outputs',{}).get('jpg',{}).get('path')
+        jpg=i.get('outputs',{}).get('png',{}).get('path') or i.get('outputs',{}).get('jpg',{}).get('path')
         if jpg:paths.append(('최종 편집',inside(root,jpg)))
         paths.append(('검수 위치',root/'검수표시'/src.parent.parent.name/(src.stem+'.jpg')))
         for label,p in paths:

@@ -253,6 +253,8 @@ def front_repair(im,source,box,rec,k):
         start=int(np.ceil(boundary[col]))
         if gray[start,col]>155:
             patch[start:start+round(k*2),col]=patch[start+round(k*2),col]
+    import hanger_ai
+    detail=hanger_ai.restore(patch,repair_area&inside,'앞목')
     cut[repair_area,:3]=patch[repair_area]
     alpha[repair_area]=255
     alpha[(~inside)&strip]=0
@@ -270,6 +272,7 @@ def front_repair(im,source,box,rec,k):
     if y>box[1]:
         out.paste((0,0,0,0),(x+round((mid-40)*k),box[1],x+round((mid+40)*k),y))
     rec.update(box=list(box),attempts=1,events=['양쪽 철사 추적 및 목선 보존'],warnings=['목선 복원부 확인'])
+    if detail:rec['events'].append(detail.strip(' ·'))
     return out,rec
 
 def clean_above(image,item,src=None):

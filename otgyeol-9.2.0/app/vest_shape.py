@@ -10,6 +10,81 @@ def ease(v):
     v=np.clip(v,0,1)
     return v*v*(3-2*v)
 
+def neck_join(im):
+    """Fit a shared shallow back neck only between matching dark ribbed shoulders."""
+    if im.mode!='RGBA' or im.width>=32767:return im
+    box=im.getchannel('A').point(lambda p:255 if p>127 else 0).getbbox()
+    if not box:return im
+    l,t,r,b=box
+    w,h=r-l,b-t
+    if w<360 or not .45<w/h<.97:return im
+    pad=round(.018*w)
+    if t<pad:return im
+    roi=(l,t-pad,r,t+round(.13*w))
+    pixels=np.array(im.crop(roi))
+    inside=pixels[:,:,3]>127
+    edge=inside.argmax(0)
+    sm=smooth(edge,.003*w)
+    c=(w-1)*.5
+    x=np.arange(w,dtype='f')
+    peaks=[]
+    for sign in [-1,1]:
+        region=np.flatnonzero((sign*(x-c)>.125*w)&(sign*(x-c)<.285*w))
+        peaks.append(region[sm[region].argmin()])
+    a,b=peaks
+    radius=(b-a)*.5
+    level=np.median(sm[abs(x-c)<.035*w])
+    high=(sm[a]+sm[b])*.5
+    depth=level-high
+    if not (.15*w<radius<.26*w and .015*w<depth<.064*w and
+            abs(a+b-2*c)<.026*w and abs(sm[a]-sm[b])<.01*w):return im
+    u=np.abs(x-c)-radius
+    cols=np.where(u<.055*w)[0]
+    if not inside[:,cols].any(0).all() or np.max(abs(sm[cols]-sm[::-1][cols]))>.025*w:return im
+    if np.percentile(pixels[edge[cols]+round(.009*w),cols,:3],90)>110:return im
+    # Follow the original centre, easing out the abrupt steps under the removed rail.
+    shoulder=(sm+sm[::-1])*.5
+    target=high+depth*(1-np.clip(1+u/radius,0,1)**4)
+    target=smooth(np.where(u<0,target,shoulder),.005*w)
+    ix=np.arange(w)
+    sub=edge.astype('f')
+    for j in range(-2,3):
+        sub+=(float(j>=0)-pixels[np.clip(edge+j,0,len(pixels)-1),ix,3]/255.)
+    # Retain the knit grain outside the two rail junctions.
+    observed=sm+(sub-sm)*ease((.06*w-abs(u))/(.03*w))
+    shift=(observed-target)*ease((.055*w-u)/(.04*w))*ease((abs(x-c)/radius-.27)/.32)
+    if abs(shift).max()>.018*w:return im
+    y=np.arange(len(pixels),dtype='f')[:,None]
+    # Smooth the displacement field, never the knit. Sharp alpha steps otherwise
+    # propagate into the rows of stitches underneath the rail.
+    field=smooth(shift,.006*w)
+    dy=field*ease((sm+.078*w-y)/(.074*w))
+    if np.min(np.diff(dy,axis=0))<-.4:return im
+    # Remap premultiplied color and alpha together to avoid a bright fringe.
+    f=pixels.astype('f')
+    f[:,:,:3]*=f[:,:,3:]/255
+    warped=cv.remap(f,np.broadcast_to(x,dy.shape),(y+dy).astype('f'),cv.INTER_LINEAR)
+    warped[:,:,:3]*=255/np.maximum(warped[:,:,3:],1)
+    # Sample past the old translucent rim to avoid stretching a wire-colored
+    # pixel vertically. Reflect the local knit within the short missing strip.
+    rim=(abs(u)<.029*w)&(abs(y-target)<.021*w)
+    coverage=np.clip(y-target+1,0,1)
+    inset=max(4,round(w*.008))
+    dist=y+dy-edge
+    iy,ix2=np.where(rim&(coverage>0)&(dist<inset))
+    sy=edge[ix2]+inset+np.rint(abs(dist[iy,ix2]-inset)).astype(int)
+    if np.any(sy>=len(pixels)) or not inside[sy,ix2].all():return im
+    mix=ease((.029*w-abs(u))/(.012*w))
+    donor=pixels[sy,ix2,:3].astype('f')
+    opacity=mix[ix2,None]
+    warped[iy,ix2,:3]+=opacity*(donor-warped[iy,ix2,:3])
+    warped[:,:,3][rim]=(warped[:,:,3]*(1-mix)+255*coverage*mix)[rim]
+    change=(abs(dy)>.015)|rim
+    pixels[change]=np.clip(np.rint(warped[change]),0,255).astype('uint8')
+    result=im.copy()
+    result.paste(Image.fromarray(pixels),roi)
+    return result
+
 def refine(im):
     if im is None or im.mode!='RGBA':return im
     alpha=im.getchannel('A')

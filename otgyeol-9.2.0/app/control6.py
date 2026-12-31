@@ -7,7 +7,7 @@ def folder(root,src):
  return root/'편집기록'/src.parent.parent.name/src.stem
 
 def exportcheck(p,im,ext):
- if ext=='png':
+ if ext in ('png','preview'):
   with Image.open(p) as a:
    if a.mode!='RGBA' or any(ImageChops.difference(a.getchannel(c),im.getchannel(c)).getbbox() for c in 'RGBA'):raise ValueError('PNG 픽셀 차이')
  elif ext=='psd':
@@ -84,6 +84,60 @@ def merge(i,reasons):
   if reason not in result:result.append(reason)
  return result
 
+def verified_history(i):
+ rec=i.get('aligned_check') or {}
+ out=i.get('outputs',{})
+ meta=out.get('png') or out.get('preview') or {}
+ pin=i.get('pin_review') or {}
+ checks=i.get('checks',{})
+ return (rec.get('verified') and rec.get('sha256') and rec['sha256']==meta.get('sha256')==pin.get('digest')
+     and meta.get('state')=='성공' and not rec.get('warnings') and not rec.get('edits')
+     and checks.get('프레임')=='통과' and checks.get('원본 대조')=='통과'
+     and i.get('detail_review',{}).get('status')=='유지'
+     and not any(i.get(k) for k in ('inspection_error','manual_change','edit_failed','partial_review','zipper_warning'))
+     and not i.get('review66',{}).get('changed'))
+
+def caution_reasons(i):
+ from review9 import evidence
+ audit=evidence(i)
+ reasons=list(i.get('aligned_check',{}).get('advice',[]))
+ reasons.extend(i.get('inspection8',{}).get('advice',[]))
+ verified=verified_history(i) or bool(audit)
+ if verified:
+  reasons=[r for r in reasons if not r.startswith(('원본에서도 같은 직선','원본 소매와 대조했을 때 바깥으로 이어지는 뚜렷한 원단 손실은 없었습니다.','고리 제거 후 목 중앙에 솟은 철사 형태가 없습니다.'))]
+ if audit and any('허리 중앙' in h for h in audit['history']):
+  reasons=[r for r in reasons if r!='허리 중앙은 연속적입니다. 양쪽 끝 마감을 확인하세요.']
+ events=i.get('review66',{}).get('events',[])
+ completed=bool(audit and (audit['resolved'] and len(events)==2 and events[0] in audit['resolved'][0] or events and all(re.fullmatch(r'(어깨|소매) · 좌우 평균 높이 차이 [0-9.]+ → [0-9.]+픽셀',e) for e in events)))
+ if i.get('review66',{}).get('changed') and not completed:reasons.append('검수 중 자동 보정으로 이미지가 변경됐습니다.')
+ if i['checks'].get('샘플 여백·비율')=='경고':reasons.append('여백 또는 비율이 샘플 기준과 다릅니다.')
+ pattern=audit['pattern'] if audit else (i['pin_review'].get('pattern',[]) if verified else [])
+ from reference12 import reference
+ refs=reference(i)
+ weak=sum(r.startswith('핀 근거 약함 · ') and r not in refs and r not in pattern for r in i.get('issues',[]))
+ if weak:reasons.append(f'핀 후보 {weak}곳에서 핀 머리로 볼 만한 독립된 밝은 점을 확인하지 못했습니다. 표시 위치를 확대해 보세요.')
+ reasons.extend(r for r in i.get('issues',[]) if r not in audit.get('resolved',[]) and r!='같은 제품의 다른 컷 확인' and not r.startswith('핀 근거 약함 · '))
+ parts=[p for p in i.get('note','').split(' · ') if any(k in p for k in ('복원','보정','잔상','자동 대칭','핀 후보','옷걸이 제거'))]
+ # Routine work alone is not an unresolved warning after a complete check.
+ checks=i.get('checks',{})
+ if (checks.get('프레임')=='통과' and checks.get('원본 대조')=='통과'
+     and i.get('detail_review',{}).get('status')=='유지'
+     and not i.get('inspection_error') and not i.get('manual_change')):
+  parts=[p for p in parts if not re.fullmatch(r'(?:밝은 테두리 [0-9]+픽셀 보정 확인|밝은 배경 잔상 [0-9]+픽셀 정리 확인|분리 잔상 정리|(?:8[.]2 )?경계 보정 [0-9]+픽셀|누끼 전 옷걸이 제거|자동 대칭)',p)]
+ if audit:
+  if any('목선 재검사' in h for h in audit['history']):parts=[p for p in parts if p!='목선 잔여 흰 선 재보정']
+  if any('소매 재분리' in h for h in audit['history']):parts=[p for p in parts if p not in events]
+  if any('허리 중앙' in h for h in audit['history']):
+   parts=[p for p in parts if not re.fullmatch(r'누끼 전 집게 2곳 보정|허리 밴딩 복원|끈 핀 후보 [0-9]+곳 복원 확인( [(][0-9]+,[0-9]+[)])+|허리끈 투명도 복원 [0-9]+픽셀',p)]
+ if verified and i.get('pin_review',{}).get('loop') and (not audit or audit['digest']==i['pin_review'].get('digest')):
+  parts=[p for p in parts if p not in ('밑단 지퍼 고리 복원','지퍼 손잡이 보정')]
+ if audit.get('metal'):
+  parts=[p for p in parts if p!='밑단 아래로 드러난 지퍼 금속 부분을 원본에서 복원했습니다.']
+ parts=[p for p in parts if p not in refs]
+ reasons=[r for r in reasons if r not in refs]
+ if parts:reasons.append('관련 편집 기록 · '+' · '.join(parts))
+ return list(dict.fromkeys(reasons))
+
 def decision(i,missing):
  row=i['row']
  if row[3]=='분류만':return '검사 미실시',[]
@@ -100,11 +154,11 @@ def decision(i,missing):
  info={'사선·비대칭 구도 확인','같은 제품의 다른 컷 확인','복원부 확대 확인','원단 복원 위치 확인','목 안쪽 옷걸이·라벨 확인'}
  if '집게 2곳 보정' in note:info.add('허리선·집게 경계 확인')
  if not any(k in note for k in ('오류','보류','반전 복원','원단 합성')):info.add('원단 복원 결과 확인')
- alerts.extend(reason for reason in issues if reason not in info)
+ from review9 import evidence
+ info.update(evidence(i).get('resolved',[]))
+ alerts.extend(reason for reason in issues if reason not in info and not reason.startswith('핀 근거 약함 · '))
  if alerts:return '확인 필요',list(dict.fromkeys(alerts))
- if (i.get('review66',{}).get('changed') or i['checks'].get('샘플 여백·비율')=='경고'
-     or any(r!='같은 제품의 다른 컷 확인' for r in issues)
-     or any(k in note for k in ('복원','보정','잔상','자동 대칭','핀 후보','옷걸이 제거'))):
+ if caution_reasons(i):
   return '주의',[]
  return '정상',[]
 
@@ -112,7 +166,7 @@ def grade(i,missing):
  return decision(i,missing)[0]
 
 def gallery(root,items):
- import review66
+ import review66, review_axes
  review66.history(root,items)
  from html import escape
  from urllib.parse import quote
@@ -120,11 +174,21 @@ def gallery(root,items):
  page=['''<!doctype html><meta charset=utf-8><title>옷결 9.1.1 검수</title><style>body{margin:3%;font:16px/1.55 Malgun Gothic;background:#eef2f4;color:#16303a}article,header{background:white;padding:20px;margin-bottom:18px}header{position:sticky;top:0}main{display:flex;gap:1%}a{color:#006857;flex:1}img{width:100%;max-height:470px;object-fit:contain}button,select{font:inherit;padding:5px}strong{color:#ae4528}</style><header><b>옷결 9.1.1 · 제품 검수</b>　<a href="분류검토.html">제품 분류 확인</a>　<a href="제품검수.html">확대 비교</a>　<a href="오류이력.csv">오류 이력</a>　<a href="반복오류.json">반복 오류</a>　<button onclick="save()">검토 기록 저장</button>　<input type=file onchange="load(this)"><br>위치 표시는 빨간 원이 핀 후보, 주황 상자가 원단 확인 구역입니다. 변경 지도에서 빨강은 알파 감소, 초록은 증가, 파랑은 RGB 변화입니다. 작업자 판단은 JSON 파일로 저장하고 다시 불러올 수 있습니다.</header>''']
  if (root/'원단대조.html').is_file():
   page[0]=page[0].replace('<a href="분류검토.html">','<a href="원단대조.html">원단 대조</a>　<a href="분류검토.html">')
- for i in sorted(items,key=lambda q:('처리 실패','편집 실패','확인 필요','주의','정상','검사 미실시').index(q.get('status',{}).get('검사 결과',grade(q,[])))):
+ page.append(review_axes.header(items))
+ for i in sorted(items,key=lambda q:('처리 실패','편집 실패','확인 필요','제한 검수','주의','정상','검사 미실시').index(q.get('status',{}).get('검사 결과',grade(q,[])))):
   if not i.get('source'):continue
   src=inside(root,i['source']);d=folder(root,src)
-  page.append('<article>'+('<span>API 정밀검수 · '+escape(i['api_review']['status'])+'</span>　' if i.get('api_review') else '')+'<strong>'+escape(i.get('status',{}).get('검사 결과',grade(i,[])))+'</strong> '+escape(i['row'][0]+' / '+src.name)+' <select data-key="'+escape(i['source']+i.get('outputs',{}).get('png',{}).get('sha256',''))+'"><option>대기</option><option>승인</option><option>반려</option></select><p>'+escape(' · '.join(filter(None,i.get('blocking_reasons') or [i['row'][4],*i.get('issues',[])])))+'</p><main>')
+  page.append(review_axes.card(i)+('<span>API 정밀검수 · '+escape(i['api_review']['status'])+'</span>　' if i.get('api_review') else '')+'<strong>'+escape(i.get('status',{}).get('검사 결과',grade(i,[])))+'</strong> '+escape(i['row'][0]+' / '+src.name)+' <select data-key="'+escape(i.get('review_axes',{}).get('key',i['source']))+'"><option>대기</option><option>승인</option><option>반려</option><option>보류</option></select><p>'+escape(' · '.join(filter(None,i.get('blocking_reasons') or i.get('issues',[]))))+'</p><main>')
+  if i.get('manual_change') or i.get('status',{}).get('검사 결과') in ('처리 실패','편집 실패','검사 미실시'):
+   page[-1]=page[-1].replace('<option>승인</option>','<option disabled>승인</option>')
+  out=i.get('outputs',{})
+  png=out.get('png') or out.get('jpg') or out.get('preview',{})
+  if png.get('path') and png.get('state')=='성공':
+   final=inside(root,png['path'])
+   if final.is_file():page.append(f'<a href="{url(final)}">최종 이미지<img loading="lazy" src="{url(final)}"></a>')
   api=i.get('api_review',{})
+  if api.get('local_conflict'):
+   page.append('</main><p>API 통과 · 별도 로컬 경고 '+escape(' / '.join(api['local_conflict']))+'</p><main>')
   if api.get('checks'):
    page.append('</main><details><summary>'+escape(api.get('model','')+' · 항목별 근거')+'</summary>'+''.join('<p>'+escape(title+' · '+entry['status']+' · '+entry['reason'])+'</p>' for title,entry in api['checks'].items())+'</details><main>')
   record=i.get('review66',{})
@@ -135,11 +199,11 @@ def gallery(root,items):
    if p.is_file():page.append(f'<a href="{url(p)}">{label}<img loading="lazy" src="{url(p)}"></a>')
   page.append('</main>')
   for ext,meta in i.get('outputs',{}).items():
-   if meta.get('state')=='성공':page.append(f'<a href="{url(inside(root,meta["path"]))}">{ext.upper()} 열기</a>　')
+   if ext!='preview' and meta.get('state')=='성공':page.append(f'<a href="{url(inside(root,meta["path"]))}">{ext.upper()} 열기</a>　')
   for png in sorted(d.glob('candidate*.png')):page.append(f'<a href="{url(png)}">{escape(png.stem[9:])} 후보 PNG</a>　')
   for f in sorted(d.glob('candidate*.jpg')):page.append(f'<a href="{url(f)}">보류 후보 · 왼쪽 편집 전 / 오른쪽 제안<img loading="lazy" src="{url(f)}"></a>')
   page.append('</article>')
- page.append('''<script>const rows=[...document.querySelectorAll('select')];function save(){const a=document.createElement('a');a.download='review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.fromEntries(rows.map(r=>[r.dataset.key,r.value])))]));a.click()}async function load(e){const data=JSON.parse(await e.files[0].text());for(let r of rows)r.value=data[r.dataset.key]||'대기'}</script>''')
+ page.append('''<script>const rows=[...document.querySelectorAll('select')];function save(){const a=document.createElement('a');a.download='review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.fromEntries(rows.map(r=>[r.dataset.key,r.value])))]));a.click()}async function load(e){const data=JSON.parse(await e.files[0].text());let miss=0;for(let r of rows){const v=data[r.dataset.key];if(!v)miss++;r.value=(v==='승인'&&r.options[1].disabled)?'대기':['승인','반려','보류'].includes(v)?v:'대기'}if(miss)alert('기록 없음 또는 파일·기준 불일치 '+miss+'장 · 대기 유지')}</script>''')
  (root/'검수센터.html').write_text(''.join(page),encoding='utf8')
 
 def propose(root,src,im,out,label):
@@ -199,4 +263,4 @@ def cross(root,items):
     pairs=cv.BFMatcher(cv.NORM_HAMMING,crossCheck=True).match(feats[j],feats[k])
     matches[q['row'][1]]=sum(m.distance<39 for m in pairs)
    i['cross_matches']=matches
-   if matches and max(matches.values())<5:i['issues'].append('동일 제품 공통 특징 부족 · 분류 검토')
+   if matches and max(matches.values())<5:i.setdefault('group_alerts',[]).append('동일 제품 공통 특징 부족 · 분류 검토')

@@ -540,7 +540,7 @@ def mend(rgb,guide):
     src=cv.inpaint(src,mask,round(4*k),cv.INPAINT_NS)
     return Image.fromarray(src)
 
-def align_band(src,patch,x0,x1,y0,y1,k):
+def align_band(src,patch,x0,x1,y0,y1,k,limit=None):
     H,W=patch.shape[:2]
     if min(H,W)<24:return patch
     def profile(z):
@@ -554,6 +554,7 @@ def align_band(src,patch,x0,x1,y0,y1,k):
         cost=lambda j:np.mean(np.abs(target[ids]-donor[ids+j]))+.08*abs(j)
         shifts.append(min(range(-round(H*.18),round(H*.18)+1),key=cost))
     y,x=np.indices((H,W),dtype='f')
+    if limit is not None:shifts=np.clip(shifts,-limit,limit)
     dy=np.linspace(*shifts,W,dtype='f')[None,:]
     weight=np.clip(np.minimum((y/H-.10)*5,(.79-y/H)*5),0,1)
     return cv.remap(patch,x,y+dy*weight,cv.INTER_CUBIC)

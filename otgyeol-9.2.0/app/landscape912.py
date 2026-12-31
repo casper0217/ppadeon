@@ -46,7 +46,18 @@ def detect(p, threshold=155):
     if not (x>=2 and x+w<=238 and y>=14 and y+h<=346 and 125<h<320 and 90<w and .63<w/h<1.45 and n>.36*w*h):
         r=a[:,:,0].astype(float)
         hand=((r-a[:,:,2]>30)&(r>110)&(r>a[:,:,1]+8)).mean()
-        return dict(exif=ex!=1,tag=hand>.045 and (g>150).mean()>.003)
+        tag=hand>.045 and (g>150).mean()>.003
+        # Warm fabric alone often triggers the broad skin test. Look for a
+        # hand beside contrasting label detail in a close-up.
+        held=False
+        if ex in (6,8) and tag:
+            red,green,blue=a.astype(np.int16).transpose(2,0,1)
+            skin=(red>100)&(red>green+18)&(green>blue-4)&((red-green)>1.25*(green-blue))
+            if .02<skin.mean()<.45 and (g<80).mean()>.1:
+                nearby=cv.dilate(skin.astype('uint8'),np.ones((55,55),'uint8'))>0
+                ink=cv.morphologyEx(g,cv.MORPH_BLACKHAT,np.ones((7,7),'uint8'))
+                held=bool(((ink>45)&nearby&(g<120)).sum()>120 and ((g>145)&nearby).sum()>100)
+        return dict(exif=ex!=1,tag=tag,held=held)
     m=lab==j
     widths=m.sum(1)[y:y+h]
     top=np.median(widths[:h//5]);bottom=np.median(widths[-h//5:])
@@ -81,6 +92,12 @@ def handle(s,p,info,tag):
         with p.open('rb') as f,dst.open('xb') as out:shutil.copyfileobj(f,out)
         s.log('빈 옷걸이 후보 · 제품 제외 · '+p.name)
         return
+    if info.get('held') and not info.get('angle'):
+        tag=tag or '손에 든 택 후보'
+        if not s.anchor and s.waiting and all(r=='세부' for _,r in s.waiting):
+            for q,_ in s.waiting:s.flags[q]='첫 택 이전 촬영 · 별도 확인'
+            s.waiting=[(q,'확인') for q,_ in s.waiting]
+            s.finish()
     if tag:
         if s.anchor and any(role=='후면' for _,role in s.rows) and not s.waiting:
             s.finish()
@@ -108,6 +125,28 @@ def handle(s,p,info,tag):
             s.record(p,'세부')
         return
     c=info['rgb']
+    # Compare like identifiers before assigning a side. Pending labels and
+    # close-ups belong with the next garment when its code has changed.
+    if s.anchor and s.waiting:
+        prior={s.tag_codes[q] for q,_ in s.rows if q in s.tag_codes}
+        current={s.tag_codes[q] for q,_ in s.waiting if q in s.tag_codes}
+        if prior.isdisjoint(current) and any(a.partition(' ')[0]==b.partition(' ')[0]
+                                              for a in prior for b in current):
+            pending,s.waiting=s.waiting,[]
+            s.finish()
+            s.waiting=pending
+            s.log('택 식별번호 변경 · 새 상품 '+p.name)
+    # Tagged studio tops are normally captured label, front, details, back.
+    # Keep explicit identity changes and different colors as boundaries.
+    if info.get('exif') and info['label']=='상의':
+        if not s.anchor and any(r=='택' for _,r in s.waiting):
+            if not info['front']:s.flags[p]='택 다음 첫 전체컷 · 정면 추정 확인'
+            info=dict(info,front=True)
+        elif (s.anchor and s.live_name and s.live_name.endswith('_상의') and not s.waiting
+              and any(r=='택' for _,r in s.rows) and [r for _,r in s.rows if r in ('정면','후면')]==['정면']
+              and s.rows[-1][1]=='세부' and np.linalg.norm(s.anchor[1]-c)<45):
+            if info['front']:s.flags[p]='세부 다음 유사 전체컷 · 후면 추정 확인'
+            info=dict(info,front=False)
     if s.anchor is not None:
         prev=s.anchor[1]
         back=any(r=='후면' for _,r in s.rows)
@@ -125,6 +164,11 @@ def handle(s,p,info,tag):
             s.finish()
             s.waiting=hold
     s.current_turn=0 if info.get('exif') else info['angle']
+    # A new tag can be pending until the previous group closes above.
+    if (not s.anchor and info.get('exif') and info['label']=='상의'
+        and not info['front'] and any(role=='택' for _,role in s.waiting)):
+        s.flags[p]='택 다음 첫 전체컷 · 정면 추정 확인'
+        info=dict(info,front=True)
     if s.anchor is None:
         from lite import color
         tone='그레이' if max(c)-min(c)<=20 and 48<max(c)<195 else color(c)

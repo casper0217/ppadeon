@@ -21,12 +21,12 @@ def usage():
 
 def export(path,ext,im,source=None):
     icc=im.info.get('icc_profile')
-    if ext=='png':im.save(path,'PNG',compress_level=1 if '--fast-png' in sys.argv else 6,dpi=(300,300),icc_profile=icc)
+    if ext in ('png','preview'):im.save(path,'PNG',compress_level=1 if ext=='preview' or '--fast-png' in sys.argv else 6,dpi=(300,300),icc_profile=icc)
     elif ext=='psd':write_psd(path,im,source)
     else:
         canvas=Image.new('RGB',im.size,'white')
         canvas.paste(im,mask=im.getchannel('A'))
-        canvas.save(path,'JPEG',quality=96,subsampling=0,dpi=(300,300),icc_profile=icc)
+        canvas.save(path,'JPEG',quality=95,subsampling=0,dpi=(300,300),icc_profile=icc)
 
 def write_psd(path,im,source=None):
     # PSD v1 with hidden aligned source below Cutout and merged transparency.
@@ -147,7 +147,7 @@ def color(c):
 
 import backend
 
-def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=None):
+def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=None,product=''):
     with Image.open(src) as raw:
         if raw.width*raw.height>65000000:raise ValueError('사진 크기 초과')
         icc=raw.info.get('icc_profile')
@@ -164,7 +164,7 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
         import pre_sym
         try:
             original_image=image
-            image,fit_note=pre_sym.fit(image,kind,getattr(backend,'strength',1.),role)
+            image,fit_note=pre_sym.fit(image,kind,getattr(backend,'strength',1.),role,product)
             if image is original_image:fit_note='선대칭 보류 · '+fit_note
             del original_image
         except Exception as exc:
@@ -182,6 +182,8 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
         except Exception as exc:
             hanger_note='옷걸이 선처리 보류 · '+str(exc)[:80]
     rgb=np.asarray(image)
+    if getattr(predict,'route_context',None) is not None:
+        predict.route_context.update(kind=kind,prepared=hanger_note)
     alpha=(predict or backend.predict)(rgb)
     if alpha.shape!=rgb.shape[:2] or not np.isfinite(alpha).all():
         raise ValueError('모델 출력 확인')
@@ -226,9 +228,11 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
                     def scale(m):
                         return Image.fromarray(m.astype('uint8')*255).resize((w,top),Image.Resampling.BILINEAR)
                     fixed=studio.retouch(rgb,patches,[])
+                    import hanger_ai
+                    clip_note=hanger_ai.clips(fixed,patches,a)
                     mask.paste(scale(a[:stop]),(0,0),scale(zone))
                     image=Image.fromarray(fixed)
-                    note='나무 옷걸이 및 집게 2곳 보정 · 허리선 확인'
+                    note='나무 옷걸이 및 집게 2곳 보정 · 허리선 확인'+clip_note
                     if '--baseline' not in sys.argv:
                         import cv2 as cv
                         box=(int(.27*w),round(y*h/len(a)),int(.73*w),int(.52*h))
@@ -252,7 +256,7 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
             note+=' ('+str(e)[:100]+')'
     if not closeup and not wood and '--baseline' not in sys.argv:
         import fine
-        if fine.pull(rgb,mask):note='지퍼 손잡이 보정 · 금속과 구멍 확인'
+        if fine.pull(rgb,mask):note+=' · 지퍼 손잡이 보정 · 금속과 구멍 확인'
         n=fine.sleeve(rgb,mask)
         if n:note+=f' · 밝은 테두리 {n}픽셀 보정 확인'
     if closeup:note='세부·확인 컷 · AI 마스크 사용 · 원본 대조 확인'
@@ -266,6 +270,8 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
         import rig
         image,mask,detail=rig.clean(image,mask)
         note+=detail
+        if role=='후면' and '긴옷 촬영대·목선 보정' in detail and rig.rear_facing(image,mask,rgb):
+            note+=' · 후면 밝은 목둘레 원단 보존'
         if "--pins" in sys.argv:
             image,n=rig.sleeve_pins(image,mask)
             if n:note+=f" · 소매 핀 {n}곳 복원 확인"
@@ -313,7 +319,10 @@ def extract(src, predict=None, closeup=False, skip_fit=0, role=None, aligned=Non
             note+=trim696.preserve(image,kind)
             import views
             if early:
-                if fit_note.startswith('원본 선대칭'):
+                if kind=='top' and '원단 보호' in fit_note:
+                    import hanger_stage
+                    if hanger_stage.light_hook(image):note+=' · 밝은 옷걸이 제거 · 목선 보존'
+                elif fit_note.startswith('원본 선대칭'):
                     from soft_edge import soften
                     adjusted=soften(image)
                     if adjusted is not None:image=adjusted
@@ -349,6 +358,10 @@ class Session:
         self.anchor=None
         self.number=0
         self.stop=threading.Event()
+        self.gate=threading.Condition()
+        self.paused=False
+        self.ending=''
+        self.closed=False
         self.jobs=queue.Queue()
         self.reviewer=None
         self.shapes={}
@@ -358,6 +371,7 @@ class Session:
         self.waiting=[]
         self.flags={}
         self.tag_codes={}
+        self.catalog=None
         self.turns={}
         self.live_name=None
         self.current_turn=0
@@ -389,11 +403,16 @@ class Session:
     def add(self,p):
         tag=''
         if self.live or hasattr(self,"collect"):
-            try:stamp,zoom,tag=tether_tags.inspect(p,self.log)
+            try:stamp,zoom,tag=(self.catalog or tether_tags).inspect(p,self.log)
             except Exception:
                 stamp=zoom=None
                 self.log('촬영 정보 분석 불가 · 이미지로 분류 '+p.name)
             self.camera[p]=(stamp or self.times.get(p),zoom)
+            if self.catalog and p in self.catalog.readings:
+                if self.rows or any(q in self.catalog.readings for q,_ in self.waiting):
+                    self.finish()
+                self.hold_tag(p,tag)
+                return
             if self.live and not hasattr(self,'collect'):
                 import landscape912
                 try:side=landscape912.detect(p)
@@ -456,10 +475,6 @@ class Session:
                 hasback=any(v=='후면' for _,v in self.rows)
                 first=self.anchor_path
                 shape=float(np.mean(abs(self.shapes[p]-self.shapes[first])))
-                t0=self.camera[first][0]
-                t1=self.camera[p][0]
-                gap_s=(t1-t0).total_seconds() if t0 and t1 else None
-                recent=gap_s is not None and 0<=gap_s<=180
                 same_back=False
                 new_front=False
                 if k==old and k in ('top','long') and self.anchor[2]:
@@ -472,26 +487,24 @@ class Session:
                     scaled_match=(.78<scale<1.28 and np.mean(abs(a*scale-b))<.045)
                     similar=(shape<.058 or scaled_match) and chroma<14 and dist<105
                     likely_back=open_front or (not front and self.live_views[p]<22)
-                    timed_pair=(recent and not waiting and not hasback and likely_back
+                    visual_pair=(not waiting and not hasback and likely_back
                                 and shape<.075 and chroma<12 and dist<100)
-                    same_back=(similar and open_front) or timed_pair
-                    if timed_pair and not (similar and open_front):
-                        self.flags[p]=f'분류 확인 · {first.name}의 후면이 맞나요? ({gap_s:.0f}초 간격)'
+                    same_back=(similar and open_front) or visual_pair
+                    if visual_pair and not (similar and open_front):
+                        self.flags[p]=f'분류 확인 · {first.name}의 후면이 맞나요?'
                         self.log(self.flags[p])
                     # A return to the original framing after close-ups supports
                     # a rear view. Never split by elapsed time or shot count.
-                    now,z=self.camera[p]
+                    _,z=self.camera[p]
                     _,base=self.camera[first]
                     details=[self.camera[q] for q,v in self.rows if v=='세부']
                     if details and base and z and not hasback:
-                        last=details[-1][0]
-                        gap=(now-last).total_seconds() if now and last else None
                         returned=abs(z/base-1)<.24 and any(d and d>base*1.24 for _,d in details)
-                        if (returned and gap is not None and 3<=gap<=240 and
+                        if (returned and
                             (shape<.058 or scaled_match) and chroma<15 and dist<105
                             and self.live_views[p]<22 and (not front or dist>38)):
                             same_back=True
-                            self.log('초점거리·촬영 간격·윤곽 일치 '+p.name)
+                            self.log('초점거리·윤곽 일치 '+p.name)
                     new_front=(hasback and front and self.live_views[first]>45
                                and self.live_views[p]>45 and self.rows[-1][1]=='후면'
                                and self.live_views.get(self.rows[-1][0],45)<22)
@@ -501,7 +514,7 @@ class Session:
                 if waiting and front and not same_back and any(v=='세부' for _,v in self.rows) and not (prior & current):
                     new_front=True
                 if k==old and not same_back and not waiting:
-                    if recent and shape<.085 and (new_front or dist>38 or (hasback and front)):
+                    if shape<.085 and (new_front or dist>38 or (hasback and front)):
                         self.flags[p]=f'분류 확인 · {first.name}과 같은 제품인가요? 리버서블 또는 유사 상품 가능'
                     elif not hasback and self.anchor[2] and front and shape<.08:
                         self.flags[p]=f'분류 확인 · {first.name} 다음 컷이 후면인가요, 다른 제품인가요?'
@@ -514,6 +527,8 @@ class Session:
                     decision=self.ai84.pair(first,p,same_back or (k==old and dist<=38),k==old and dist<42 and shape<.075,self.flags)
                     if not decision:new_front=True
                     elif not same_back and dist>38:same_back=True
+                if self.catalog and hasback and front and not same_back:
+                    new_front=True
                 if new_front:
                     self.finish()
                 elif same_back:
@@ -555,8 +570,11 @@ class Session:
     def product_folder(self,number):
         name='확인필요' if self.anchor is None else color(self.anchor[1])+'_'+kinds[self.anchor[0]]
         name=getattr(self,'manual_name',self.live_name or name)
+        if self.catalog:
+            name=self.catalog.folder(self,name)
         folder=self.root/('%03d_'%number+name)
         folder.mkdir()
+        if self.catalog:self.catalog.register(self,folder)
         return folder
 
     def finish(self):
@@ -586,9 +604,14 @@ class Session:
     def dispatch(self,folder,rows,start):
         copies=[]
         for i,(p,role) in enumerate(rows,start):
+            if self.catalog:
+                result=self.catalog.results[folder]
+                if result['product'] is None and result['status']!='코드 없음':
+                    self.flags[p]='상품 확인 · '+result['status']+' '+self.flags.get(p,'')
             row=self.qa.add(folder,p,role,getattr(self,'flags',{}).get(p,'') or ('분류 확인' if role=='확인' or (self.anchor is None and not hasattr(self,'manual_name')) else ''))
             import garment_profile
             garment_profile.attach(self,p,self.qa.data['items'][-1],role)
+            if self.catalog:self.qa.data['items'][-1]['catalog']=result
             if p in getattr(self,'decisions',{}):
                 self.qa.data['items'][-1]['classification_decision']=self.decisions[p]
             dest=folder/'원본'/p.name
@@ -620,6 +643,7 @@ class Session:
                 self.progress(1)
                 self.jobs.put((dest,dst))
     def curve_main(self,src,item,im):
+        if item.get('protect_shape'):return im
         if '--baseline' in sys.argv or item['row'][2] not in ('정면','후면') or not item['row'][0].endswith(('상의','긴옷','하의','민소매')):
             return im
         candidate=None
@@ -696,6 +720,11 @@ class Session:
                         from top_finish import finish as finish_top
                         rounded,shape_note=finish_top(rounded,item['row'][0].endswith('민소매'))
                         if shape_note:self.log(shape_note+' · '+src.name)
+                        if item['row'][0].endswith('민소매'):
+                            from vest_shape import neck_join
+                            joined=neck_join(rounded)
+                            if joined is not rounded:self.log('민소매 뒷목 연결부 정돈 · '+src.name)
+                            rounded=joined
                     if rounded is not None and item['row'][0].endswith('하의'):
                         from soft_edge import waist_finish
                         rounded=waist_finish(rounded)
@@ -750,11 +779,60 @@ class Session:
             self.log('곡선 적용 보류 · '+src.name+' · '+str(exc))
             return im
 
+    def command(self,cmd):
+        with self.gate:
+            if self.closed or self.ending:return
+            if cmd=='pause':
+                self.paused=True
+            elif cmd=='continue':
+                self.paused=False
+                self.log('편집 재개')
+            elif cmd in ('stop','stop-save','stop-review'):
+                self.ending='save' if cmd=='stop-save' else 'review'
+                self.log('종료 요청 접수 · 분류 중이면 원본 분류와 복사를 마치고 편집을 시작하지 않습니다.')
+                self.stop.set()
+                self.paused=False
+            self.gate.notify_all()
+
+    def ready(self):
+        with self.gate:
+            if self.paused:
+                self.log('일시정지 완료 · 계속 또는 종료 방식을 선택하세요.')
+                self.gate.wait_for(lambda:not self.paused)
+            return not self.stop.is_set()
+
+    def finish_batch(self):
+        with self.gate:
+            self.closed=True
+        self.log('편집 마감 · 작업 기록 저장 중')
+        data=self.qa.data
+        if self.ending:
+            for item in data['items']:
+                if item['row'][3]=='대기':
+                    item['row'][3]='작업 대기'
+                    item['status']={'처리':'작업 대기','검사 수행':'미실시','검사 결과':'작업 대기','작업자 검토':'보류','제출':'제출 불가'}
+                    for key in ('review_axes','blocking_reasons','review_reasons'):item.pop(key,None)
+            waiting=sum(i['row'][3]=='작업 대기' for i in data['items'])
+            saved=sum(i['row'][3]=='성공' for i in data['items'])
+            data['interruption']=dict(action=self.ending,waiting=waiting,saved=saved)
+            self.qa.save()
+            failures=sum(i['row'][3] in ('부분 성공','실패','변경 감지') for i in data['items'])
+            summary=f'파일 저장 {saved}장 · 작업 대기 {waiting}장 · 실패 또는 변경 {failures}장'
+            if self.ending=='save' or data.get('skip_review') or not saved:
+                self.log('작업 요약 · '+summary+' · 종합 검수 생략 · 이어하기 가능')
+                return
+            self.log('부분 검수 · '+summary)
+        else:
+            data.pop('interruption',None)
+        self.qa.finish(self.log)
+        if not self.ending:__import__('track65').capture(self.root,self.log)
+        else:self.log('작업 요약 · '+summary+' · 저장 완료분 검수 종료')
+
     def render(self):
         while True:
             job=self.jobs.get()
             if job is None:return
-            if self.stop.is_set():return
+            if not self.ready():return
             self.progress(-1)
             src,dst=job
             item=self.qa.index[src]
@@ -775,6 +853,9 @@ class Session:
                 photo.save(dest,compress_level=1)
                 reference=dest
                 self.log(src.name+' · '+message+' · 누끼 시작')
+            import edit_timing
+            calls=[]
+            token=edit_timing.active.set(calls)
             try:
                 self.log('누끼 작업 중 '+src.name)
                 dst.parent.mkdir(exist_ok=True)
@@ -786,7 +867,7 @@ class Session:
                     item['timing']['session_ready']=round(ready-t,3)
                     a=backend.predict(rgb)
                     if item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
-                        report=item['local850']={}
+                        report=item['local850']=dict(predictor.route_context) if hanger_ai.enabled() else {}
                         try:
                             import matte850
                             standard=getattr(getattr(self,'ai84',None),'standard',False)
@@ -798,18 +879,23 @@ class Session:
                     item['timing']['prediction']=round(time.perf_counter()-ready,3)
                     item['timing']['model']=round(time.perf_counter()-t,3)
                     return a
-                if outputs.get('png',{}).get('state')=='성공':
-                    with Image.open(qa.inside(self.root,outputs['png']['path'])) as old:
+                import hanger_ai
+                predictor.route_context={'cache_enabled':True}
+                master='png' if 'png' in qa.FORMATS else 'preview'
+                if outputs.get(master,{}).get('state')=='성공':
+                    with Image.open(qa.inside(self.root,outputs[master]['path'])) as old:
                         im=old.copy()
                     notes=item.get('note','')
                     item['timing']={'cached_png':True}
                     meta=item.get('studio6',{})
                     for key in ('rotation','transform'):
                         if key in meta:im.info['studio_'+key]=meta[key]
-                    if qa.digest(qa.inside(self.root,outputs['png']['path']))!=outputs['png']['sha256']:
-                        raise ValueError('기존 PNG 변경 감지 · PSD 재생성 중지')
+                    if qa.digest(qa.inside(self.root,outputs[master]['path']))!=outputs[master]['sha256']:
+                        raise ValueError('기존 이미지 변경 감지 · 재생성 중지')
                 else:
-                    im,notes=extract(src,predictor,item['row'][2] in ('세부','확인'),role=item['row'][2],aligned=remember)
+                    product=((item.get('catalog') or {}).get('product') or {}).get('name','')
+                    im,notes=extract(src,predictor,item['row'][2] in ('세부','확인'),role=item['row'][2],aligned=remember,product=product)
+                    item['protect_shape']='원단 보호 · 중심 정렬' in notes or '선대칭 보류' in notes
                     item['pre_symmetry']=reference!=src
                     item['hanger_prepared']='누끼 전 ' in notes
                     if item['hanger_prepared']:self.log('옷걸이 선처리 완료 · '+src.name)
@@ -841,7 +927,7 @@ class Session:
                     if '--no-fringe' not in sys.argv:
                         im,n=control6.edge(im)
                         if n:notes+=f' · 경계 RGB {n}픽셀'
-                if reference==src and initial and item['row'][2]=='정면' and '--baseline' not in sys.argv and '마네킹' not in notes:
+                if reference==src and initial and not item.get('protect_shape') and item['row'][2]=='정면' and '--baseline' not in sys.argv and '마네킹' not in notes:
                     try:
                         import fit710
                         im,extra=fit710.apply(im,item['row'][0],sys.argv)
@@ -852,7 +938,7 @@ class Session:
                             notes+=extra
                     except Exception as exc:
                         notes+=' · 8.0 보정 보류 '+str(exc)[:100]
-                if initial and item['row'][2] in ('정면','후면') and item['row'][0].endswith(('상의','긴옷')) and '--baseline' not in sys.argv and '마네킹' not in notes and '--fabric' in sys.argv:
+                if initial and item['row'][2] in ('정면','후면') and item['row'][0].endswith(('상의','긴옷')) and '--baseline' not in sys.argv and '마네킹' not in notes and '--fabric' in sys.argv and '후면 밝은 목둘레 원단 보존' not in notes:
                     try:
                         import neck81
                         candidate,detail=neck81.repair(im)
@@ -874,11 +960,14 @@ class Session:
                 if initial and item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
                     import detail832
                     kind='long' if item['row'][0].endswith('긴옷') else 'bottom' if item['row'][0].endswith('하의') else 'other'
-                    im,extra=detail832.finish(im,reference,kind,'--pins' in sys.argv)
+                    im,extra=detail832.finish(im,reference,kind,'--pins' in sys.argv,item['row'][2]=='정면')
+                    if kind=='bottom' and item.get('pre_symmetry'):
+                        import views
+                        extra+=views.detached_side_rail(im)
                     if kind in ('bottom','long') and '--shape-fit' not in sys.argv and (kind=='long' or '집게 2곳 보정' in notes):
                         try:
                             import fabric901
-                            use_model=bool(getattr(getattr(self,'ai84',None),'standard',False))
+                            use_model=not hanger_ai.enabled() and bool(getattr(getattr(self,'ai84',None),'standard',False))
                             im,record=fabric901.run(im,src,kind,item['row'][2],use_model)
                             item['fabric901']=record
                             if record['events']:self.log('원단 보호 · '+' / '.join(record['events']))
@@ -928,12 +1017,37 @@ class Session:
                         self.log(str(item['hanger920']))
                 if (skip or not initial) and not item['timing'].get('cached_png') and not outputs:
                     im=self.curve_main(src,item,im)
+                if not item['timing'].get('cached_png'):
+                    item.pop('parts_retry',None)
+                    item.pop('collar_retry',None)
+                    item.pop('aligned_check',None)
+                    item.pop('zipper_edit',None)
+                    item.pop('zipper_warning',None)
+                    if (skip or not initial) and '--baseline' not in sys.argv:
+                        import zipper_detail
+                        im=zipper_detail.protect(im,reference,item,self.log)
+                        import detail_audit
+                        item['note']=notes
+                        im=detail_audit.process(im,reference,item,self.log)
+                        if '--shape-fit' in sys.argv:
+                            import collar_retry
+                            im=collar_retry.apply(im,src,item,self.log)
+                            if item.get('collar_retry'):notes+=' · '+item['collar_retry']['description']
+                            import parts_retry
+                            im=parts_retry.apply(im,item,self.log)
+                            for change in item.get('parts_retry',{}).get('edits',[]):
+                                notes+=' · '+change['description']
+                        if item.get('zipper_edit'):notes+=' · '+item['zipper_edit']['description']
                 item['note']=notes
                 item['timing']['prepare_total']=round(time.perf_counter()-started,3)
-                for ext in qa.FORMATS:
+                formats=qa.work_formats(skip)
+                for ext in formats:
                     if outputs.get(ext,{}).get('state')=='성공':continue
                     t=time.perf_counter()
                     final=dst.with_suffix('.'+ext)
+                    if ext=='preview':
+                        final=control6.folder(self.root,src)/'검수용.png'
+                        final.parent.mkdir(parents=True,exist_ok=True)
                     if final.exists():final=final.with_name(final.stem+'_'+qa.uuid.uuid4().hex[:10]+final.suffix)
                     tmp=final.with_name(qa.uuid.uuid4().hex+'.part')
                     try:
@@ -949,26 +1063,26 @@ class Session:
                     finally:
                         tmp.unlink(missing_ok=True)
                         item['timing'][ext]=round(time.perf_counter()-t,3)
-                ok=sum(outputs.get(ext,{}).get('state')=='성공' for ext in qa.FORMATS)
-                item['row'][3]='성공' if ok==len(qa.FORMATS) else '부분 성공' if ok else '실패'
-                if not skip and ok==len(qa.FORMATS):
+                ok=sum(outputs.get(ext,{}).get('state')=='성공' for ext in formats)
+                item['row'][3]='성공' if ok==len(formats) else '부분 성공' if ok else '실패'
+                if not skip and ok==len(formats):
                     try:
                         if initial:
                             import inspection68
                             def retry():
                                 return extract(src,None,False,2,item['row'][2])[0]
                             im,extra=inspection68.inspect(self.root,reference,item,sys.argv,
-                                retry if reference==src and '--shape-fit' in sys.argv else None,lambda path,ext,img:export(path,ext,img,src),self.log,self.curve_main if reference==src else None,matte=initial[0])
+                                retry if reference==src and '--shape-fit' in sys.argv and not item.get('protect_shape') else None,lambda path,ext,img:export(path,ext,img,src),self.log,self.curve_main if reference==src and not item.get('protect_shape') else None,matte=initial[0])
                             if extra:notes+=' · '+extra
                             control6.logedit(self.root,reference,im,initial.pop(),item)
                         elif item['timing'].get('cached_png'):
-                            for fmt in qa.FORMATS:
+                            for fmt in formats:
                                 file=qa.inside(self.root,outputs[fmt]['path'])
                                 qa.verified(file,im)
                                 control6.exportcheck(file,im,fmt)
                                 if qa.digest(file)!=outputs[fmt]['sha256']:
                                     raise ValueError('저장본 변경 감지')
-                            self.log('기존 PNG 및 PSD 재검사 · '+src.name)
+                            self.log('기존 저장본 재검사 · '+src.name)
                         import edge82
                         item['edge82'],item['edgeWarnings']=edge82.inspect(im)
                         if item['row'][2] in ('정면','후면') and '--baseline' not in sys.argv:
@@ -1010,6 +1124,9 @@ class Session:
                         item.setdefault('issues',[]).append(item['inspection_error'])
                         item.setdefault('checks',{})['자동검수']='미완료'
                         self.log(item['inspection_error'])
+                if item.get('aligned_check') and not item['timing'].get('cached_png') and ok==len(formats):
+                    import detail_audit
+                    detail_audit.bind(item)
                 if self.reviewer is not None and not skip and not self.stop.is_set():
                     try:
                         self.reviewer.check(self.root,item,self.log)
@@ -1018,8 +1135,8 @@ class Session:
                         self.log('API 검수 미완료 · 저장된 편집 결과 유지')
                 elif self.reviewer is not None and self.stop.is_set() and item['row'][3]=='성공':
                     item['api_review']=dict(status='미완료',details=['작업 중지'])
-                if im.info.get('icc_profile'):item['checks']['ICC']='보존 확인' if ok==len(qa.FORMATS) else '일부 미확인'
-                if ok==len(qa.FORMATS) and item['row'][0].endswith(('상의','긴옷')) and '--baseline' not in sys.argv:
+                if im.info.get('icc_profile'):item['checks']['ICC']='보존 확인' if ok==len(formats) else '일부 미확인'
+                if ok==len(formats) and not item.get('protect_shape') and item['row'][0].endswith(('상의','긴옷')) and '--baseline' not in sys.argv:
                     try:
                         import catalog691
                         candidate=catalog691.finish(im)
@@ -1044,7 +1161,7 @@ class Session:
                             del preview
                         del aligned,candidate
                     except Exception as exc:self.log('정렬시안 보류 '+str(exc))
-                if '--photoshop' in sys.argv and ok==len(qa.FORMATS):
+                if '--photoshop' in sys.argv and 'psd' in qa.FORMATS and ok==len(formats):
                     try:
                         from ps_agent import prepare
                         self.log(str(prepare(src,qa.inside(self.root,outputs['psd']['path']))))
@@ -1054,6 +1171,8 @@ class Session:
                 item['error']=str(err)[:200]
                 self.log('보정 확인 필요 '+src.name+' '+str(err))
             finally:
+                edit_timing.active.reset(token)
+                item.setdefault('timing',{})['inference']=calls
                 if temp_ref is not None:
                     try:
                         temp_ref.unlink(missing_ok=True)
@@ -1065,6 +1184,7 @@ class Session:
                 item['timing']['total']=round(elapsed,3)
                 try:
                     peak,n=usage()
+                    if calls:self.log('AI 실행 · '+' / '.join(f'{name} {seconds:.2f}초'+('' if state=='ok' else ' '+state) for name,seconds,state in calls))
                     self.log(f"{qa.storage_label(item['row'][3])} · {src.name} · {elapsed:.2f}초 · 평균 CPU {100*(time.process_time()-cpu)/elapsed/n:.1f}% · 최대 RAM {peak:.0f} MiB")
                 except Exception:pass
                 if '--batch' in sys.argv or '--resume' in sys.argv:self.qa.save()
@@ -1231,7 +1351,7 @@ def corrected(source,decisions=None):
             if not re.fullmatch('[0-9]{1,6}',key) or role not in ('정면','후면','세부','확인','택'):
                 raise ValueError('수정 그룹은 숫자, 유형은 정면/후면/세부/확인/택만 허용')
             if name.startswith(("'=","'+","'-","'@")):name=name[1:]
-            if not re.fullmatch('[0-9]+_[가-힣_]+',original) or Path(name).name!=name or ':' in name:
+            if not re.fullmatch(r'[0-9]+_[^/\\:\x00-\x1f]+',original) or Path(name).name!=name or ':' in name:
                 raise ValueError('원본 경로 변경 불가')
             path=(base/original/'원본'/name).resolve()
             if not path.is_relative_to(base) or not path.is_file() or path in seen or path.suffix.lower() not in ('.png','.jpg','.jpeg','.webp'):
@@ -1352,6 +1472,13 @@ def main():
     source,out=map(lambda p:Path(p).resolve(),sys.argv[1:3])
     if source==out and '--resume' not in sys.argv:raise ValueError('서로 다른 폴더를 선택하세요')
     resume='--resume' in sys.argv
+    catalog=None
+    if not resume and '--catalog' in sys.argv:
+        from sku_catalog import Catalog
+        try:catalog=Catalog(sys.argv[sys.argv.index('--catalog')+1],'--check-tags' in sys.argv)
+        except Exception as exc:
+            print('상품표 등록 실패 · '+str(exc))
+            raise SystemExit(1)
     if not resume:
         root = new_session_dir(out)
     else:
@@ -1368,7 +1495,12 @@ def main():
             with (root/'작업기록.txt').open('a',encoding='utf8') as stream:print(time.strftime('%H:%M:%S'),s,file=stream)
     seen={} if '--existing' in sys.argv else files(source)
     sess=Session(root,log)
+    sess.catalog=catalog
+    if catalog:log('상품 정보 연동 · '+catalog.summary)
     sess.qa=qa.Audit(source,root,resume)
+    qa.set_formats(sess.qa.data,resume,sys.argv)
+    if '--sort-only' not in sys.argv:
+        log('저장 형식 · '+' + '.join(ext.upper() for ext in qa.FORMATS))
     if not resume:sess.qa.data['skip_review']='--skip-review' in sys.argv
     import precision851
     sess.reviewer=precision851.configure(sys.argv,sys.stdin,sess.qa.data.get('skip_review'))
@@ -1391,6 +1523,9 @@ def main():
     if not resume:sess.qa.data['shape_fit']='--shape-fit' in sys.argv
     elif sess.qa.data.get('shape_fit') and '--shape-fit' not in sys.argv:sys.argv.append('--shape-fit')
     if sess.qa.data.get('shape_fit'):log('형태 보정 시험 · 정면·후면만 판단')
+    import hanger_ai
+    if '--sort-only' not in sys.argv and hanger_ai.enabled():
+        log('혼합형 편집 · 옷걸이·집게 정밀 검사 / 가려진 원단 국소 복원 / 일반 윤곽 선택 검사')
     if not resume:sess.qa.data['strength']=.65 if '--gentle' in sys.argv else 1.18 if '--strong' in sys.argv else 1.
     backend.strength=sess.qa.data.get('strength',1.)
     for key in ('fabric','mirror'):
@@ -1405,16 +1540,21 @@ def main():
     def read():
         for line in sys.stdin:
             cmd=line.strip()
-            if cmd=='stop' and ('--batch' in sys.argv or resume):sess.stop.set()
+            if '--batch' in sys.argv or resume:
+                sess.command(cmd)
+                continue
             commands.put(cmd)
-        if '--batch' not in sys.argv and '--sort-only' not in sys.argv:commands.put('stop')
+        if '--batch' in sys.argv or resume:
+            with sess.gate:
+                if sess.paused:sess.command('stop-save')
+        elif '--sort-only' not in sys.argv:commands.put('stop')
     threading.Thread(target=read,daemon=True).start()
     if resume:
         for job in sess.qa.pending():sess.progress(1);sess.jobs.put(job)
         log(f'재개 대상 {sess.jobs.qsize()}장')
         sess.jobs.put(None)
         sess.render()
-        sess.qa.finish(log);__import__('track65').capture(root,log)
+        sess.finish_batch()
         return
     if '--sort-only' in sys.argv or '--batch' in sys.argv:
         snapshot=files(source)
@@ -1431,6 +1571,10 @@ def main():
                 import ai840
                 sess.ai84=ai840.Classifier(log,profile_only=True)
                 groups=corrected(source,decisions)
+                if catalog:
+                    for group in groups:
+                        for photo,role in group:
+                            if role=='택':catalog.inspect(photo,log)
                 sess.decisions=decisions
                 if (source/'분류수정.csv').is_file():log('분류수정.csv 적용')
                 count=sum(map(len,groups))
@@ -1442,10 +1586,11 @@ def main():
             else:
                 import sort831
                 def stopped():
+                    if '--batch' in sys.argv and sess.paused:sess.ready()
                     return '--sort-only' in sys.argv and not commands.empty() and commands.get()=='stop'
                 import ai840
                 sess.ai84=ai840.Classifier(log)
-                groups=sort831.classify(ordered,sess,analyze,tether_tags.inspect,stopped)
+                groups=sort831.classify(ordered,sess,analyze,(catalog or tether_tags).inspect,stopped)
                 sess.ai84.release()
                 count=sum(len(rs) for _,rs in groups)
                 sess.links=candidate_links(groups,sess.shots)
@@ -1480,7 +1625,7 @@ def main():
             sess.jobs.put(None)
             sess.render()
         log(f'분류 {count}/{len(ordered)}장 · {sess.number}개 폴더')
-        sess.qa.finish(log);__import__('track65').capture(root,log)
+        sess.finish_batch()
         return
     import os
     cores=os.cpu_count() or 1

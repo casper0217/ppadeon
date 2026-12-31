@@ -103,7 +103,7 @@ def reconcile(result,item):
     local=list(dict.fromkeys(item.get('edgeWarnings',[])+item.get('review66',{}).get('warnings',[])+item.get('issues',[])))
     if item.get('edit_failed') or item.get('inspection_error'):local.append('편집 또는 로컬 검사 오류')
     if local and result['status']=='통과':
-        result['status']='확인 필요'
+        result['local_conflict']=local
         result['details'].insert(0,'API 통과와 로컬 경고 불일치 · '+local[0])
     return result
 
@@ -132,14 +132,15 @@ class Reviewer:
 
     def check(self,root,item,log):
         if not eligible(item):return
-        output=item['outputs']['png']
+        output=item['outputs'].get('png') or item['outputs']['preview']
         if item.get('api_review',{}).get('sha256')==output.get('sha256') and output.get('sha256'):return
         error=self.blocked
         if not error:
             try:
                 src=qa.inside(root,item['source'])
                 png=qa.inside(root,output['path'])
-                if (src.parent.name!='원본' or png.parent.name!='누끼' or src.parent.parent!=png.parent.parent
+                expected=src.parent.parent/'누끼' if 'png' in item['outputs'] else root/'편집기록'/src.parent.parent.name/src.stem
+                if (src.parent.name!='원본' or png.parent!=expected.resolve()
                     or png.suffix.lower()!='.png' or qa.digest(src)!=item['sha256'] or qa.digest(png)!=output['sha256']):
                     raise ValueError()
                 content,labels=payload(png,item,self.model)

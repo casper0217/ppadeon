@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from store910 import MODELS
+from edit_timing import timed
 import os
 import numpy as np
 import cv2 as cv
@@ -25,6 +26,7 @@ def session():
     engine.disable_fallback()
     return engine
 
+@timed('IS-Net')
 def predict(rgb):
     x=cv.resize(rgb,(1024,1024),interpolation=cv.INTER_AREA).astype('f')
     x/=255
