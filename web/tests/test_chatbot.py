@@ -649,6 +649,35 @@ def test_muse_provider_priority(tmp_path, monkeypatch):
     assert chatbot._provider() == "gemini"
 
 
+@pytest.mark.parametrize("retry_succeeds", [True, False])
+def test_pinterest_timeout_retries_once_before_google(monkeypatch, retry_succeeds):
+    from backend import chatbot
+
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
+    calls = []
+
+    def search(url, *, params, timeout):
+        calls.append(params["q"])
+        assert timeout > 0
+        if len(calls) == 1 or (len(calls) == 3 and not retry_succeeds):
+            raise chatbot.httpx.ReadTimeout("slow image search")
+        items = []
+        if len(calls) == 3:
+            items.append({"title": "Cotton trousers", "link": "https://www.pinterest.com/pin/42/",
+                          "original": "https://i.pinimg.com/test.jpg"})
+        return chatbot.httpx.Response(200, json={"images_results": items},
+                                      request=chatbot.httpx.Request("GET", url))
+
+    monkeypatch.setattr(chatbot.httpx, "get", search)
+    cards = chatbot._pinterest_references("바지")
+    assert calls[0] == calls[2] != calls[1]
+    if retry_succeeds:
+        assert len(calls) == 3 and cards[0]["link"].endswith("/pin/42/")
+    else:
+        assert len(calls) == 4 and "-site:pinterest.com" in calls[-1]
+        assert cards == []
+
+
 def test_pinterest_references_fetch_images(monkeypatch):
     from backend import chatbot
 
