@@ -80,10 +80,29 @@ try {
       .evaluateAll((images) =>
         Promise.all(images.map((image) => image.decode())),
       );
-    const excess = await p.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    );
-    assert(excess <= 1, name + " width overflow " + excess);
+    const { excess, offenders } = await p.evaluate(async () => {
+      // A viewport change can leave buttons transitioning from desktop sizes.
+      await Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((a) => a instanceof CSSTransition && a.playState === "running")
+          .map((a) => a.finished),
+      );
+      const excess = document.documentElement.scrollWidth - innerWidth;
+      const offenders = [];
+      if (excess > 1) {
+        for (const el of document.querySelectorAll("body *")) {
+          const right = Math.round(el.getBoundingClientRect().right);
+          if (right > innerWidth + 1)
+            offenders.push(
+              `${el.parentElement.className} > ${el.tagName}.${el.className} (${right})`,
+            );
+          if (offenders.length === 10) break;
+        }
+      }
+      return { excess, offenders };
+    });
+    assert(excess <= 1, `${name} width overflow ${excess}: ${offenders.join(", ")}`);
     if (process.env.BOARD_SHOTS)
       await p.screenshot({
         path: join(process.env.BOARD_SHOTS, "board-" + name + ".png"),
