@@ -32,6 +32,11 @@ def delivery_enabled():
     return AWS or not remote_storage()
 
 
+def internal_qa_login():
+    # Opt in only on the access-restricted AWS rehearsal deployment.
+    return AWS and os.getenv("PPA_INTERNAL_QA_LOGIN") == "1"
+
+
 def admin_allowed(req):
     if LOCAL_POSTGRES:
         return req.scope.get("qa_admin_allowed", False)

@@ -41,7 +41,7 @@ import { Field } from "./components/fields";
 /** 주소에서 화면 이름과 번호를 읽는다. 상품 페이지는 스튜디오와 상품 번호를 함께 쓴다. */
 const here = () => {
   const [id = 0, item = 0] = location.hash.slice(1).split("-").map(Number);
-  return { path: location.pathname.slice(1), id, item };
+  return { path: location.pathname.slice(1).replace(/\/$/, ""), id, item };
 };
 const visit = (path: string, id: number | string = 0, query = "") =>
   history.pushState({}, "", "/" + path + query + (id ? "#" + id : ""));
@@ -53,7 +53,15 @@ function categoryFromLocation() {
 }
 const onlyNewFromLocation = () =>
   location.pathname === "/explore" && new URLSearchParams(location.search).get("filter") === "new";
-const canVisitHome = (user) => ["brand", "studio"].includes(user.role);
+const dashboards = ["brand", "studio"];
+// Carry only a dashboard and numeric project ID through the email flow, never an arbitrary URL.
+function dashboardBookmark() {
+  const { path, id } = here();
+  const target = dashboards.includes(path) ? path :
+    ["login", "email"].includes(path) ? new URLSearchParams(location.search).get("dashboard") : null;
+  if (!target || !dashboards.includes(target)) return null;
+  return { target, id: Number.isSafeInteger(id) && id > 0 ? id : 0 };
+}
 function App() {
   useMobileViewport();
   const [wizardVersion, restartWizard] = state(0);
@@ -83,15 +91,14 @@ function App() {
   const requestedStudio = useRef<any>(null);
   // The registration handoff carries only the current tab’s text fields.
   const guestDraft = useRef<any>(null);
-  // Studio sign-in opens the workspace, but visiting / explicitly opens the public home.
+  // An explicit visit to / always opens the public home for a completed account.
   const page = u?.onboarding ? "membership" :
-    u && ((!path && !canVisitHome(u)) || ["login", "email", "company", "signup", "membership", "projects"].includes(path))
+    u && ["login", "email", "company", "signup", "membership", "projects"].includes(path)
       ? u.role
       : path;
   const activity = useActivity(u,page);
   const canBrowse = !u || brand || studio;
-  const discover = (canBrowse && (page === "" || page === "explore")) ||
-    ((!u || brand) && page === "saved") || (!u && page === "brand");
+  const discover = page === "" || page === "explore" || ((!u || brand) && page === "saved");
   const job = jobs.find((j) => j.id == current);
   const chat = useProjectChat(
     data.messagesEnabled && page === u?.role ? u.id : undefined, jobs, brand, current,
@@ -145,8 +152,18 @@ function App() {
   }, [u?.id]);
 
   useEffect(() => {
-    if (u && path !== page) {
-      history.replaceState({}, "", "/" + page + location.hash);
+    if (data.user === null && dashboards.includes(path)) {
+      const url = new URL(location.href);
+      url.searchParams.set("dashboard", path);
+      url.pathname = "/login";
+      history.replaceState(history.state, "", url);
+      as(path);
+      route("login");
+    } else if (u && path !== page) {
+      const resume = dashboardBookmark();
+      const hash = resume && resume.target !== u.role ? "" : location.hash;
+      history.replaceState({}, "", "/" + page + hash);
+      if (!hash) open(0);
       route(page);
     }
   }, [page, path, u]);
@@ -198,13 +215,16 @@ function App() {
     save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
   function go(p = "", id = 0, category?: string, newcomers = false) {
+    const resume = !u && ["email", "login"].includes(p) ? dashboardBookmark() : null;
     if (!["login", "email", "company", "signup", "membership"].includes(p)) loginIntent.current = null;
     if (!["login","email","company","signup","membership"].includes(p))memberIntent.current="";
     if(!["signup","membership","profile"].includes(p))guestDraft.current=null;
     const chosenCategory = p === "explore" && category && groupFor(category) ? category : "";
     const query = chosenCategory
       ? "?" + new URLSearchParams({ category: chosenCategory })
-      : p === "explore" && newcomers ? "?filter=new" : "";
+      : p === "explore" && newcomers ? "?filter=new"
+      : resume ? "?dashboard=" + resume.target : "";
+    if (resume) id = resume.id;
     visit(p, id, query);
     route(p);
     open(id);
@@ -383,6 +403,7 @@ function App() {
   }
   const auth = (b) =>
     run(async () => {
+      const resume = dashboardBookmark();
       const a = await api("auth", b);
       if (b.mode === "out") { clearDraft(); guestDraft.current = null; }
       const intent = loginIntent.current;
@@ -397,6 +418,7 @@ function App() {
         dialog("post");
         return;
       }
+      if (resume?.id && resume.target === a?.role) return go(a.role, resume.id);
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
@@ -656,7 +678,7 @@ function App() {
       }
     })}/>;
   if (page === "business") return <Business {...{ u, go }} />;
-  const accessPage = ["membership", "studio", "profile", "projects", "studio-tools", "applications"].includes(page)
+  const accessPage = ["membership", ...dashboards, "profile", "projects", "studio-tools", "applications"].includes(page)
     ? "login"
     : page;
   if (!u && ["login", "company", "signup", "email"].includes(accessPage))
@@ -672,7 +694,7 @@ function App() {
     <>
       <header>
         <div className="wrap bar">
-          <button className="logo" onClick={() => go(canBrowse ? "" : u?.role || "")}>
+          <button className="logo" onClick={() => go("")}>
             {page === "brand" ? (
               <BrandLogo />
             ) : (
@@ -768,12 +790,12 @@ function App() {
         {(admin || u?.role === "chat_viewer") && (
           <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
         )}
-        {canBrowse && (page==="freelance"||page==="creators") ? (
+        {page==="freelance"||page==="creators" ? (
           <Talent {...{u,go,studios,openStudio}} list={page==="creators"} publish={publishPost} register={()=>go(freelancer?"profile":"freelance-register")}/>
         ) : canBrowse && (page==="freelance-register"|| (freelancer&&page==="profile")) ? (
           <RegisterTalent key={u?.id||0} {...{u,go,run,busy}} save={saveProfile} options={data.profileOptions}
             draft={freelancer&&!u.cover?guestDraft.current:null} enter={(target,draft)=>{guestDraft.current=draft;memberIntent.current="freelancer";as("studio");go(target)}} logout={()=>auth({mode:"out"})}/>
-        ) : canBrowse && (page === "board" || (page === "applications" && studio) || (page === "requests" && !studio)) ? (
+        ) : page === "board" || (page === "applications" && studio) || (page === "requests" && (!u || brand)) ? (
           <ShootBoard
             key={[u?.id, page, current,wizardVersion].join("-")}
             {...{page, current, u, go, run, busy, openStudio}}
@@ -789,7 +811,7 @@ function App() {
           />
         ) : discover ? (
           <Discover
-            page={!u && page === "brand" ? "" : page}
+            page={page}
             studioViewer={studio}
             activity={activity}
             viewer={u}
@@ -815,7 +837,7 @@ function App() {
           />
         ) : page === "studios" || page === "product" ? (
           studioPage()
-        ) : !admin && page == "guide" ? (
+        ) : page == "guide" ? (
           <ShootingGuide
             studio={studio}
             begin={() => go(studio ? "board" : "requests")}
@@ -1034,7 +1056,7 @@ function App() {
         </button>
       )}
         {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={available} request={request} initiallyOpen={openChatAfterLogin} />}
-      {!u && ["", "brand", "explore", "saved"].includes(page) && (
+      {!u && ["", "explore", "saved"].includes(page) && (
         <button className="chatbotFab" aria-label="업무 도우미 챗봇 열기" onClick={() => {
           loginIntent.current = "chat";
           as("brand");

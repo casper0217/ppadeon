@@ -1,12 +1,17 @@
-{$PPA_HOST} {
+http://{$PPA_HOST}, http://www.{$PPA_HOST}, https://www.{$PPA_HOST} {
+    redir https://{$PPA_HOST}{uri} 308
+}
+
+https://{$PPA_HOST} {
     header {
         X-Content-Type-Options nosniff
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
-    @backend path /api/* /photos/samples/*
+    @backend path /api /api/* /photos/*
     handle @backend {
         reverse_proxy api:8080 {
+            header_up -X-Ppa-Office
             header_up X-Ppa-Client {remote_host}
         }
     }

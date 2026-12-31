@@ -480,6 +480,9 @@ try {
   await p.locator(".demo").getByText("관리자", { exact: true }).click();
   await p.waitForURL("**/admin");
   await p.goto(url);
+  await p.locator(".hero").waitFor();
+  assert.equal(new URL(p.url()).pathname, "/");
+  await click("운영 현황");
   await p.waitForURL("**/admin");
   assert.equal(await p.locator('button[aria-label="검색"]').count(), 0);
   await click("회원 관리");

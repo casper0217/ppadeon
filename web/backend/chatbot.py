@@ -1045,11 +1045,7 @@ def _answer_chat(body: ChatRequest, req: Request, trace: ChatTrace):
     project_quick = body.quickAction == "project"
     trace.stage = "context_read"
     with _chat_context_transaction() as db:
-        u = db.execute(
-            "SELECT users.* FROM users JOIN sessions ON users.id=uid"
-            " WHERE token=? AND expires>?",
-            (session_id(req), time.time()),
-        ).fetchone()
+        u = me(req, db)
         require(u and u["role"] == "brand", "브랜드 계정으로 로그인해 주세요.")
         require(
             u["active"],

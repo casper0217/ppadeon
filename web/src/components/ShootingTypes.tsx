@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import ShootingTypeCard from "./ShootingTypeCard";
-import { shootingTypes as types } from "./shootingTypes";
+import { shootingTypes as types } from "./shootingTypeData";
 import "../styles/shooting-types.css";
 
 const notice =

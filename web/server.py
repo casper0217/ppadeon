@@ -106,7 +106,11 @@ def local_routes():
     static = ROOT / ("build/zip-preview" if DEMO and os.getenv("PPA_ZIP_PREVIEW") == "1" else "build24")
     app.include_router(report.router)
 
-    @app.get("/{route}")
+    @app.api_route("/", methods=["GET", "HEAD"])
+    def home():
+        return FileResponse(static / "index.html", headers={"Cache-Control": "no-store"})
+
+    @app.api_route("/{route}", methods=["GET", "HEAD"])
     def page(route: str):
         require(
             route
@@ -141,7 +145,7 @@ def local_routes():
             ],
             code=404,
         )
-        return FileResponse(static / "index.html")
+        return home()
 
     app.mount("/", StaticFiles(directory=static, html=True, check_dir=False))
 

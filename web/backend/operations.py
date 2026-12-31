@@ -16,7 +16,7 @@ def review_enabled():
 
 def qa_partner(user, rows):
     """Suggest the other team account. Only jobs confer project access."""
-    if not cloud.LOCAL_POSTGRES or cloud.AWS or not user or not is_qa(user) or not user["active"]:
+    if not (cloud.LOCAL_POSTGRES or cloud.internal_qa_login()) or not user or not is_qa(user) or not user["active"]:
         return None
     match = re.fullmatch(r"team-(brand|studio)(0[1-5])@qa\.ppadeon\.example", user["email"] or "")
     if not match or match[1] != user["role"]:
