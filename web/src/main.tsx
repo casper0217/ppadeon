@@ -51,6 +51,8 @@ function categoryFromLocation() {
   const category = new URLSearchParams(location.search).get("category");
   return location.pathname === "/explore" && category && groupFor(category) ? category : "전체";
 }
+const onlyNewFromLocation = () =>
+  location.pathname === "/explore" && new URLSearchParams(location.search).get("filter") === "new";
 const canVisitHome = (user) => ["brand", "studio"].includes(user.role);
 function App() {
   useMobileViewport();
@@ -60,6 +62,7 @@ function App() {
     [modal, show] = state(""),
     [pick, select] = state<any>(),
     [cat, filter] = state(categoryFromLocation),
+    [onlyNew, setOnlyNew] = state(onlyNewFromLocation),
     [query, search] = state(""),
     [cut, pickCut] = state(""),
     [role, as] = state("brand"),
@@ -163,6 +166,7 @@ function App() {
       open(next.id);
       choose(next.item);
       filter(categoryFromLocation());
+      setOnlyNew(onlyNewFromLocation());
       load().catch((e) => err(e.message));
       show("");
       err("");
@@ -193,12 +197,14 @@ function App() {
   useEffect(() => {
     save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
-  function go(p = "", id = 0, category?: string) {
+  function go(p = "", id = 0, category?: string, newcomers = false) {
     if (!["login", "email", "company", "signup", "membership"].includes(p)) loginIntent.current = null;
     if (!["login","email","company","signup","membership"].includes(p))memberIntent.current="";
     if(!["signup","membership","profile"].includes(p))guestDraft.current=null;
     const chosenCategory = p === "explore" && category && groupFor(category) ? category : "";
-    const query = chosenCategory ? "?" + new URLSearchParams({ category: chosenCategory }) : "";
+    const query = chosenCategory
+      ? "?" + new URLSearchParams({ category: chosenCategory })
+      : p === "explore" && newcomers ? "?filter=new" : "";
     visit(p, id, query);
     route(p);
     open(id);
@@ -208,8 +214,19 @@ function App() {
     search("");
     pickCut("");
     filter(chosenCategory || "전체");
+    setOnlyNew(query === "?filter=new");
     window.scrollTo(0, 0);
     load().catch((e) => err(e.message));
+  }
+  /** 신규 입점 스튜디오만 볼지 정하고, 새로고침해도 남도록 주소에 적는다. */
+  function showOnlyNew(on: boolean) {
+    setOnlyNew(on);
+    if (location.pathname === "/explore") {
+      const url = new URL(location.href);
+      if (on) url.searchParams.set("filter", "new");
+      else url.searchParams.delete("filter");
+      history.replaceState(history.state, "", url);
+    }
   }
   function filterExplore(category: string) {
     filter(category);
@@ -257,15 +274,44 @@ function App() {
     show("");
     err("");
   }
-  function bookmark(id: number) {
+  const saving = useRef(new Set<number>());
+  /** 누르는 즉시 화면을 바꾸고, 저장하지 못하면 되돌린다. */
+  async function bookmark(id: number) {
+    if (!brand) {
+      as("brand");
+      dialog("login");
+      return;
+    }
+    if (saving.current.has(id)) return;
     const marked = saved.includes(id);
-    if (brand)
-      return run(async () => {
-        await api("bookmark", { id, saved: !marked });
-        await load();
-      });
-    as("brand");
-    dialog("login");
+    const mark = (on: boolean) => {
+      // 저장 전에 요청한 목록이 늦게 도착해 화면을 덮어쓰지 않게 한다.
+      sequence.current++;
+      set((d) => ({
+        ...d,
+        saved: [
+          ...(d.saved || []).filter((other) => other !== id),
+          ...(on ? [id] : []),
+        ],
+        studios: d.studios.map((s) =>
+          s.id === id
+            ? { ...s, savedCount: (s.savedCount || 0) + (on ? 1 : -1) }
+            : s,
+        ),
+      }));
+    };
+    saving.current.add(id);
+    err("");
+    mark(!marked);
+    try {
+      await api("bookmark", { id, saved: !marked });
+      sequence.current++;
+    } catch (e) {
+      mark(marked);
+      err(e instanceof Error ? e.message : String(e));
+    } finally {
+      saving.current.delete(id);
+    }
   }
   function studioPage() {
     const st = studios.find((a) => a.id === current);
@@ -289,7 +335,7 @@ function App() {
         start={pick?.id === st.id ? pick.start : 0}
         first={pick?.id === st.id ? pick.tab : ""}
         sample={!!st.demo}
-        marked={saved.includes(st.id)}
+        saved={saved}
         savedCount={st.savedCount || 0}
         canRequest={!u || brand}
         u={u}
@@ -299,7 +345,7 @@ function App() {
           as("brand");
           dialog("login");
         }}
-        bookmark={() => bookmark(st.id)}
+        bookmark={bookmark}
         request={(target, quote) => request({ ...target, quote })}
         toStudio={() =>
           fromStudio.current ? history.back() : go("studios", st.id)
@@ -763,6 +809,8 @@ function App() {
               search,
               cut,
               pickCut,
+              onlyNew,
+              showOnlyNew,
             }}
           />
         ) : page === "studios" || page === "product" ? (

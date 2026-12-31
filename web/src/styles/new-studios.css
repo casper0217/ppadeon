@@ -1,0 +1,122 @@
+/* 메인페이지의 신규 입점 스튜디오 */
+.newStudios .round {
+  width: 44px;
+  height: 44px;
+  background: white;
+  transition: opacity 0.2s;
+}
+.newStudios .round:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.newStudios > ul {
+  --focus: 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 30px) / 2);
+  gap: 30px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  /* 키보드로 고른 카드의 테두리가 잘리지 않게 안쪽을 조금 비운다. */
+  margin: calc(20px - var(--focus)) calc(-1 * var(--focus)) 0;
+  padding: var(--focus);
+  list-style: none;
+  scroll-padding-inline: var(--focus);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.newStudios > ul::-webkit-scrollbar {
+  display: none;
+}
+.newStudioCard {
+  position: relative;
+  min-width: 0;
+}
+.newStudioCard:nth-child(odd) {
+  scroll-snap-align: start;
+}
+.newStudioLink {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  text-align: left;
+}
+.newStudioLink:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.studioPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.studioPair .focusPhoto {
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+}
+.newStudioName {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.newStudioName strong {
+  overflow: hidden;
+  color: #293d51;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.newStudioName .productCount {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 12px;
+  color: #293d51;
+  font-weight: 600;
+}
+.newStudioBio {
+  display: -webkit-box;
+  overflow: hidden;
+  /* 한 줄짜리 소개도 두 줄 자리를 차지해 카드 높이가 같다. */
+  min-height: 3.2em;
+  margin-top: 9px;
+  color: #50647b;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+@media (max-width: 760px) {
+  .newStudios > ul {
+    grid-auto-columns: 100%;
+    gap: 20px;
+  }
+  .newStudioCard:nth-child(n) {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .studioPair {
+    gap: 6px;
+  }
+}
+@media (max-width: 580px) {
+  .newStudios .round {
+    display: inline-flex;
+  }
+  .newStudioName strong {
+    font-size: 18px;
+  }
+  .newStudioName .productCount {
+    font-size: 13px;
+  }
+  .newStudioBio {
+    font-size: 14px;
+  }
+}

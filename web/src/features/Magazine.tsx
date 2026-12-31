@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   SlidersHorizontal,
   X,
-  ArrowUpRight,
   ChevronsLeftRight,
 } from "lucide-react";
 import { photo } from "../components/fields";
@@ -13,7 +12,7 @@ const labels = [
   "렌즈 회전",
   "뷰파인더",
   "색감 비교",
-  "매거진 포트폴리오",
+  "신규 입점 스튜디오",
 ];
 export function Options({ options, setOptions }) {
   const [open, toggle] = useState(false);
@@ -77,49 +76,5 @@ export function Compare() {
         />
       </div>
     </section>
-  );
-}
-const shots = [
-  ["W08_04_styled", "스웨이드 재킷"],
-  ["A02_03_detail", "가죽 버킷백 디테일"],
-  ["A07_04_styled", "크림 스니커즈"],
-  ["P01_05_campaign", "새틴 파자마"],
-] as const;
-export function Editorial() {
-  const [selected, pick] = useState(0);
-  return (
-    <>
-      <section>
-        <div className="between">
-          <h2>촬영 포트폴리오</h2>
-          <small>SELECTED WORKS</small>
-        </div>
-        <div className="works">
-          {shots.map(([id, title], i) => (
-            <button
-              key={id}
-              onClick={(e) => {
-                pick(i);
-                e.currentTarget
-                  .closest("section")
-                  ?.querySelector("dialog")
-                  ?.showModal();
-              }}
-            >
-              <img src={photo(id)} alt={title} />
-              <span>
-                0{i + 1}　{title} <ArrowUpRight size={18} />
-              </span>
-            </button>
-          ))}
-        </div>
-        <dialog className="print" onClick={(e) => e.currentTarget.close()}>
-          <button aria-label="닫기">
-            <X />
-          </button>
-          <img src={photo(shots[selected][0])} alt={shots[selected][1]} />
-        </dialog>
-      </section>
-    </>
   );
 }

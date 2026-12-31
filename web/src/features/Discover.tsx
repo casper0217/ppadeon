@@ -4,7 +4,9 @@ import groups, {
   matchesItem,
   matchesGroup,
 } from "../components/FashionGroups";
-import { Options, Compare, Editorial } from "./Magazine";
+import { Options, Compare } from "./Magazine";
+import NewStudiosSection from "./NewStudiosSection";
+import SectionNavigation from "../components/SectionNavigation";
 import {
   CUTS,
   categoriesOf,
@@ -77,6 +79,8 @@ export default function Discover({
   search,
   cut,
   pickCut,
+  onlyNew,
+  showOnlyNew,
 }) {
   const [options, setOptions] = state([true, true, true, true, true]);
   const [area, region] = state("");
@@ -92,6 +96,9 @@ export default function Discover({
   const recent = (readDraft("recent:" + (viewer?.id || 0)) || [])
     .map((id) => studios.find((s) => s.id === id))
     .filter(Boolean);
+  const newcomers = studios
+    .filter((s) => s.isNewStudio)
+    .sort((a, b) => a.newStudioOrder - b.newStudioOrder);
   const creators = studios
     .filter((s) => s.memberType === "freelancer")
     .slice(0, 4);
@@ -299,7 +306,8 @@ export default function Discover({
       (a) =>
         (page != "saved" || saved.includes(a.id)) &&
         (home ||
-          (matchesGroup(cat, a) &&
+          ((!onlyNew || a.isNewStudio) &&
+            matchesGroup(cat, a) &&
             (!area || a.city?.startsWith(area)) &&
             (!kind ||
               (kind === "freelance") === (a.memberType === "freelancer")) &&
@@ -334,6 +342,8 @@ export default function Discover({
     );
     if (home && !arr.length) return null;
     arr.sort((a, b) => Number(!!a.isQA) - Number(!!b.isQA));
+    if (!home && onlyNew && order === "추천순")
+      arr.sort((a, b) => a.newStudioOrder - b.newStudioOrder);
     if (!home && order === "북마크 많은순")
       arr.sort((a, b) => b.savedCount - a.savedCount);
     if (!home && order === "신규 등록순")
@@ -351,32 +361,26 @@ export default function Discover({
       <section className={home ? undefined : "studioSearch"}>
         <div className="between">
           <h2>
-            {home ? "추천 스튜디오" : page == "saved" ? "북마크" : "스튜디오"}
+            {home
+              ? "추천 스튜디오"
+              : page == "saved"
+                ? "북마크"
+                : onlyNew
+                  ? "신규 입점 스튜디오"
+                  : "스튜디오"}
           </h2>
           {home ? (
-            <div className="row">
-              <button className="more" onClick={() => go("explore")}>
-                전체보기 <ChevronRight size={16} />
-              </button>
-              {arr.length > 4 && (
-                <>
-                  <button
-                    className="round"
-                    aria-label="이전 추천"
-                    onClick={() => shift((row + arr.length - 4) % arr.length)}
-                  >
-                    <ChevronLeft />
-                  </button>
-                  <button
-                    className="round"
-                    aria-label="다음 추천"
-                    onClick={() => shift((row + 4) % arr.length)}
-                  >
-                    <ChevronRight />
-                  </button>
-                </>
-              )}
-            </div>
+            <SectionNavigation
+              label="전체보기"
+              target="추천"
+              more={() => go("explore")}
+              move={
+                arr.length > 4
+                  ? (direction) =>
+                      shift((row + arr.length + direction * 4) % arr.length)
+                  : undefined
+              }
+            />
           ) : (
             <select
               aria-label="스튜디오 정렬"
@@ -525,6 +529,7 @@ export default function Discover({
         )}
         {!home &&
           !!(
+            onlyNew ||
             area ||
             min ||
             fee ||
@@ -538,6 +543,7 @@ export default function Discover({
             <button
               className="compareToggle"
               onClick={() => {
+                showOnlyNew(false);
                 region("");
                 type("");
                 maxPrice("");
@@ -762,7 +768,15 @@ export default function Discover({
               ),
           )}
           {options[3] && <Compare />}
-          {options[4] && <Editorial />}
+          {options[4] && (
+            <NewStudiosSection
+              studios={newcomers}
+              saved={saved}
+              openStudio={openStudio}
+              bookmark={studioViewer ? undefined : bookmark}
+              more={() => go("explore", 0, "", true)}
+            />
+          )}
           {!studioViewer && studios.length <= 4 && (
             <section className="panel">
               <h3>스튜디오로 참여하기</h3>

@@ -1,0 +1,12 @@
+[
+  { "studio": "W06", "isNewStudio": true, "newStudioOrder": 1, "images": ["W06_MD_001", "W06_3"] },
+  { "studio": "O03", "isNewStudio": true, "newStudioOrder": 2, "images": ["O03_1", "O03_3"] },
+  { "studio": "K01", "isNewStudio": true, "newStudioOrder": 3, "images": ["K01_1", "K01_3"] },
+  { "studio": "M10", "isNewStudio": true, "newStudioOrder": 4, "images": ["M10_GH_001", "M10_MD_001"] },
+  { "studio": "A03", "isNewStudio": true, "newStudioOrder": 5, "images": ["A03_1", "A03_MD_001"] },
+  { "studio": "P04", "isNewStudio": true, "newStudioOrder": 6, "images": ["P04_1", "P04_3"] },
+  { "studio": "W09", "isNewStudio": true, "newStudioOrder": 7, "images": ["W09_1", "W09_4"] },
+  { "studio": "M08", "isNewStudio": true, "newStudioOrder": 8, "images": ["M08_1", "M08_3"] },
+  { "studio": "K06", "isNewStudio": true, "newStudioOrder": 9, "images": ["K06_HA_001", "K06_4"] },
+  { "studio": "A07", "isNewStudio": true, "newStudioOrder": 10, "images": ["A07_1", "A07_4"] }
+]

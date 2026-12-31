@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from . import cloud, cuts, demo_catalog, operations
+from . import cloud, cuts, demo_catalog, new_studios, operations
 from .auth import limit, throttle, verify
 from .core import (
     DEMO,
@@ -67,11 +67,13 @@ def state(res: Response, u=Depends(me), db=Depends(tx)):
     res.headers["Cache-Control"] = "no-store"
     rows = list(db.execute("SELECT * FROM users"))
     people = [public(r) for r in rows if dict(r).get("review_status", "approved") == "approved"]
-    studios = [
-        cuts.resolve(r) for r in people if r["role"] == "studio" and r["active"]
+    pairs = [
+        (r, cuts.resolve(r)) for r in people if r["role"] == "studio" and r["active"]
     ]
     # 컷 종류가 확인된 사진이 한 장도 없으면 공개하지 않는다.
-    studios = [r for r in studios if r.get("cover")]
+    pairs = [(r, shown) for r, shown in pairs if shown.get("cover")]
+    new_studios.mark(pairs)
+    studios = [shown for _, shown in pairs]
     counts = {
         r["studio"]: r["n"]
         for r in db.execute(
