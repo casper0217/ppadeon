@@ -1,13 +1,18 @@
+import { useActivity, Notices, Opportunities } from "./features/Activity";
+import "./styles/experience.css";
+import { clearDraft, readDraft, writeDraft, requestKey } from "./components/tabDraft";
 import { displayStage } from "./components/fields";
 import ShootingGuide from "./features/ShootingGuide";
 import { Business } from "./features/Business";
-import Access from "./features/Access";
+import {Talent,RegisterTalent} from "./features/Freelance";
+import Access,{MemberSetup} from "./features/Access";
 
 import { Profile, StudioDetail } from "./features/Portfolio";
 import StudioPage from "./features/StudioPage";
 import { DemoButtons, AdminLogin } from "./features/Login";
 import { api, ApiError, MAX_UPLOAD_BYTES, PORTFOLIO_BYTES, UnconfirmedSaveError } from "./api";
 import RequestWizard from "./features/RequestWizard";
+import ShootBoard from "./features/ShootBoard";
 import Admin, { DemoChatViewer } from "./features/Admin";
 import "./styles/workflows.css";
 import Workspace, { nextJob } from "./features/Workspace";
@@ -18,7 +23,7 @@ import { useRef, useEffect, useState as state } from "react";
 import { createRoot } from "react-dom/client";
 import lens from "./components/lens.svg";
 import BrandLogo from "./components/BrandLogo";
-import { Bell, Search, Bookmark, X, Menu } from "lucide-react";
+import { Bell, Search, Bookmark, X, Menu, MessageCircle, UserRound } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
 import "./styles/business.css";
@@ -26,6 +31,9 @@ import "./styles/studio.css";
 import "./styles/deliveries.css";
 import Discover from "./features/Discover";
 import BrandChatbot from "./features/BrandChatbot";
+import { useMobileViewport } from "./components/useMobileViewport";
+import "./styles/mobile.css";
+import "./styles/board.css";
 
 import { categories as cats } from "./components/Category";
 import { groupFor } from "./components/FashionGroups";
@@ -43,7 +51,10 @@ function categoryFromLocation() {
   const category = new URLSearchParams(location.search).get("category");
   return location.pathname === "/explore" && category && groupFor(category) ? category : "전체";
 }
+const canVisitHome = (user) => ["brand", "studio"].includes(user.role);
 function App() {
+  useMobileViewport();
+  const [wizardVersion, restartWizard] = state(0);
   const [data, set] = state<any>({ studios: [], jobs: [] }),
     [path, route] = state(here().path),
     [modal, show] = state(""),
@@ -63,12 +74,18 @@ function App() {
   const { user: u, studios, jobs, demo } = data,
     brand = u?.role == "brand",
     studio = u?.role == "studio",
+    freelancer = u?.memberType==="freelancer",
     admin = u?.role == "admin";
+  const memberIntent = useRef("");
+  const requestedStudio = useRef<any>(null);
+  // The registration handoff carries only the current tab’s text fields.
+  const guestDraft = useRef<any>(null);
   // Studio sign-in opens the workspace, but visiting / explicitly opens the public home.
-  const page =
-    u && ((!path && !studio) || ["login", "email", "company", "signup", "projects"].includes(path))
+  const page = u?.onboarding ? "membership" :
+    u && ((!path && !canVisitHome(u)) || ["login", "email", "company", "signup", "membership", "projects"].includes(path))
       ? u.role
       : path;
+  const activity = useActivity(u,page);
   const canBrowse = !u || brand || studio;
   const discover = (canBrowse && (page === "" || page === "explore")) ||
     ((!u || brand) && page === "saved") || (!u && page === "brand");
@@ -83,7 +100,7 @@ function App() {
   const sequence = useRef(0);
   const listScroll = useRef<number | null>(null);
   const uploadRequestKeys = useRef(new WeakMap<File, string>());
-  const loginIntent = useRef<"chat" | "request" | null>(null);
+  const loginIntent = useRef<"chat" | "request" | { board: number } | "post" | null>(null);
   const [openChatAfterLogin, setOpenChatAfterLogin] = state(false);
   const load = async () => {
     const id = ++sequence.current;
@@ -96,7 +113,7 @@ function App() {
     return () => window.removeEventListener("focus", refresh);
   }, []);
   // Sync the other participant's progress only on idle local QA screens.
-  const syncTeam = partner && page === u?.role && !busy && !modal && !zoom &&
+  const syncTeam = data.localQA && u?.active && (studio || brand) && page === u.role && !busy && !modal && !zoom &&
     (!job || (!nextJob(job, brand) && !["철회", "거절"].includes(job.status)));
   useEffect(() => {
     if (!syncTeam) return;
@@ -111,14 +128,14 @@ function App() {
       } finally {
         loading = false;
       }
-    }, 8000);
+    }, 12000);
     return () => window.clearInterval(timer);
   }, [syncTeam, u?.id, current]);
   useEffect(() => {
     view("");
     expand(false);
 
-    if (!u || (modal === "new" && !brand) || (modal === "toggle" && !admin)) {
+    if (!u || (["new", "post"].includes(modal) && !brand) || (modal === "toggle" && !admin)) {
       show("");
       select(undefined);
     }
@@ -131,6 +148,13 @@ function App() {
     }
   }, [page, path, u]);
 
+  function mayClose() {
+    return !document.querySelector(".wizard[data-dirty]") || window.confirm(
+      document.querySelector(".wizard .draftNote")?.textContent?.includes("못했어요")
+        ? "임시 저장에 실패했습니다. 내용을 버리고 닫을까요?"
+        : "의뢰서를 닫을까요? 이 탭에서 같은 의뢰 방식을 다시 열면 이어 쓸 수 있어요."
+    );
+  }
   useEffect(() => {
     load().catch((e) => err(e.message));
     const pop = () => {
@@ -154,7 +178,7 @@ function App() {
     window.addEventListener("popstate", pop);
     const esc = (e) => {
       if (e.key == "Escape") {
-        if (!document.querySelector(".zoom")) show("");
+        if (!document.querySelector(".zoom") && mayClose()) show("");
         view("");
         err("");
         expand(false);
@@ -170,7 +194,9 @@ function App() {
     save(brand ? data.saved || [] : []);
   }, [brand, data.saved]);
   function go(p = "", id = 0, category?: string) {
-    if (!["login", "email", "company", "signup"].includes(p)) loginIntent.current = null;
+    if (!["login", "email", "company", "signup", "membership"].includes(p)) loginIntent.current = null;
+    if (!["login","email","company","signup","membership"].includes(p))memberIntent.current="";
+    if(!["signup","membership","profile"].includes(p))guestDraft.current=null;
     const chosenCategory = p === "explore" && category && groupFor(category) ? category : "";
     const query = chosenCategory ? "?" + new URLSearchParams({ category: chosenCategory }) : "";
     visit(p, id, query);
@@ -196,6 +222,9 @@ function App() {
   }
   // 목록의 검색어와 분야, 스크롤 위치를 남겨 두고 스튜디오 페이지로 이동한다.
   function openStudio(st, start = 0, tab = "") {
+    const recentKey="recent:"+(u?.id||0);
+    const recent=readDraft(recentKey);
+    writeDraft(recentKey,[st.id,...(Array.isArray(recent)?recent:[]).filter(id=>id!==st.id)].slice(0,6));
     listScroll.current = window.scrollY;
     visit("studios", st.id);
     select({ ...st, start, tab });
@@ -309,10 +338,19 @@ function App() {
   const auth = (b) =>
     run(async () => {
       const a = await api("auth", b);
+      if (b.mode === "out") { clearDraft(); guestDraft.current = null; }
       const intent = loginIntent.current;
       setOpenChatAfterLogin(a?.role === "brand" && intent === "chat");
       await load();
       view("");
+      if (a?.onboarding) return go("membership");
+      guestDraft.current=null;
+      if (intent && typeof intent === "object" && a?.role === "studio") return go("board", intent.board);
+      if (intent === "post" && a?.role === "brand") {
+        go("requests");
+        dialog("post");
+        return;
+      }
       go(a?.role === "studio" && !a.cover ? "profile" : a?.role || "");
       if (
         a?.role == "brand" &&
@@ -364,21 +402,28 @@ function App() {
       }
       throw error;
     }
-    if (current !== id) go(u.role, id);
+    if (page !== u.role || current !== id) go(u.role, id);
     else window.scrollTo(0, 0);
   }
   function request(st?: any) {
     if (brand && st && !!st.isQA !== !!u.isQA) return dialog("detail", st);
     if (!brand) {
-      if (!u) loginIntent.current = "request";
+      if (!u) { loginIntent.current = "request"; requestedStudio.current = st; }
       as("brand");
       dialog(u ? "switch" : "login", st);
       return;
     }
     dialog("new", st ?? pairedStudio);
   }
+  function publishPost() {
+    if (brand) return dialog("post");
+    loginIntent.current = "post";
+    as("brand");
+    dialog("login");
+  }
   function handle(p) {
-    if (p == "new") return request();
+    if(p==="membership")return go(u.role==="studio"?"profile":"brand");
+    if (p == "new") return go("requests");
     if (p == "projects") return u ? go(u.role) : dialog("login");
     go(p);
   }
@@ -391,23 +436,26 @@ function App() {
       ]
     : studio
       ? [
-          ["", "홈"],
+          ["board", "공개 의뢰"],
+          ["applications", "지원 내역"],
           ["studio", "작업 관리"],
+          ["profile", freelancer ? "프리랜서 정보" : u.cover ? "입점 정보" : "입점 등록"],
           ...(u.active && data.deliveryEnabled ? [["studio-tools", "프로그램 설치"]] : []),
-          ["profile", u.cover ? "입점 정보" : "입점 등록"],
-          ["guide", "이용 가이드"],
+          ["", "홈"],
         ]
       : brand
         ? [
-            ["brand", "촬영 관리"],
-            ["explore", "스튜디오"],
-            ["new", "촬영 의뢰"],
+            ["explore", "스튜디오 찾기"],
+            ["freelance", "프리랜서"],
+            ["board", "공개 의뢰"],
+            ["brand", "내 프로젝트"],
             ["guide", "이용 가이드"],
+            ["new", "새 촬영 의뢰"],
           ]
         : [
-            ["explore", "스튜디오"],
-            ["new", "촬영 의뢰"],
-            ["projects", "내 프로젝트"],
+            ["explore", "스튜디오 찾기"],
+            ["freelance", "프리랜서"],
+            ["board", "공개 의뢰"],
             ["guide", "이용 가이드"],
           ];
   async function saveProfile(values, photos, progress) {
@@ -472,6 +520,7 @@ function App() {
         <Project
           key={job.id}
           chatButton={chat.trigger(job)}
+          repeatStudio={brand && u.active ? available.find(s=>s.id===job.sid) : null}
           deliveryEnabled={data.deliveryEnabled}
           {...{ job, brand, act, form, run, upload, view, go, u, request }}
           refresh={load}
@@ -483,14 +532,16 @@ function App() {
         chatButton={chat.trigger}
         name={u.name}
         brand={brand}
+        freelancer={freelancer}
         jobs={jobs}
         hasProfile={!!u.cover}
         review={data.profileOptions?.review}
-        onCreate={() => (brand ? request() : go("profile"))}
+        onCreate={() => go(brand ? "requests" : "profile")}
         onOpen={(id) => go(u.role, id)}
         onRefresh={() => run(load)}
         controls={
           <>
+            {u.active && <Opportunities activity={activity} brand={brand} user={u} go={go}/>}
             {partner && (
               <div className="team-pair">
                 {pairedStudio && <img src={pairedStudio.cover} alt="" />}
@@ -535,8 +586,31 @@ function App() {
   }
   if (data.user === undefined)
     return <div className="empty">{error || "로그인 상태 확인 중…"}</div>;
+  if (u?.onboarding) return <MemberSetup key={u.id} u={u} initial={memberIntent.current} busy={busy} error={error}
+    logout={()=>auth({mode:"out"})}
+    submit={(b)=>run(async()=>{
+      const result=await api("membership",b);
+      memberIntent.current="";
+      await load();
+      if(result.memberType!=="freelancer")guestDraft.current=null;
+      clearDraft("talent:guest");
+      const intent = loginIntent.current;
+      const chosen = requestedStudio.current;
+      requestedStudio.current = null;
+      if (result.role === "brand" && intent === "post") {
+        go("requests");
+        dialog("post");
+      } else if (result.role === "brand" && intent === "request") {
+        go("requests");
+        dialog("new", chosen && !!chosen.isQA === !!u.isQA ? chosen : undefined);
+      } else if (result.role === "studio" && typeof intent === "object" && intent) {
+        go("board", intent.board);
+      } else {
+        go(result.role==="brand"?"brand":"profile");
+      }
+    })}/>;
   if (page === "business") return <Business {...{ u, go }} />;
-  const accessPage = ["studio", "profile", "projects", "studio-tools"].includes(page)
+  const accessPage = ["membership", "studio", "profile", "projects", "studio-tools", "applications"].includes(page)
     ? "login"
     : page;
   if (!u && ["login", "company", "signup", "email"].includes(accessPage))
@@ -552,7 +626,7 @@ function App() {
     <>
       <header>
         <div className="wrap bar">
-          <button className="logo" onClick={() => go(studio ? "" : u?.role || "")}>
+          <button className="logo" onClick={() => go(canBrowse ? "" : u?.role || "")}>
             {page === "brand" ? (
               <BrandLogo />
             ) : (
@@ -562,11 +636,16 @@ function App() {
               </>
             )}
           </button>
-          <nav className={expanded ? "expanded" : ""}>
+          {expanded && (
+            <button className="navDismiss" aria-label="메뉴 닫기" onClick={() => expand(false)} />
+          )}
+          <nav id="site-navigation" className={expanded ? "expanded" : ""}>
             {nav.map(([p, l]) => (
               <button
                 key={p}
-                className={page == p ? "selected" : ""}
+                data-board-nav={p === "board" ? "" : undefined}
+                aria-current={page === p || (p === "new" && page === "requests") ? "page" : undefined}
+                className={p === "new" ? "startRequest" : page == p ? "selected" : ""}
                 onClick={() => handle(p)}
               >
                 {l}
@@ -590,6 +669,7 @@ function App() {
                     }}
                   >
                     <Bell size={21} />
+                    {activity.signals.length>0 && <span className="alertDot" aria-hidden="true"/>}
                   </button>
                 )}
                 {brand && (
@@ -597,8 +677,9 @@ function App() {
                     <Bookmark />
                   </button>
                 )}
-                <button className="account" onClick={() => dialog("account")}>
-                  {u.name}
+                <button className="account" aria-label={u.name} onClick={() => dialog("account")}>
+                  <UserRound size={20} />
+                  <span>{u.name}</span>
                 </button>
               </>
             ) : (
@@ -619,16 +700,18 @@ function App() {
                     go("business");
                   }}
                 >
-                  기업 서비스
+                  브랜드
                 </button>
               </>
             )}
             <button
               className="menu"
               aria-label="메뉴"
+              aria-controls="site-navigation"
+              aria-expanded={expanded}
               onClick={() => expand(!expanded)}
             >
-              <Menu />
+              {expanded ? <X /> : <Menu />}
             </button>
           </div>
         </div>
@@ -639,10 +722,31 @@ function App() {
         {(admin || u?.role === "chat_viewer") && (
           <button onClick={() => auth({ mode: "out" })}>로그아웃하고 홈으로</button>
         )}
-        {discover ? (
+        {canBrowse && (page==="freelance"||page==="creators") ? (
+          <Talent {...{u,go,studios,openStudio}} list={page==="creators"} publish={publishPost} register={()=>go(freelancer?"profile":"freelance-register")}/>
+        ) : canBrowse && (page==="freelance-register"|| (freelancer&&page==="profile")) ? (
+          <RegisterTalent key={u?.id||0} {...{u,go,run,busy}} save={saveProfile} options={data.profileOptions}
+            draft={freelancer&&!u.cover?guestDraft.current:null} enter={(target,draft)=>{guestDraft.current=draft;memberIntent.current="freelancer";as("studio");go(target)}} logout={()=>auth({mode:"out"})}/>
+        ) : canBrowse && (page === "board" || (page === "applications" && studio) || (page === "requests" && !studio)) ? (
+          <ShootBoard
+            key={[u?.id, page, current,wizardVersion].join("-")}
+            {...{page, current, u, go, run, busy, openStudio}}
+            studios={available}
+            publish={publishPost}
+            reuse={(brief,editing)=>dialog("post",{repeat:{...brief,editing}})}
+            loginStudio={() => {
+              loginIntent.current = { board: current };
+              as("studio");
+              dialog("login");
+            }}
+            direct={()=>request()}
+          />
+        ) : discover ? (
           <Discover
             page={!u && page === "brand" ? "" : page}
             studioViewer={studio}
+            activity={activity}
+            viewer={u}
             {...{
               studios,
               saved,
@@ -650,7 +754,8 @@ function App() {
               openStudio,
               go,
               dialog,
-              request,
+              publishPost,
+              request: (st) => st ? request(st) : go("requests"),
               as,
               cat,
               filter: filterExplore,
@@ -665,8 +770,8 @@ function App() {
         ) : !admin && page == "guide" ? (
           <ShootingGuide
             studio={studio}
-            begin={() => request()}
-            openStudio={() => go(studio ? "studio" : "explore")}
+            begin={() => go(studio ? "board" : "requests")}
+            openStudio={() => go("board")}
           />
         ) : (
           workspace()
@@ -676,7 +781,7 @@ function App() {
         <div className="wrap between">
           <b>ppadeon</b>
           {!admin && <button onClick={() => go("guide")}>이용 가이드</button>}
-          {!u && <button onClick={() => go("admin")}>관리자</button>}
+          {demo && !u && <button onClick={() => go("admin")}>관리자</button>}
           {demo && <small>로컬 데모 · 예시 스튜디오</small>}
         </div>
       </footer>
@@ -684,29 +789,43 @@ function App() {
         <div
           className="veil"
           onMouseDown={(e) =>
-            modal !== "new" && e.target === e.currentTarget && dialog()
+            !["new","post"].includes(modal) && e.target === e.currentTarget && dialog()
           }
         >
           <div
-            className={"modal " + (modal == "new" ? "wide" : "")}
+            className={"modal " + (["new","post"].includes(modal) ? "wide" : "")}
             role="dialog"
             aria-modal="true"
           >
             <button
               className="close"
               aria-label="닫기"
-              onClick={() => dialog()}
+              onClick={() => { if (!busy && mayClose()) dialog(); }}
             >
               <X />
             </button>
 
-            {modal === "new" && brand && (
+            {(modal === "new" || modal === "post") && brand && (
               <RequestWizard
+                key={wizardVersion}
+                draftKey={requestKey(u.id, modal === "post", pick)}
+                repeat={pick?.repeat}
+                restart={() => restartWizard(n => n + 1)}
+                posting={modal === "post"}
                 brandName={u.name}
                 studios={available}
                 picked={pick}
                 templates={u.active ? jobs : []}
-                send={(b) => run(() => act("new", null, b))}
+                send={(b) => run(async () => {
+                  if (modal === "post") {
+                    const source=pick?.repeat;
+                    const id=await api(source?.editing ? "board/"+source.id+"/edit" : "board", {...b, revision:source?.revision || 0});
+                    if (page==="board" && current===id) restartWizard(n=>n+1);
+                    go("board", id);
+                  }
+                  else await act("new", null, b);
+                  clearDraft(requestKey(u.id, modal === "post", pick));
+                })}
               />
             )}
             {modal === "detail" && (
@@ -715,7 +834,8 @@ function App() {
             {modal == "alerts" && (
               <>
                 <h2>프로젝트 알림</h2>
-                {!jobs.length && <p>진행 중인 프로젝트가 없습니다.</p>}
+                <Notices activity={activity} go={go} brand={brand}/>
+                {!jobs.length && !activity.signals.length && <p>진행 중인 프로젝트가 없습니다.</p>}
                 {jobs
                   .flatMap((j) =>
                     j.events.map((e, i) => ({
@@ -747,10 +867,11 @@ function App() {
               <>
                 <h2>{u?.name}</h2>
                 <p>
-                  {labels[u?.role]} · {u?.active ? "활성" : "중지"}
+                  {freelancer?"프리랜서":u.memberType==="business"?"사업자 · "+labels[u.role]:labels[u?.role]} · {u?.active ? "활성" : "중지"}
                 </p>
                 <div className="actions">
                   <button onClick={() => go(u.role)}>내 작업 공간</button>
+                  {studio&&<button onClick={()=>go("profile")}>회원 정보 관리</button>}
                   {data.passwordEnabled && (
                     <button onClick={() => dialog("password")}>
                       비밀번호 변경
@@ -866,11 +987,11 @@ function App() {
       )}
         {brand && <BrandChatbot key={u.id} brandId={u.id} go={go} studios={available} request={request} initiallyOpen={openChatAfterLogin} />}
       {!u && ["", "brand", "explore", "saved"].includes(page) && (
-        <button className="chatbotFab" onClick={() => {
+        <button className="chatbotFab" aria-label="업무 도우미 챗봇 열기" onClick={() => {
           loginIntent.current = "chat";
           as("brand");
           dialog("login");
-        }}>업무 도우미 챗봇 열기</button>
+        }}><MessageCircle size={23} /><span>업무 도우미 챗봇 열기</span></button>
       )}
       {chat.dialog}
       {busy && <div className="busy" />}

@@ -260,7 +260,69 @@ def creation_receipt(b, u, db):
     return None, {"creationRequestId": request_id, "creationDigest": digest}
 
 
-def update_job(b, u, db, trace):
+def request_details(b):
+    details = []
+    if "products" in b:
+        products = b["products"]
+        check(isinstance(products, list) and 1 <= len(products) <= 30)
+        names = set()
+        for product in products:
+            check(isinstance(product, dict))
+            name = string(product, "name", 60)
+            check(
+                name.casefold() not in names,
+                "색상이나 품번으로 제품을 구분해 주세요.",
+            )
+            names.add(name.casefold())
+            views = product.get("views")
+            check(isinstance(views, list) and 1 <= len(views) <= 30)
+            labels = set()
+            product_id = secrets.token_hex(8)
+            for view in views:
+                check(isinstance(view, dict))
+                label = string(view, "label", 32)
+                check(
+                    label.casefold() not in labels,
+                    "같은 촬영 유형은 수량으로 지정하세요.",
+                )
+                labels.add(label.casefold())
+                count = view.get("count")
+                check(
+                    type(count) is int
+                    and 1 <= count <= 30
+                    and len(details) + count <= 30,
+                    "한 의뢰에 최대 30컷까지 요청할 수 있습니다.",
+                )
+                for sequence in range(1, count + 1):
+                    details.append(
+                        dict(
+                            id=secrets.token_hex(8),
+                            productId=product_id,
+                            product=name,
+                            view=label,
+                            sequence=sequence,
+                        )
+                    )
+        cuts = [cut_label(cut) for cut in details]
+    else:
+        cuts = [
+            c.strip()
+            for c in string(b, "cuts").replace("\n", ",").split(",")
+            if c.strip()
+        ]
+    check(
+        0 < len(cuts) <= 30 and len(set(cuts)) == len(cuts),
+        "중복 없이 1~30개의 필수 컷을 입력해 주세요.",
+    )
+    budget = b.get("budget")
+    check(
+        type(budget) in (int, str) and re.fullmatch(r"[0-9]{1,9}", str(budget)) and int(budget) > 0,
+        "희망 견적은 1원부터 999,999,999원까지 입력해 주세요.",
+    )
+    return details, cuts, budget
+
+
+def update_job(b, u, db, trace, *, selected_bid=None):
     require(u)
     action = b.get("action")
     receipt = None
@@ -282,64 +344,7 @@ def update_job(b, u, db, trace):
             "현재 의뢰할 수 없는 스튜디오입니다.",
         )
         require(is_qa(u) == is_qa(studio), "테스트 계정은 테스트 계정끼리만 의뢰할 수 있습니다.")
-        details = []
-        if "products" in b:
-            products = b["products"]
-            check(isinstance(products, list) and 1 <= len(products) <= 30)
-            names = set()
-            for product in products:
-                check(isinstance(product, dict))
-                name = string(product, "name", 60)
-                check(
-                    name.casefold() not in names,
-                    "색상이나 품번으로 제품을 구분해 주세요.",
-                )
-                names.add(name.casefold())
-                views = product.get("views")
-                check(isinstance(views, list) and 1 <= len(views) <= 30)
-                labels = set()
-                product_id = secrets.token_hex(8)
-                for view in views:
-                    check(isinstance(view, dict))
-                    label = string(view, "label", 32)
-                    check(
-                        label.casefold() not in labels,
-                        "같은 촬영 유형은 수량으로 지정하세요.",
-                    )
-                    labels.add(label.casefold())
-                    count = view.get("count")
-                    check(
-                        type(count) is int
-                        and 1 <= count <= 30
-                        and len(details) + count <= 30,
-                        "한 의뢰에 최대 30컷까지 요청할 수 있습니다.",
-                    )
-                    for sequence in range(1, count + 1):
-                        details.append(
-                            dict(
-                                id=secrets.token_hex(8),
-                                productId=product_id,
-                                product=name,
-                                view=label,
-                                sequence=sequence,
-                            )
-                        )
-            cuts = [cut_label(cut) for cut in details]
-        else:
-            cuts = [
-                c.strip()
-                for c in string(b, "cuts").replace("\n", ",").split(",")
-                if c.strip()
-            ]
-        check(
-            0 < len(cuts) <= 30 and len(set(cuts)) == len(cuts),
-            "중복 없이 1~30개의 필수 컷을 입력해 주세요.",
-        )
-        budget = b.get("budget")
-        check(
-            type(budget) in (int, str) and re.fullmatch(r"[0-9]{1,50}", str(budget)),
-            "희망 견적은 원 단위 숫자만 입력해 주세요.",
-        )
+        details, cuts, budget = request_details(b)
         j = dict(
             title=string(b, "title", 80),
             cutDetails=details,
@@ -356,6 +361,9 @@ def update_job(b, u, db, trace):
             **schedule(b, ["sample", "due"]),
             events=[],
         )
+        if selected_bid is not None:
+            j["selectedBid"] = selected_bid
+            workflow_note = "공개 의뢰에서 작업자를 선정했습니다."
         if creation:
             j.update(creation)
         id = db.execute(
@@ -397,7 +405,20 @@ def update_job(b, u, db, trace):
         def allow(role, *states):
             require(role == u["role"] and status in states)
 
-        if action in ["return", "confirmReturn"]:
+        if action in ("rateStudio", "removeRating"):
+            allow("brand", "완료")
+            require(row["brand"] == u["id"] and (u["active"] or action == "removeRating"))
+            if action == "rateStudio":
+                stars = b.get("stars")
+                check(type(stars) is int and 1 <= stars <= 5 and b.get("publish") is True)
+                check(not j.get("feedback"), "이 프로젝트는 이미 후기를 등록했습니다.")
+                j["feedback"] = dict(stars=stars, body=string(b, "body", 300),
+                                     date=date.today().isoformat())
+                workflow_note = "촬영 후기 등록"
+            else:
+                check(j.pop("feedback", None), "등록된 후기가 없습니다.")
+                workflow_note = "촬영 후기 삭제"
+        elif action in ["return", "confirmReturn"]:
             allow("studio" if action == "return" else "brand", "완료")
             check(
                 j.get("returnState")
@@ -420,7 +441,7 @@ def update_job(b, u, db, trace):
                     check(isinstance(b.get("otherReason"), str) and b["otherReason"].strip(),
                           "기타 추가비용 사유를 입력해 주세요.")
                     q["otherReason"] = string(b, "otherReason", 300)
-                q["terms"] = string(b, "terms")
+                q["terms"] = string(b, "terms", 800)
                 # Existing accepted quotes retain their agreed schedule and revision terms.
                 j["workflowVersion"] = 2
                 j["quotes"].append(q)
@@ -440,6 +461,9 @@ def update_job(b, u, db, trace):
             )[action]
         elif action == "send":
             allow("brand", "제품 전달 대기")
+            if b.get("carrier") or b.get("tracking"):
+                j["shipment"] = dict(carrier=string(b, "carrier", 40), tracking=string(b, "tracking", 40))
+                workflow_note = "배송 정보를 등록했습니다."
             status = "제품 수령 대기"
         elif action == "receive":
             allow("studio", "제품 수령 대기")
@@ -508,15 +532,20 @@ def update_job(b, u, db, trace):
                 check(record["state"] == "입금 확인 대기")
                 record["state"] = "정산 완료"
             workflow_note = f"{record['state']} · {record['amount']:,}원"
-        elif action in ("approveZip", "reviseZip"):
+        elif action in ("ackZip", "approveZip", "reviseZip"):
             allow("brand", "납품 검수")
             require(u["active"] and row["brand"] == u["id"] and j.get("deliveries"))
             package = j["deliveries"][-1]
             require(package["id"] == b.get("packageId") and package["status"] == "검토 중"
                     and package["studio"] == row["studio"] and package["brand"] == row["brand"])
-            status = "완료" if action == "approveZip" else "수정 요청"
-            package.update(status="승인" if status == "완료" else status,
-                           note=string(b, "note") if status == "수정 요청" else "")
+            if action == "ackZip":
+                check(not package.get("received"), "이미 수령을 확인했습니다.")
+                package["received"] = datetime.now().strftime("%Y.%m.%d %H:%M")
+                workflow_note = f"ZIP v{len(j['deliveries'])} 수령 확인"
+            else:
+                status = "완료" if action == "approveZip" else "수정 요청"
+                package.update(status="승인" if status == "완료" else status,
+                               note=string(b, "note") if status == "수정 요청" else "")
         elif action == "deliver":
             trace.stage = "delivery_validation"
             allow("studio", "본 촬영", "수정 요청")
@@ -583,6 +612,12 @@ def update_job(b, u, db, trace):
                 result="승인" if action == "pass" else "반려",
                 note=string(b, "note") if action in ("retry", "reject") else "",
             )
+            if action == "reject" and b.get("point") is not None:
+                point = b["point"]
+                check(isinstance(point, list) and len(point) == 2
+                      and all(type(v) is int and 0 <= v <= 100 for v in point),
+                      "사진 안의 위치를 표시해 주세요.")
+                item["point"] = point
             results = [items[-1]["result"] for items in j["files"]]
             if "대기" not in results:
                 status = "수정 요청" if "반려" in results else "완료"

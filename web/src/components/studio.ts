@@ -2,6 +2,8 @@ import cutTypes from "../../backend/cut-types.json";
 
 // 스튜디오의 의류 종류와 작업 사진. 이전 프로필에는 category 하나만 있다.
 export type StudioProfile = {
+  memberType?: string;
+  freelance?: {duty:string; experience:string; workplace:string};
   id: number;
   name: string;
   cover: string;

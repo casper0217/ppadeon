@@ -186,6 +186,22 @@ export function ArchivePanel({
       {send && (
         <>
           {latest?.note && <p className="warn">수정 요청　{latest.note}</p>}
+          {!latest.received && active && (
+            <div className="flowNotice">
+              <p>
+                파일을 열어 본 뒤 작업자에게 수령 사실을 알릴 수 있어요. 검수는
+                계속할 수 있어요.
+              </p>
+              <button
+                className="soft"
+                onClick={() =>
+                  run(() => act("ackZip", j, { packageId: latest.id }))
+                }
+              >
+                ZIP 수령 확인
+              </button>
+            </div>
+          )}
           <p>
             요청한 {j.cuts.length}컷을 모두 담아 주세요. 브랜드가 ZIP 전체를
             검수하며 수정할 때도 전체 파일을 다시 제출합니다.
@@ -262,7 +278,9 @@ export function ArchivePanel({
                 ? progress === 100
                   ? "사진 검사 중…"
                   : progress + "% 전송 중"
-                : "ZIP 제출"}{" "}
+                : error
+                  ? "ZIP 다시 제출"
+                  : "ZIP 제출"}{" "}
               <ArrowRight size={16} />
             </button>
           </div>
@@ -291,6 +309,9 @@ export function ArchivePanel({
                     {pkg.count}장　{mb(pkg.size)}　{pkg.time}
                   </small>
                   {pkg.note && <small>{pkg.note}</small>}
+                  {pkg.received && (
+                    <small>브랜드 수령 확인 · {pkg.received}</small>
+                  )}
                 </div>
                 {active && (
                   <a

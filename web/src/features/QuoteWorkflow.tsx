@@ -1,18 +1,46 @@
 import { useState } from "react";
-import { costs, requestDates, Field, MoneyField, won } from "../components/fields";
+import {
+  costs,
+  requestDates,
+  Field,
+  MoneyField,
+  won,
+} from "../components/fields";
 
 export const quoteTotal = (values) =>
   Object.keys(costs).reduce((n, k) => n + Number(values[k] || 0), 0);
 
 export function QuoteForm({ job, form, act }) {
   const previous = job.quotes.at(-1);
+  const bid = job.selectedBid;
   const [amounts, setAmounts] = useState(() =>
     Object.fromEntries(
-      Object.keys(costs).map((k) => [k, String(previous?.[k] ?? 0)]),
+      Object.keys(costs).map((k) => [
+        k,
+        String(previous?.[k] ?? (k === "mainCost" ? bid?.budget : 0) ?? 0),
+      ]),
     ),
   );
   return (
     <form onSubmit={form((body) => act("quote", job, body))}>
+      {bid && (
+        <aside className="flowNotice">
+          <b>선정된 제안 {won(bid.budget)}</b> · 테스트 {bid.sample} · 납기{" "}
+          {bid.due}
+          {!previous && (
+            <p>
+              지원한 총액을 본 촬영비에 넣었어요. 필요한 항목으로 나눠서
+              보내세요.
+            </p>
+          )}
+          {quoteTotal(amounts) !== bid.budget && (
+            <strong>
+              지원 금액과 차이 {quoteTotal(amounts) > bid.budget ? "+" : "−"}
+              {won(Math.abs(quoteTotal(amounts) - bid.budget))}
+            </strong>
+          )}
+        </aside>
+      )}
       <div className="fields two">
         {Object.entries(requestDates).map(([key, label]) => (
           <Field
@@ -20,7 +48,7 @@ export function QuoteForm({ job, form, act }) {
             type="date"
             label={label}
             name={key}
-            value={previous?.[key] || job[key]}
+            value={previous?.[key] || bid?.[key] || job[key]}
           />
         ))}
       </div>
@@ -49,8 +77,8 @@ export function QuoteForm({ job, form, act }) {
       <Field
         type="area"
         name="terms"
-        value={previous?.terms}
-        maxLength={500}
+        value={previous?.terms ?? bid?.scope}
+        maxLength={800}
         label="세금 포함 여부 · 수정 범위 · 반환 조건"
       />
       <p>

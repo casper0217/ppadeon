@@ -13,14 +13,14 @@ export function Business({ u, go }) {
   const [sent, send] = useState(false),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
-  const start = () => go(u?.role || "company");
+  const start = () => go(u?.role || "signup");
   return (
     <div className="businessPage">
       <header>
         <div className="bizNav">
           <button className="bizLogo" onClick={() => go("")}>
             <Aperture />
-            ppadeon <span>비즈니스</span>
+            ppadeon <span>브랜드</span>
           </button>
           <div className="bizLinks">
             <a href="#solution">촬영 솔루션</a>
@@ -32,7 +32,7 @@ export function Business({ u, go }) {
           <div className="bizActions">
             {!u && <button onClick={() => go("login")}>로그인</button>}
             <button className="blue" onClick={start}>
-              {u ? "내 작업 공간" : "기업 회원가입"}
+              {u ? "내 작업 공간" : "브랜드 회원가입"}
             </button>
             <a className="dark" href="#contact">
               도입문의
@@ -51,7 +51,7 @@ export function Business({ u, go }) {
           <p>일정과 견적을 조율하고, 테스트 촬영본부터 최종 컷까지 직접 확인하세요.</p>
           <div className="bizActions">
             <button className="blue" onClick={start}>
-              {u ? "내 작업 공간" : "기업으로 시작하기"}
+              {u ? "내 작업 공간" : "브랜드로 시작하기"}
             </button>
             <a href="#contact">도입 문의하기</a>
             <a href="#guide">가입 가이드</a>
@@ -105,18 +105,11 @@ export function Business({ u, go }) {
         </section>
         <section id="guide">
           <small>가입 가이드</small>
-          <h2>기업 정보 입력 후 역할을 선택하세요</h2>
-          <p>
-            기업명, 사업자등록번호, 산업, 직원 수를 입력합니다. 해외 기업은
-            등록번호를 생략할 수 있습니다.
-          </p>
-          <p>
-            촬영을 의뢰하면 브랜드, 촬영을 맡으면 스튜디오를 선택하세요.
-            스튜디오는 가입 후 활동명, 전문 분야별 요금과 포트폴리오를 등록하면
-            검색에 노출됩니다.
-          </p>
+          <h2>브랜드로 첫 촬영을 의뢰해 보세요</h2>
+          <p>계정을 만든 뒤 회원 정보에서 브랜드를 선택하세요. 사업자 정보는 선택 항목이에요.</p>
+          <p>원하는 스튜디오나 프리랜서에게 직접 의뢰하거나, 공개 의뢰를 등록해 여러 제안을 비교하세요.</p>
           <button onClick={start}>
-            {u ? "내 작업 공간" : "기업 회원가입"} <ArrowRight size={17} />
+            {u ? "내 작업 공간" : "브랜드 회원가입"} <ArrowRight size={17} />
           </button>
         </section>
         <section id="contact">

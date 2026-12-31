@@ -8,6 +8,7 @@ type Entry = {
   id: number;
   mine: boolean;
   text: string;
+  image?: boolean;
   sentAt: number;
   seen: boolean;
 };
@@ -106,6 +107,8 @@ function Conversation({
   const prepend = useRef(0);
   const pending = useRef<{ text: string; requestId: string } | null>(null);
   const [draft, edit] = useState("");
+  const [attachment, attach] = useState<File | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [sending, sendBusy] = useState(false);
   const [items, setItems] = useState<Entry[]>([]);
   const [ready, setReady] = useState(false);
@@ -207,13 +210,22 @@ function Conversation({
   };
   const send = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !attachment) || sending) return;
+    if (attachment && text.length > 1900)
+      return problem("사진 설명은 1,900자까지 입력하세요.");
     if (pending.current?.text !== text)
       pending.current = { text, requestId: crypto.randomUUID() };
     sendBusy(true);
     problem("");
     try {
-      await api(base + query, pending.current);
+      if (attachment) {
+        const body = new FormData();
+        body.append("requestId", pending.current.requestId);
+        body.append("text", text);
+        body.append("file", attachment);
+        await api(base + "/image" + query, body);
+        attach(null);
+      } else await api(base + query, pending.current);
       pending.current = null;
       edit("");
       stick.current = true;
@@ -277,7 +289,25 @@ function Conversation({
           )}
           {items.map((m) => (
             <div key={m.id} className={m.mine ? "pcMsg mine" : "pcMsg"}>
-              <div>{m.text}</div>
+              <div>
+                {m.image && (
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    href={"/api/" + base + "/" + m.id + "/image" + query}
+                  >
+                    <img
+                      alt="채팅 참고 사진 확대"
+                      loading="lazy"
+                      onLoad={() => {
+                        if (stick.current && thread.current) bottom();
+                      }}
+                      src={"/api/" + base + "/" + m.id + "/image" + query}
+                    />
+                  </a>
+                )}
+                {m.text}
+              </div>
               <small>
                 {m.mine && (m.seen ? "읽음 · " : "안 읽음 · ")}
                 {stamp.format(m.sentAt * 1000)}
@@ -298,12 +328,48 @@ function Conversation({
           }}
         >
           {(error || syncError) && <div role="alert">{error || syncError}</div>}
+          <input
+            ref={picker}
+            type="file"
+            accept="image/jpeg,image/png"
+            hidden
+            aria-label="참고 사진"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (
+                !["image/jpeg", "image/png"].includes(file.type) ||
+                !file.size ||
+                file.size > 12_000_000
+              )
+                return problem("12MB 이하의 JPG·PNG 한 장을 선택하세요.");
+              pending.current = null;
+              problem("");
+              attach(file);
+            }}
+          />
+          {attachment && (
+            <div className="pcAttachment">
+              <small>{attachment.name} · 축소본 전송</small>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => {
+                  attach(null);
+                  pending.current = null;
+                }}
+              >
+                제거
+              </button>
+            </div>
+          )}
           <textarea
             autoFocus
             aria-label="메시지 입력"
             placeholder="메시지를 입력하세요"
             rows={2}
-            maxLength={2000}
+            maxLength={attachment ? 1900 : 2000}
             value={draft}
             readOnly={sending}
             onChange={(e) => edit(e.target.value)}
@@ -320,8 +386,20 @@ function Conversation({
             }}
           />
           <div>
-            <small>Shift + Enter 줄바꿈　{draft.length}/2000</small>
-            <button type="submit" disabled={!draft.trim() || sending}>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => picker.current?.click()}
+            >
+              사진 첨부
+            </button>
+            <small>
+              {draft.length}/{attachment ? 1900 : 2000}
+            </small>
+            <button
+              type="submit"
+              disabled={(!draft.trim() && !attachment) || sending}
+            >
               <Send size={15} /> 보내기
             </button>
           </div>

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clearDraft, readDraft, writeDraft } from "../components/tabDraft";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +15,7 @@ import {
   type StudioPrices,
 } from "../components/ServicePrices";
 
-import { categoriesOf } from "../components/studio";
+import { categoriesOf, CUTS } from "../components/studio";
 import { requestDates as dates, budgetLabel } from "../components/fields";
 import { scheduleOf, type WorkDays } from "../components/schedule";
 import { priceOf, REQUEST_LIMIT, type Quote } from "./Estimate";
@@ -26,12 +27,17 @@ type Studio = StudioPrices &
     id: number;
     name: string;
     cover: string;
+    memberType?: string;
     category: string;
     categories?: string[];
     city: string;
     quote?: Quote;
   };
 type Props = {
+  posting?: boolean;
+  draftKey: string;
+  restart: () => void;
+  repeat?: any;
   brandName: string;
   studios: Studio[];
   picked?: Studio;
@@ -78,6 +84,10 @@ const details = (studio, quote: Quote) =>
 
 const steps = ["촬영 품목과 컷", "일정과 예산", "최종 확인"];
 export default function RequestWizard({
+  posting = false,
+  draftKey,
+  restart,
+  repeat,
   brandName,
   studios,
   picked,
@@ -88,26 +98,61 @@ export default function RequestWizard({
   const plan = picked && quote?.shoot ? scheduleOf(picked, quote.shoot) : [];
   const planned = (id: string) => plan.find((s) => s.id === id)?.date || "";
   // 신청서를 모두 채워 왔으면 최종 확인부터 보여 준다.
-  const [step, setStep] = useState(plan.length ? 2 : 0);
+  const [restored] = useState(() => {
+    const saved = readDraft(draftKey);
+    return !quote || saved?.estimate === JSON.stringify(quote) ? saved : null;
+  });
+  const [step, setStep] = useState<number>(
+    restored?.step ?? (plan.length ? 2 : 0),
+  );
   const price = quote && priceOf(picked, quote);
   const [draft, set] = useState({
     studio: String(picked?.id || ""),
-    title: brandName,
-    sample: planned("test"),
-    due: quote?.due || planned("deliver"),
-    budget: price ? String(price.total) : "",
-    criteria: quote ? details(picked, quote) : "",
-    returnItem: !!quote?.returnItem,
+    title: repeat?.title || (posting ? "" : brandName),
+    sample: repeat?.editing ? repeat.sample : planned("test"),
+    due: repeat?.editing ? repeat.due : quote?.due || planned("deliver"),
+    budget: price ? String(price.total) : String(repeat?.budget ?? ""),
+    criteria: quote ? details(picked, quote) : repeat?.criteria || "",
+    returnItem: !!(quote?.returnItem ?? repeat?.returnItem),
+    ...restored?.draft,
   });
   const [products, update] = useState<Product[]>(
-    quote ? quoted(quote) : [product()],
+    restored?.products ??
+      repeat?.products ??
+      (quote ? quoted(quote) : [product()]),
   );
-  const [requestId] = useState(() =>
-    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join(""),
+  const [requestId] = useState(
+    () =>
+      restored?.requestId ||
+      Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join(""),
   );
   const [error, setError] = useState("");
+  const [kind, setKind] = useState(restored?.kind || repeat?.kind || CUTS[0]);
+  const [deadline, setDeadline] = useState(
+    restored?.deadline || (repeat?.editing ? repeat.deadline : ""),
+  );
+  const [saved, savedState] = useState<boolean | null>(restored ? true : null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    savedState(
+      writeDraft(draftKey, {
+        draft,
+        products,
+        step,
+        requestId,
+        kind,
+        deadline,
+        estimate: quote ? JSON.stringify(quote) : undefined,
+      }),
+    );
+  }, [draftKey, draft, products, step, requestId, kind, deadline]);
+
   const chosen = studios.find((a) => a.id === Number(draft.studio));
   const count = products.reduce(
     (sum, item) => sum + item.views.reduce((n, v) => n + v.count, 0),
@@ -122,9 +167,9 @@ export default function RequestWizard({
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!chosen) {
+    if (!posting && !chosen) {
       next(0);
-      setError("스튜디오를 선택하세요.");
+      setError("작업자를 선택하세요.");
       return;
     }
     if (step === 0) {
@@ -151,6 +196,10 @@ export default function RequestWizard({
         return setError("같은 컷은 수량을 늘려 주세요.");
     }
     if (step === 1) {
+      if (!/^[0-9]{1,9}$/.test(draft.budget) || !Number(draft.budget))
+        return setError("희망 견적은 1원부터 999,999,999원까지 입력하세요.");
+      if (posting && (!deadline || deadline >= draft.sample))
+        return setError("마감일은 테스트 촬영 전날까지로 설정하세요.");
       if (draft.sample > draft.due)
         return setError("최종 납기는 테스트 촬영 일정과 같거나 늦어야 합니다.");
       if (!draft.criteria.trim() || !draft.budget)
@@ -161,16 +210,51 @@ export default function RequestWizard({
       next(0);
       return setError("브랜드명 또는 업체명을 입력하세요.");
     }
-    if (!/^[0-9]{1,50}$/.test(draft.budget)) {
+    if (!/^[0-9]{1,9}$/.test(draft.budget) || !Number(draft.budget)) {
       next(1);
-      return setError("희망 견적은 원 단위 숫자만 입력하세요.");
+      return setError("희망 견적은 1원부터 999,999,999원까지 입력하세요.");
     }
-    send({ ...draft, products, requestId });
+    send({
+      ...draft,
+      products,
+      requestId,
+      ...(posting ? { kind, deadline } : {}),
+    });
   }
-  const today = new Date().toLocaleDateString("sv-SE");
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Asia/Seoul",
+  });
   return (
-    <div className="wizard">
-      <h2>새 촬영 의뢰</h2>
+    <div className="wizard" data-dirty={saved === null ? undefined : "true"}>
+      <h2>
+        {repeat?.editing
+          ? "공개 의뢰 수정"
+          : posting
+            ? "공개 의뢰 등록"
+            : "새 촬영 의뢰"}
+      </h2>
+      {saved !== null && (
+        <div className="draftNote" role="status">
+          <span>
+            {saved
+              ? restored
+                ? "이 탭에서 작성하던 내용을 불러왔어요."
+                : "이 탭에 임시 저장됨"
+              : "저장 공간이 부족해 임시 저장하지 못했어요."}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm("작성한 내용을 지우고 처음부터 작성할까요?")) {
+                clearDraft(draftKey);
+                restart();
+              }
+            }}
+          >
+            초기화
+          </button>
+        </div>
+      )}
       <div className="steps">
         {steps.map((label, i) => (
           <button
@@ -187,30 +271,62 @@ export default function RequestWizard({
       <form onSubmit={submit}>
         {step === 0 && (
           <>
+            {posting ? (
+              <>
+                <p className="boardNotice">
+                  제목과 분야, 수량, 일정, 예산은 로그인 없이도 볼 수 있어요.
+                  품목명과 가이드는 승인된 스튜디오와 프리랜서에게 공개돼요.
+                  연락처나 미공개 정보는 적지 마세요.
+                </p>
+                <label>
+                  촬영 분야
+                  <select
+                    name="kind"
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                  >
+                    {CUTS.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <>
+                <label>
+                  의뢰할 스튜디오 또는 프리랜서
+                  <select
+                    name="studio"
+                    value={draft.studio}
+                    onChange={(e) => set({ ...draft, studio: e.target.value })}
+                    required
+                  >
+                    <option value="">작업자 선택</option>
+                    {studios.map((s) => (
+                      <option value={s.id} key={s.id}>
+                        {s.name}
+                        {s.memberType === "freelancer"
+                          ? " (프리랜서)"
+                          : ""} · {categoriesOf(s).join(", ")} ·{" "}
+                        {startingPrice(s)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ServicePrices studio={chosen} />
+              </>
+            )}
             <label>
-              의뢰할 스튜디오
-              <select
-                name="studio"
-                value={draft.studio}
-                onChange={(e) => set({ ...draft, studio: e.target.value })}
-                required
-              >
-                <option value="">스튜디오 선택</option>
-                {studios.map((s) => (
-                  <option value={s.id} key={s.id}>
-                    {s.name} · {categoriesOf(s).join(", ")} · {startingPrice(s)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <ServicePrices studio={chosen} />
-            <label>
-              브랜드명 또는 업체명
+              {posting ? "공개 의뢰 제목" : "브랜드명 또는 업체명"}
               <input
                 name="title"
                 required
                 maxLength={80}
-                placeholder="예) 모노 어패럴"
+                placeholder={
+                  posting
+                    ? "예) 봄 니트 컬렉션 상세페이지 촬영"
+                    : "예) 모노 어패럴"
+                }
                 value={draft.title}
                 onChange={(e) => set({ ...draft, title: e.target.value })}
               />
@@ -230,7 +346,9 @@ export default function RequestWizard({
                   )}
                 </div>
                 <input
-                  aria-label={products.length > 1 ? `촬영 품목 ${i + 1}` : "촬영 품목"}
+                  aria-label={
+                    products.length > 1 ? `촬영 품목 ${i + 1}` : "촬영 품목"
+                  }
                   name={"product" + i}
                   value={p.name}
                   placeholder="예) 린넨 셔츠 · 아이보리 · SH-01"
@@ -314,6 +432,19 @@ export default function RequestWizard({
             <b className="row">
               <CalendarDays size={19} /> 희망 일정
             </b>
+            {posting && (
+              <label>
+                지원 마감일 (한국 시간 23시 59분까지)
+                <input
+                  type="date"
+                  min={today}
+                  name="deadline"
+                  required
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                />
+              </label>
+            )}
             <div className="fields two">
               {Object.entries(dates).map(([k, l]) => (
                 <label key={k}>
@@ -337,7 +468,7 @@ export default function RequestWizard({
                 pattern="[0-9]+"
                 placeholder="예) 500000"
                 required
-                maxLength={50}
+                maxLength={9}
                 value={draft.budget}
                 onChange={(e) => {
                   const budget = e.target.value;
@@ -391,21 +522,33 @@ export default function RequestWizard({
             </label>
           </>
         )}
-        {step === 2 && chosen && (
+        {step === 2 && (posting || chosen) && (
           <>
-            <div className="studioMini">
-              <img src={chosen.cover} alt="" />
-              <div>
-                <b>{chosen.name}</b>
-                <p>
-                  {[...categoriesOf(chosen), chosen.city]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+            {posting ? (
+              <div className="boardNotice">
+                {kind} · {deadline} 지원 마감
+                <br />
+                스튜디오와 프리랜서가 지원할 수 있어요. 한 팀을 선정한 뒤 견적을
+                확정하세요.
               </div>
-            </div>
+            ) : (
+              chosen && (
+                <div className="studioMini">
+                  <img src={chosen.cover} alt="" />
+                  <div>
+                    <b>{chosen.name}</b>
+                    <p>
+                      {[...categoriesOf(chosen), chosen.city]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                </div>
+              )
+            )}
             <div className="between">
-              브랜드명 또는 업체명 <b>{draft.title}</b>
+              {posting ? "공개 의뢰 제목" : "브랜드명 또는 업체명"}{" "}
+              <b>{draft.title}</b>
             </div>
             <h3>촬영 품목</h3>
             {products.map((p) => (
@@ -458,7 +601,11 @@ export default function RequestWizard({
               {step === 2 ? (
                 <>
                   <Send size={17} />
-                  견적 문의 보내기
+                  {repeat?.editing
+                    ? "변경 사항 저장"
+                    : posting
+                      ? "공개 의뢰 등록하기"
+                      : "견적 문의 보내기"}
                 </>
               ) : (
                 <>

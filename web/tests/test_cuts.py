@@ -239,3 +239,18 @@ def test_97_new_photos_are_linked_once_to_their_own_qa_studio():
         workNotes=["와인 벨벳 팬츠 · " + role for role in ("대표컷", "다른 각도", "디테일", "연출컷", "기획전")],
     )
     assert cuts.resolve(team)["gallery"] == team["gallery"]
+
+
+def test_local_team_photos_do_not_inherit_another_studios_catalog():
+    team = dict(
+        isQA=True, portfolioCode="T01", photoSource="local", category="의류 WOMEN",
+        cover="/api/photo/jacket.jpg", gallery=["/api/photo/detail.jpg"],
+        workNotes=["핑크 재킷 · 대표컷", "핑크 재킷 · 디테일"],
+        workShots=["옷걸이컷", "디테일컷"],
+        services=[dict(specialty="옷걸이컷", price=8000)],
+    )
+    assert cuts.image_ids(team) == {}
+    page = cuts.resolve(team)
+    assert page["workNotes"] == team["workNotes"]
+    assert page["workShots"] == team["workShots"]
+    assert page["services"] == team["services"]

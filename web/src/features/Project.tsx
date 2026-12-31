@@ -5,6 +5,7 @@ import {
   Settlement,
   quoteTotal as sum,
 } from "./QuoteWorkflow";
+import { nextJob } from "./Workspace";
 import Inspection from "./Inspection";
 import WorkOrderDownload from "./WorkOrderDownload";
 import { useState } from "react";
@@ -32,6 +33,7 @@ export default function Project({
   go,
   u,
   request,
+  repeatStudio,
   refresh,
   deliveryEnabled,
 }) {
@@ -89,6 +91,33 @@ export default function Project({
       accept="image/jpeg,image/png"
     />
   );
+  const next = nextJob(j, brand);
+  const waiting = nextJob(j, !brand);
+  function repeatOrder() {
+    type Item = { name: string; views: { label: string; count: number }[] };
+    const products = new Map<string, Item>();
+    for (const cut of j.cutDetails) {
+      const item: Item = products.get(cut.productId) || {
+        name: cut.product,
+        views: [],
+      };
+      const view = item.views.find((v) => v.label === cut.view);
+      if (view) view.count++;
+      else item.views.push({ label: cut.view, count: 1 });
+      products.set(cut.productId, item);
+    }
+    request({
+      ...repeatStudio,
+      repeat: {
+        id: j.id,
+        title: u.name,
+        budget: j.budget,
+        criteria: j.criteria,
+        returnItem: j.returnState !== "반환 불필요",
+        products: [...products.values()],
+      },
+    });
+  }
   const stages = [
     "견적 문의",
     "제품 전달",
@@ -123,6 +152,35 @@ export default function Project({
       <h2>
         {j.title} <em>{displayStage(st)}</em>
       </h2>
+      {j.selectedBid && (
+        <details className="boardNotice">
+          <summary>
+            공개 의뢰 선정 · {j.selectedBid.kind} · 지원 견적{" "}
+            {won(j.selectedBid.budget)}
+          </summary>
+          <p>
+            지원 당시 제안이며, 확정 조건은 프로젝트 견적서를 기준으로 합니다.
+          </p>
+          <p>
+            테스트 촬영 {j.selectedBid.sample} · 납기 {j.selectedBid.due}
+          </p>
+          <p>{j.selectedBid.scope}</p>
+        </details>
+      )}
+      {(next || waiting) && (
+        <div className="flowNotice">
+          <b>
+            {next ? "내가 할 일" : (brand ? "작업자" : "브랜드") + " 응답 대기"}
+          </b>
+          　{next || waiting}
+          {plan?.due && (
+            <small>
+              {" "}
+              · {j.confirmedSchedule ? "확정" : "제안"} 납기 {plan.due}
+            </small>
+          )}
+        </div>
+      )}
       <div className="progress">
         {stages.map((s, i) => (
           <span className={i <= step ? "done" : ""} key={i}>
@@ -136,9 +194,7 @@ export default function Project({
             <h3>{displayStage(st)}</h3>
             {plan && (
               <div className="planSummary">
-                <b>
-                  {j.confirmedSchedule ? "확정 일정" : "스튜디오 제안 일정"}
-                </b>
+                <b>{j.confirmedSchedule ? "확정 일정" : "작업자 제안 일정"}</b>
                 <p>
                   본 촬영 {plan.shoot} · 최종 납기 {plan.due}
                 </p>
@@ -187,7 +243,7 @@ export default function Project({
               </>
             ) : brand && inState("견적 요청", "재견적 요청") ? (
               <>
-                <p>스튜디오의 견적 회신을 기다리고 있습니다.</p>
+                <p>작업자의 견적 회신을 기다리고 있습니다.</p>
                 {button("cancel", "의뢰 철회", "soft")}
               </>
             ) : brand && st == "견적 검토" ? (
@@ -218,10 +274,36 @@ export default function Project({
               </>
             ) : brand && inState("거절", "철회") ? (
               <button className="primary" onClick={() => request()}>
-                다른 스튜디오에 의뢰
+                다른 작업자에게 의뢰
               </button>
             ) : brand && st == "제품 전달 대기" ? (
-              button("send", "제품 전달 완료")
+              <form
+                onSubmit={form((b) => {
+                  if (!!b.carrier.trim() !== !!b.tracking.trim())
+                    throw Error("택배사와 운송장 번호를 함께 입력하세요.");
+                  return act("send", j, {
+                    carrier: b.carrier.trim(),
+                    tracking: b.tracking.trim(),
+                  });
+                })}
+              >
+                <p>직접 전달하거나 배송 정보가 없으면 두 칸을 비워 두세요.</p>
+                <div className="fields two">
+                  <Field
+                    name="carrier"
+                    label="택배사 (선택)"
+                    required={false}
+                    maxLength={40}
+                  />
+                  <Field
+                    name="tracking"
+                    label="운송장 번호 (선택)"
+                    required={false}
+                    maxLength={40}
+                  />
+                </div>
+                <button className="primary">제품 전달 완료</button>
+              </form>
             ) : studio && st == "제품 수령 대기" ? (
               button("receive", "제품 상태 확인 · 수령 완료")
             ) : studio && inState("샘플 촬영", "샘플 수정") ? (
@@ -343,12 +425,72 @@ export default function Project({
               <p>
                 {inState("거절", "철회")
                   ? "종료된 의뢰입니다."
-                  : (brand ? "스튜디오" : "브랜드") +
+                  : (brand ? "작업자" : "브랜드") +
                     "의 처리를 기다리고 있습니다."}
               </p>
             )}
           </div>
           {j.settlement && <Settlement job={j} brand={brand} button={button} />}
+          {st === "완료" && (j.feedback || (brand && u.active)) && (
+            <section className="panel">
+              <h3>촬영 후기</h3>
+              {j.feedback ? (
+                <>
+                  <p>
+                    {"★".repeat(j.feedback.stars)} · {j.feedback.date}
+                  </p>
+                  <p>{j.feedback.body}</p>
+                  {brand && (
+                    <button
+                      className="soft"
+                      onClick={() => {
+                        if (confirm("공개된 후기를 삭제할까요?"))
+                          run(() => act("removeRating", j));
+                      }}
+                    >
+                      후기 삭제
+                    </button>
+                  )}
+                </>
+              ) : (
+                <form
+                  onSubmit={form((b) =>
+                    act("rateStudio", j, {
+                      stars: Number(b.stars),
+                      body: b.body,
+                      publish: b.publish === "on",
+                    }),
+                  )}
+                >
+                  <label>
+                    만족도
+                    <select name="stars" defaultValue="" required>
+                      <option value="" disabled>
+                        별점 선택
+                      </option>
+                      {[5, 4, 3, 2, 1].map((n) => (
+                        <option key={n} value={n}>
+                          {"★".repeat(n)} · {n}점
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Field
+                    type="area"
+                    name="body"
+                    label="촬영 후기 (300자 이내)"
+                    maxLength={300}
+                    placeholder="작업 결과와 소통은 어땠나요? 연락처나 미공개 제품 정보는 빼 주세요."
+                  />
+                  <label className="ratingConsent">
+                    <input type="checkbox" name="publish" required />
+                    작업자 상세 페이지에 별점과 내용을 익명으로 공개할게요.
+                  </label>
+                  <button className="soft">후기 등록</button>
+                </form>
+              )}
+            </section>
+          )}
           {j.files[0].length > 0 && (
             <Inspection
               key={j.id + "-" + j.events.length}
@@ -356,8 +498,10 @@ export default function Project({
               brand={brand}
               reviewEnabled={reviewEnabled}
               view={view}
-              decide={(index, approve, note) =>
-                run(() => act(approve ? "pass" : "reject", j, { index, note }))
+              decide={(index, approve, note, point) =>
+                run(() =>
+                  act(approve ? "pass" : "reject", j, { index, note, point }),
+                )
               }
             />
           )}
@@ -377,6 +521,26 @@ export default function Project({
           )}
         </div>
         <aside>
+          {repeatStudio && st === "완료" && !!j.cutDetails?.length && (
+            <div className="panel">
+              <h3>같은 작업자에게 다시 의뢰</h3>
+              <p>
+                품목과 희망 견적, 촬영 가이드를 복사해요. 일정은 새로
+                선택하세요.
+              </p>
+              <button className="soft" onClick={repeatOrder}>
+                이전 조건으로 새 의뢰
+              </button>
+            </div>
+          )}
+          {j.shipment && (
+            <div className="panel">
+              <h3>제품 배송 정보</h3>
+              <p>
+                {j.shipment.carrier} · {j.shipment.tracking}
+              </p>
+            </div>
+          )}
           {sample?.result == "샘플 승인" && (
             <div className="panel">
               {picture(sample.photo, "승인 테스트 촬영본")}

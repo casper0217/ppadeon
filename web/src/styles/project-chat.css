@@ -177,6 +177,26 @@ dialog.projectChat {
   border-radius: 10px;
   font-size: 14px;
 }
+.pcForm input[hidden] {
+  display: none;
+}
+.pcForm .pcAttachment small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcForm button[type="button"] {
+  background: #eff4fa;
+  color: #254467;
+}
+.pcMsg img {
+  display: block;
+  width: min(54vw, 230px);
+  height: 155px;
+  object-fit: contain;
+  border-radius: 8px;
+}
 .pcForm button:disabled {
   opacity: 0.45;
   cursor: default;

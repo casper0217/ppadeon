@@ -65,34 +65,22 @@ export function SocialButtons({ role }) {
 }
 
 export function CompleteSignup({ form, go }) {
-  const [role, change] = useState(
-    new URLSearchParams(location.search).get("role") === "studio"
-      ? "studio"
-      : "brand",
-  );
   return (
     <section className="panel narrow">
       <h2>간편 가입 마무리</h2>
-      <p>촬영을 의뢰할 브랜드 또는 작업을 맡을 스튜디오를 선택하세요.</p>
+      <p>가입 후 회원 정보에서 활동 유형을 선택할 수 있어요.</p>
       <form
         onSubmit={form(async (b) => {
           await api("social/complete", {
-            role,
+            role: "member",
             name: b.name,
             agree: b.agree === "on",
           });
-          go(role === "studio" ? "profile" : role);
+          go("membership");
         })}
       >
         <label>
-          회원 유형
-          <select value={role} onChange={(e) => change(e.target.value)}>
-            <option value="brand">브랜드</option>
-            <option value="studio">스튜디오</option>
-          </select>
-        </label>
-        <label>
-          {role === "studio" ? "입점 활동명 (사업자명 제외)" : "표시 이름"}
+          이름 또는 닉네임
           <input required name="name" maxLength={40} />
         </label>
         <label>

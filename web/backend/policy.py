@@ -33,9 +33,10 @@ class WebPolicy:
                 )
                 h["Referrer-Policy"] = "no-referrer"
                 h["X-Content-Type-Options"] = "nosniff"
-                microphone = "(self)" if h.get("content-type", "").startswith("text/html") else "()"
+                is_html = h.get("content-type", "").startswith("text/html")
+                microphone = "(self)" if is_html else "()"
                 h["Permissions-Policy"] = f"camera=(), microphone={microphone}, geolocation=()"
-                if path.startswith("/api/"):
+                if path.startswith("/api/") or (cloud.LOCAL_POSTGRES and is_html):
                     h["Cache-Control"] = "no-store"
             await send(message)
 
@@ -81,8 +82,10 @@ class WebPolicy:
             ):
                 return await deny(403, "서버 PC 전용입니다.")
 
-            if not scope["qa_admin_allowed"] and path.startswith(
-                ("/admin", "/members", "/api/admin/")
+            # /membership is the public onboarding page. Match entire admin segments.
+            if not scope["qa_admin_allowed"] and (
+                path.lstrip("/").partition("/")[0] in {"admin", "members", "reviews", "audit"}
+                or path.startswith("/api/admin/")
             ):
                 return await deny(403, "관리자 접근이 제한됩니다.")
         elif hosts:
@@ -114,6 +117,8 @@ class WebPolicy:
             route = path.rstrip("/")
             # A profile includes up to 100 paths, original filenames and cut labels.
             limit = 160_000 if route == "/api/profile" else 64_000
+            if re.fullmatch(r"/api/jobs/[0-9]{1,15}/messages/image", route):
+                limit = PROJECT_PHOTO_BYTES + 100_000
             if route == "/api/upload":
                 job = QueryParams(scope.get("query_string", b"")).get("job", "0")
                 limit = (PORTFOLIO_BYTES if job == "0" else PROJECT_PHOTO_BYTES) + 100_000

@@ -18,6 +18,8 @@ TABLES = (
     "companies",
     "social_accounts",
     "jobs",
+    "shoot_posts",
+    "shoot_bids",
     "project_messages",
     "photos",
     "bookmarks",
@@ -32,6 +34,18 @@ TABLES = (
 
 def migrations(db):
     return dict(db.execute("SELECT name, digest FROM public.localqa_migrations"))
+
+
+def archive_tables(meta, current):
+    """The immediately preceding format has no board. All other SQL must match."""
+    board = "20261231000100_shoot_board.sql"
+    tables = TABLES
+    if board in current and board not in meta["migrations"]:
+        current = {k: v for k, v in current.items() if k != board}
+        tables = tuple(t for t in TABLES if t not in ("shoot_posts", "shoot_bids"))
+    if current != meta["migrations"] or set(meta["rows"]) != set(tables):
+        raise ValueError("Backup tables or migration versions differ")
+    return tables
 
 
 def delivery_keys(db, schema):
@@ -96,7 +110,8 @@ def check_key(key):
 def check(path, restore=False):
     with zipfile.ZipFile(path) as data, connect() as db:
         meta = json.loads(data.read("manifest.json"))
-        if data.testzip() or meta["migrations"] != migrations(db):
+        tables = archive_tables(meta, migrations(db))
+        if data.testzip():
             raise ValueError("Damaged backup or mismatched migrations")
         if "portfolio_map" in meta:
             raw = data.read("portfolio-map.csv")
@@ -118,6 +133,8 @@ def check(path, restore=False):
                 sql.SQL("SELECT 1 FROM {} LIMIT 1").format(name)
             ).fetchone():
                 raise ValueError("Never restore over a populated QA database")
+            if table not in tables:
+                continue
             with (
                 db.cursor().copy(sql.SQL("COPY {} FROM STDIN").format(name)) as dst,
                 data.open(table + ".copy") as f,

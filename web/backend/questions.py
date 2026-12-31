@@ -45,7 +45,17 @@ def questions(sid: int, res: Response, u=Depends(me), db=Depends(tx)):
         )
     if core.DEMO:
         found += demo_catalog.sample_questions(sid)
-    return dict(questions=found)
+    # Only a consenting purchaser's public feedback is sent. Never expose the order.
+    field = "doc->'feedback'" if core.cloud.postgres() else "json_extract(doc,'$.feedback')"
+    reviews = []
+    for row in db.execute(
+        f"SELECT {field} AS rating FROM jobs WHERE studio=? AND {field} IS NOT NULL ORDER BY id DESC LIMIT 100",
+        (sid,),
+    ):
+        rating = core.decode(row["rating"])
+        reviews.append({k:rating[k] for k in ("date", "stars", "body")})
+    reviews.sort(key=lambda r: r["date"], reverse=True)
+    return dict(questions=found, reviews=reviews)
 
 
 @router.post("/api/question")

@@ -1,0 +1,732 @@
+.talent,
+.talentRegister,
+.memberSetup {
+  color: #18344e;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.talent {
+  margin-top: -18px;
+  padding-bottom: 50px;
+}
+.talentLinks,
+.talentTop,
+.talentTop b,
+.talentActions,
+.talentActions button,
+.talentHero button,
+.creatorEmpty button,
+.talentList > div:first-child,
+.talentDate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.talentLinks {
+  gap: 28px;
+  min-height: 68px;
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.talentLinks button {
+  padding: 10px 0;
+  font-weight: 600;
+}
+.talentLinks button:first-child {
+  margin-right: auto;
+  font-size: 19px;
+  letter-spacing: -0.045em;
+}
+.talentLinks button:last-child {
+  color: #265983;
+}
+.talentHero {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 405px;
+  padding: 54px 6%;
+  border-radius: 22px;
+  background: linear-gradient(115deg, #10253d 20%, #264362 74%, #607d90);
+  color: white;
+}
+.talentEyebrow,
+.talentIntro > span {
+  color: #b3d9ed;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+}
+.talentHero h1 {
+  font-size: clamp(32px, 3.5vw, 48px);
+  font-weight: 760;
+  letter-spacing: -0.045em;
+  line-height: 1.22;
+  color: inherit;
+  margin: 18px 0;
+}
+.talentHero p {
+  line-height: 1.65;
+  color: #d0dfed;
+  font-size: 16px;
+  margin: 0 0 30px;
+}
+.talentHero button {
+  background: white;
+  color: #143956;
+  border-radius: 12px;
+  padding: 16px 22px;
+  font-weight: bold;
+  gap: 24px;
+}
+.talentArt {
+  position: absolute;
+  inset: 0 0 0 51%;
+  pointer-events: none;
+  z-index: -1;
+  transform: rotate(-8deg);
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  align-content: center;
+  gap: 14px;
+}
+.talentArt img {
+  width: 100%;
+  aspect-ratio: 1/1;
+  display: block;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.talentArt img:first-child {
+  grid-row: span 2;
+  align-self: center;
+  aspect-ratio: 3/4;
+}
+.talentBenefits,
+.memberTypes,
+.creatorCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.talentBenefits {
+  margin: 22px 0 38px;
+  padding: 26px;
+  border: 1px solid #dee7ee;
+  border-radius: 16px;
+  background: #f5f8fc;
+}
+.talentBenefits > div {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.talentBenefits svg {
+  background: white;
+  border: 1px solid #e3ecf5;
+  color: #315d87;
+  width: 46px;
+  height: 46px;
+  padding: 10px;
+  border-radius: 15px;
+  flex: none;
+}
+.talentBenefits span,
+.creatorCards span,
+.memberTypes small,
+.talentDrop small {
+  display: block;
+  margin-top: 5px;
+  color: #5a6f86;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+.talentList > div:first-child,
+.talentDate,
+.talentTop {
+  justify-content: space-between;
+}
+.talentList h2,
+.talentPanel h2 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+.talentList select {
+  width: auto;
+}
+.creatorCards {
+  margin-top: 20px;
+}
+.creatorCards button {
+  text-align: left;
+  display: block;
+  min-width: 0;
+}
+.creatorCards img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 16px;
+  margin-bottom: 14px;
+}
+.creatorCards h3 {
+  font-size: 20px;
+  margin: 5px 0;
+}
+.creatorCards b {
+  display: block;
+  margin-top: 10px;
+}
+.creatorEmpty {
+  padding: 44px 12px;
+  border-block: 1px solid #e4eaf2;
+  text-align: center;
+  color: #567089;
+}
+.creatorEmpty button {
+  margin: auto;
+  font-weight: 650;
+  color: #234b79;
+}
+.professional {
+  font-size: 14px;
+  background: #f1f6fb;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.professional p {
+  margin: 5px 0 0;
+}
+.memberSetup {
+  width: min(850px, 93%);
+  margin: 0 auto;
+  padding-top: 20px;
+}
+.talentTop b {
+  font-size: 21px;
+  letter-spacing: -0.045em;
+}
+.memberInner {
+  margin: 64px auto 100px;
+}
+.memberInner h1,
+.talentIntro h1 {
+  font-size: 30px;
+  margin: 7px 0;
+  letter-spacing: -0.05em;
+}
+.memberInner p,
+.talentIntro p,
+.talentPanel p {
+  color: #52677f;
+  line-height: 1.6;
+  margin-top: 10px;
+}
+.memberTypes {
+  margin: 34px 0 22px;
+  gap: 12px;
+}
+.memberTypes button {
+  padding: 24px 20px;
+  text-align: left;
+  border: 1px solid #d8e2ee;
+  border-radius: 15px;
+}
+.memberTypes button[aria-pressed="true"] {
+  background: #f1f7ff;
+  border: 2px solid #275880;
+  padding: 23px 19px;
+}
+.memberTypes button span {
+  display: block;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #b6c4d4;
+  background: white;
+  margin-bottom: 18px;
+}
+.memberTypes button[aria-pressed="true"] span {
+  border: 5px solid #275880;
+}
+.memberTypes b {
+  font-size: 18px;
+}
+.memberInner .companyForm {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 100%;
+  margin-top: 28px;
+}
+.memberInner .companyForm > * {
+  margin: 0;
+}
+.memberInner .companyForm > .primary {
+  align-self: flex-end;
+  padding: 14px 30px;
+}
+.memberBusiness,
+.talentForm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 28px;
+  align-items: start;
+}
+.memberBusiness {
+  background: #f5f8fc;
+  padding: 26px;
+  border-radius: 15px;
+}
+.memberBusiness label,
+.talentForm label {
+  font-size: 15px;
+}
+.memberBusiness input:not([type="checkbox"]),
+.memberBusiness select {
+  background: white;
+}
+.memberBusiness small,
+.memberInner form > small {
+  color: #567089;
+  font-size: 13px;
+}
+.memberBusiness .corpNumber {
+  display: flex;
+  justify-content: space-between;
+}
+.talentRegister {
+  max-width: 920px;
+  margin: auto;
+  padding-bottom: 70px;
+}
+.talentIntro {
+  text-align: center;
+  margin: 20px auto 32px;
+}
+.talentIntro > span {
+  color: #456485;
+}
+.talentRegister .talentBenefits {
+  margin-bottom: 18px;
+}
+.talentPanel {
+  padding: 30px 38px;
+  display: block;
+  scroll-margin-top: 86px;
+  border: 1px solid #dbe4ee;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 10px 34px #19324e09;
+  margin: 0 auto;
+}
+.talentPanel > * {
+  margin: 0;
+}
+.talentSteps {
+  display: flex;
+  padding: 0 0 24px;
+  gap: 15px;
+  justify-content: space-between;
+  border-bottom: 1px solid #dfe7f1;
+  margin: 0 0 28px;
+}
+.talentSteps li {
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #657589;
+}
+.talentSteps li.done {
+  color: #204f7e;
+  font-weight: 700;
+}
+.talentSteps b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  color: #5b7187;
+  background: #f1f5fa;
+  border-radius: 50%;
+}
+.talentSteps .done b {
+  background: #244e78;
+  color: white;
+}
+.talentForm > *,
+.memberBusiness > * {
+  min-width: 0;
+}
+.talentForm h2,
+.talentTip,
+.talentWide,
+.talentDrop,
+.talentPhotos {
+  grid-column: 1/-1;
+}
+.talentForm label,
+.talentForm legend {
+  font-weight: 600;
+}
+.talentForm fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.talentForm fieldset label {
+  display: inline-flex;
+  margin-top: 10px;
+  align-items: center;
+  gap: 10px;
+  margin-right: 8px;
+  border: 1px solid #d2dcea;
+  border-radius: 9px;
+  padding: 11px 18px;
+}
+.talentForm fieldset label:has(input:checked) {
+  color: #1b4e83;
+  background: #f4f8ff;
+  border-color: #34638e;
+}
+.talentForm input[type="radio"] {
+  height: 16px;
+  width: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: #245380;
+}
+.talentForm :is(input:not([type="radio"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  font-weight: 450;
+  border: 1px solid #cfdbe8;
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 8px;
+}
+.talentActions {
+  justify-content: flex-end;
+  border-top: 1px solid #e0e7ee;
+  padding-top: 23px;
+  margin-top: 30px;
+}
+.talentActions button {
+  padding: 12px 18px;
+  justify-content: center;
+  font-weight: 650;
+  min-height: 45px;
+}
+.talentActions button:not(.primary) {
+  border: 1px solid #d6dfea;
+  border-radius: 11px;
+}
+.talentPanel .warn {
+  color: #993d41;
+}
+.talentDate button {
+  font-size: 13px;
+  font-weight: 650;
+  color: #1b598f;
+  padding: 0;
+}
+.talentPrice {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 8px;
+}
+.talentForm .talentTip {
+  padding: 15px 18px;
+  font-size: 14px;
+  background: #f2f7fc;
+  color: #284a70;
+  border-radius: 10px;
+  margin: 0;
+}
+.talentDrop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  text-align: center;
+  border: 1px dashed #94acc5;
+  padding: 23px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.talentDrop:focus-within {
+  outline: 2px solid #34638e;
+}
+.talentDrop input[type="file"] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.talentPhotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 12px;
+}
+.talentPhotos > div {
+  position: relative;
+  min-width: 0;
+}
+.talentPhotos img {
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.talentPhotos button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  color: white;
+  background: #172c44cc;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+@media (min-width: 901px) and (max-width: 1150px) {
+  .bar nav:has(.startRequest) {
+    gap: 10px;
+  }
+  .bar:has(.startRequest) {
+    gap: 14px;
+  }
+  .bar:has(.startRequest) .right {
+    gap: 4px;
+  }
+}
+@media (max-width: 880px) {
+  .talentBenefits {
+    padding: 18px;
+    gap: 14px;
+  }
+  .talentBenefits > div {
+    gap: 8px;
+  }
+  .talentHero {
+    min-height: 340px;
+    padding: 34px 5%;
+  }
+  .talentHero h1 {
+    font-size: 32px;
+  }
+  .talentHero p {
+    font-size: 14px;
+  }
+  .talentLinks {
+    gap: 15px;
+  }
+}
+@media (max-width: 700px) {
+  .talentLinks {
+    gap: 12px;
+    min-height: 58px;
+    font-size: 13px;
+    justify-content: space-between;
+  }
+  .talentLinks button:first-child {
+    display: none;
+  }
+  .talentHero {
+    padding: 26px 20px 160px;
+    align-items: flex-start;
+    border-radius: 17px;
+  }
+  .talentHero h1 {
+    font-size: clamp(25px, 7vw, 32px);
+    margin: 10px 0;
+  }
+  .talentHero button {
+    padding: 13px 17px;
+    font-size: 14px;
+  }
+  .talentHero p {
+    margin-bottom: 19px;
+  }
+  .talentArt {
+    inset: auto -6% -43px 6%;
+    grid-template-columns: repeat(3, 1fr);
+    transform: rotate(-6deg);
+    gap: 8px;
+  }
+  .talentArt img,
+  .talentArt img:first-child {
+    aspect-ratio: 4/5;
+    grid-row: auto;
+  }
+  .talentBenefits,
+  .memberTypes,
+  .memberBusiness,
+  .talentForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .talentBenefits {
+    margin: 14px 0 24px;
+  }
+  .talentBenefits > div {
+    gap: 13px;
+    font-size: 15px;
+  }
+  .talentBenefits span,
+  .memberTypes small {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .creatorCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .talentList h2 {
+    font-size: 19px;
+  }
+  .memberInner {
+    margin: 36px 0 50px;
+  }
+  .memberTypes {
+    margin-top: 25px;
+    gap: 10px;
+  }
+  .memberTypes button {
+    position: relative;
+    padding: 18px 12px 18px 44px;
+  }
+  .memberTypes button[aria-pressed="true"] {
+    padding: 17px 11px 17px 43px;
+  }
+  .memberTypes button span {
+    position: absolute;
+    top: 20px;
+    left: 14px;
+  }
+  .memberTypes b {
+    font-size: 16px;
+  }
+  .memberInner .companyForm > .primary {
+    width: 100%;
+  }
+  .memberInner h1,
+  .talentIntro h1 {
+    font-size: 25px;
+  }
+  .talentIntro p {
+    font-size: 14px;
+  }
+  .talentIntro {
+    margin: 10px auto 24px;
+  }
+  .talentPanel {
+    padding: 21px 16px;
+  }
+  .talentSteps {
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+  }
+  .talentSteps li {
+    font-size: 14px;
+  }
+  .talentSteps li:not([aria-current]) span {
+    display: none;
+  }
+  .talentSteps b {
+    width: 26px;
+    height: 26px;
+  }
+  .talentForm {
+    gap: 19px;
+  }
+  .talentForm h2,
+  .talentPanel h2 {
+    font-size: 19px;
+  }
+  .talentForm :is(input:not([type="radio"]), select, textarea) {
+    font-size: 16px;
+  }
+  .talentActions {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .talentActions button {
+    flex: 1;
+    white-space: nowrap;
+    font-size: 14px;
+    padding: 12px 10px;
+  }
+  .talentPhotos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 480px) and (max-width: 700px) {
+  .talentArt {
+    left: 40%;
+    bottom: -50px;
+  }
+}
+
+.memberTypes button {
+  display: block;
+}
+.offerPortfolio span:has(img:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.offerPortfolio span img:only-child {
+  aspect-ratio: 2.4/1;
+  object-fit: cover;
+}
+.memberTypes b {
+  display: block;
+}
+.talentPanel .talentActions button.primary {
+  width: auto;
+  min-width: 120px;
+  flex: 0 1 auto;
+}
+.talentGuest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f2f7fc;
+  color: #355577;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px 16px;
+  margin-bottom: 26px;
+  border-radius: 10px;
+}
+.talentGuest span {
+  margin-right: auto;
+}
+.talentGuest button {
+  color: #165695;
+  font-weight: 680;
+  min-height: 36px;
+}
+@media (max-width: 480px) {
+  .talentPanel .talentActions button.primary {
+    flex: 1;
+    min-width: 0;
+  }
+  .talentActions button {
+    padding: 10px 5px;
+  }
+}
