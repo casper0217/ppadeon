@@ -74,7 +74,7 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
                 {"name": "샘플 B", "views": [{"label": "디테일", "count": 1}]},
             ]
         }
-    for invalid in ("", "협의", " 1200", "-100", "12.5", "1e4", "50,000원", "1" * 51, True, 2.5):
+    for invalid in ("", 0, "00", "1000000000", "협의", " 1200", "-100", "12.5", "1e4", "50,000원", "1" * 51, True, 2.5):
         post(b, "new", 400, title="브랜드", studio=1, budget=invalid, criteria="white", **cut_input, **dates)
     post(
         b,
@@ -203,7 +203,9 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     toggle(0)
     post(b, "pass", index=0)
     reason_text = "배경이  남아 있습니다."
-    post(b, "reject", index=1, note=reason_text)
+    post(b, "reject", 400, index=1, note=reason_text, point=[100, 101])
+    post(b, "reject", index=1, note=reason_text, point=[0, 99])
+    assert s.get("/api/state").json()["jobs"][0]["files"][1][-1]["point"] == [0, 99]
     if structured_cuts:
         revised_order = s.get(work_order).json()
         assert revised_order["stage"] == "revision"
@@ -282,6 +284,15 @@ def test_workflow(tmp_path, monkeypatch, structured_cuts):
     post(b, "markPaid")
     post(b, "markPaid", 400)
     post(s, "confirmPaid")
+    rating = dict(stars=5, body="정확한 색감", publish=True)
+    post(s, "rateStudio", 403, **rating)
+    post(b, "rateStudio", 400, **dict(rating, publish=False))
+    post(b, "rateStudio", **rating)
+    post(b, "rateStudio", 400, **rating)
+    reviews = client().get("/api/studios/1").json()["reviews"]
+    assert len(reviews)==1 and set(reviews[0]) == {"stars", "date", "body"}
+    post(b, "removeRating")
+    assert client().get("/api/studios/1").json()["reviews"] == []
     assert b.get("/api/state").json()["jobs"][0]["settlement"]["state"] == "정산 완료"
     assert s.get(work_order).status_code == 409
     for account in (s, a, x, client()):

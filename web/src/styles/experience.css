@@ -1,0 +1,393 @@
+.draftNote,
+.briefHub,
+.flowNotice,
+.planner,
+.compareStrip,
+.searchOptions {
+  padding: 16px 20px;
+  margin: 16px 0;
+  border-radius: 14px;
+  background: #f3f7fb;
+  border: 1px solid #e1eaf3;
+  color: #244464;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.draftNote,
+.flowTools,
+.moneySummary,
+.briefLink,
+.flowTools label,
+.dayTasks button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.draftNote {
+  font-size: 14px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+.draftNote button,
+.flowTools button {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.review .comparisonPhoto .markedPicture {
+  position: relative;
+  display: block;
+  width: 100%;
+  align-self: center;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.review .comparisonPhoto .markedPicture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  margin: 0;
+  border: 0;
+}
+.markedPicture.locating {
+  cursor: crosshair;
+  outline: 2px dashed #4776b7;
+}
+.markedPicture i {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  border: 3px solid #ff563d;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px white,
+    0 0 5px #0009;
+  background: #ff624333;
+  pointer-events: none;
+}
+.work .ratingConsent {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.work .ratingConsent input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.work aside p {
+  overflow-wrap: anywhere;
+}
+.flowNotice strong {
+  display: block;
+  color: #92451e;
+}
+.flowTools {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.flowTools > :is(input, select, label) {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.flowTools input:not([type="checkbox"]),
+.flowTools select,
+.workspace > input[type="search"] {
+  border: 1px solid #d9e3ef;
+  border-radius: 10px;
+  color: #233f5d;
+  background: #fff;
+  width: 100%;
+  padding: 10px 12px;
+  min-height: 42px;
+  min-width: 0;
+}
+.flowTools label:has(input[type="date"]) {
+  flex-basis: 218px;
+}
+.flowTools label input[type="date"] {
+  flex: 1 0 128px;
+  width: auto;
+}
+.flowTools label input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+}
+.flowTools button {
+  min-height: 42px;
+}
+.priceLocation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  color: #1d456c;
+  font-size: 15px;
+  margin-top: 8px;
+}
+.card .priceLocation small,
+.edition .card .priceLocation small {
+  font: inherit;
+  color: #617489;
+  letter-spacing: inherit;
+  font-size: 14px;
+}
+.compareToggle {
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 20px;
+  color: #324e6c;
+  background: #eef4fb;
+  margin: 8px 0;
+}
+.compareToggle[aria-pressed="true"] {
+  background: #243f5d;
+  color: #fff;
+}
+.compareToggle:disabled {
+  opacity: 0.5;
+}
+.searchOptions {
+  padding: 10px 16px;
+  background: white;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.searchOptions p {
+  color: #54667e;
+  margin: 5px 0;
+}
+:is(.planner, .searchOptions) summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.compareStrip > div + div,
+.recentStudios > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.compareStrip > div + div button,
+.recentStudios button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.compareStrip img,
+.recentStudios img {
+  width: 100%;
+  aspect-ratio: 1.65;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.compareStrip span,
+.recentStudios span {
+  color: #576e88;
+  font-size: 14px;
+}
+.recentStudios > div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.studioSearch .moreResults {
+  display: flex;
+  margin: 26px auto;
+  padding: 12px 32px;
+}
+.bar button[aria-label="알림"] {
+  position: relative;
+}
+.alertDot {
+  position: absolute;
+  right: 2px;
+  top: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d95936;
+  box-shadow: 0 0 0 2px white;
+}
+.briefHub > .between {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.briefHub > .between button:last-child {
+  font-size: 14px;
+  color: #305982;
+}
+.briefLink {
+  text-align: left;
+  width: 100%;
+  justify-content: space-between;
+  padding: 14px 0 0;
+  margin-top: 12px;
+  border-top: 1px solid #dfe6f1;
+}
+.briefLink span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.briefLink small,
+.edition .briefLink small {
+  font: inherit;
+  letter-spacing: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #536b83;
+}
+.planner {
+  background: white;
+}
+.moneySummary {
+  margin: 14px 0;
+  align-items: stretch;
+}
+.moneySummary > div {
+  flex: auto;
+  background: #f3f7fb;
+  border-radius: 9px;
+  padding: 12px;
+  color: #4d6480;
+  font-size: 14px;
+}
+.moneySummary b {
+  display: block;
+  font-size: 18px;
+  color: #143b65;
+  font-variant-numeric: tabular-nums;
+}
+.calendarLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.calendarLayout button {
+  padding: 8px;
+  font-size: 14px;
+}
+.workCalendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  gap: 4px;
+}
+.workCalendar small {
+  padding: 8px 0;
+  color: #607590;
+}
+.workCalendar button {
+  border-radius: 9px;
+  min-height: 35px;
+  font-weight: 480;
+}
+.workCalendar button[aria-current] {
+  box-shadow: inset 0 0 0 1px #55799e;
+}
+.workCalendar .hasDate {
+  background: #dcecff;
+  color: #19355b;
+  font-weight: 750;
+}
+.workCalendar [aria-pressed="true"] {
+  background: #244464;
+  color: #fff;
+}
+.dayTasks {
+  max-height: 312px;
+  overflow: auto;
+}
+.dayTasks button {
+  justify-content: flex-start;
+  border-bottom: 1px solid #e9edf3;
+  width: 100%;
+  text-align: left;
+  padding: 14px 8px;
+}
+.dueFlag {
+  color: #993328;
+  background: #fff2ee;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 3px 5px;
+  margin-inline-start: 5px;
+}
+@media (max-width: 720px) {
+  .calendarLayout {
+    grid-template-columns: 1fr;
+  }
+  .flowTools input,
+  .flowTools select {
+    font-size: 16px;
+  }
+  .flowTools {
+    gap: 8px;
+  }
+  .flowTools > :is(input, select, label) {
+    flex-basis: calc(50% - 5px);
+  }
+  .planner,
+  .briefHub,
+  .flowNotice,
+  .compareStrip {
+    padding: 12px;
+  }
+  .recentStudios > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .compareStrip > div + div {
+    display: flex;
+    overflow: auto;
+    scroll-snap-type: x proximity;
+  }
+  .compareStrip > div + div button {
+    flex: none;
+    width: 44%;
+    font-size: 14px;
+    scroll-snap-align: start;
+  }
+  .briefLink span {
+    flex: 1 0 100%;
+  }
+  .briefLink b,
+  .briefLink small {
+    font-size: 14px;
+  }
+  .briefHub > .between {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .priceLocation {
+    font-size: 14px;
+  }
+  .priceLocation small {
+    font-size: 13px;
+  }
+  .workCalendar button {
+    min-height: 36px;
+    padding: 0;
+  }
+  .dayTasks {
+    max-height: 220px;
+  }
+  .draftNote {
+    font-size: 13px;
+  }
+  .talentRegister .talentBenefits {
+    display: none;
+  }
+  .talentRegister .talentIntro {
+    margin: 12px auto;
+    padding: 10px;
+  }
+}

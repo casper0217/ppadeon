@@ -7,6 +7,7 @@ FIELDS = {
     f"PPA_{provider}_CLIENT_{field}"
     for provider in ("GOOGLE", "KAKAO", "NAVER")
     for field in ("ID", "SECRET")
+} | {"PPA_SMTP_HOST", "PPA_SMTP_PORT", "PPA_SMTP_FROM", "PPA_SMTP_USER", "PPA_SMTP_PASSWORD"
 } | {"SERPAPI_API_KEY", "PPA_QA_OPENAI_API_KEY", "PPA_QA_OPENAI_MODEL"}
 
 

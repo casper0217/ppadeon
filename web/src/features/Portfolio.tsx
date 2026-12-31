@@ -381,9 +381,9 @@ export function Profile({ u, cats, options, preview, save, run, busy }) {
             </b>
           </div>
           <p>
-            검색에 표시할 대표 사진을 선택하세요. 공개 가능한 JPG·PNG만 등록할
-            수 있습니다. ({MIN_PHOTOS}~{MAX_PHOTOS}장, 장당 최대 {PORTFOLIO_BYTES / 1_000_000}MB·3,200만
-            화소)
+            <strong>장당 최대 {PORTFOLIO_BYTES / 1_000_000}MB · 대표 포함 {MIN_PHOTOS}~{MAX_PHOTOS}장</strong>
+            <br />
+            JPG·PNG, 3,200만 화소 이하의 공개 가능한 사진을 올리고 대표 사진을 선택하세요.
           </p>
           <div className="galleryEdit">
             {photos.map((item, i) => (

@@ -3,27 +3,38 @@
   right: 24px;
   bottom: 24px;
   z-index: 20;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 16px 5px 5px;
+  background: white;
+  color: #12365a;
+  box-shadow: 0 12px 32px rgb(23 25 29 / 22%);
+  font-size: 15px;
+}
+.chatbotCami {
   width: 64px;
   height: 64px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
   padding: 0;
   overflow: hidden;
-  background: white;
-  box-shadow: 0 12px 32px rgb(23 25 29 / 22%);
 }
-.chatbotFab img {
-  width: 96px;
+.chatbotCami img {
+  /* The camera circle fills the middle 240px of the 360px-wide GIF. */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 150%;
   max-width: none;
-  height: 80px;
-  margin: -8px -16px;
+  height: auto;
 }
 .chatbotFab:focus-visible {
   outline: 2px solid #106577;
   outline-offset: 4px;
 }
 .chatbotFab:hover {
+  color: #106577;
   filter: brightness(1.06);
 }
 .chatbotPanel {

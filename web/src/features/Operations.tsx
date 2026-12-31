@@ -1,3 +1,4 @@
+import { Professional } from "./Freelance";
 import { useState } from "react";
 import { api } from "../api";
 import { captionOf, worksOf } from "../components/studio";
@@ -75,6 +76,7 @@ export function Operations({ data, run, load, busy }) {
           <small>
             #{u.id} · {u.city} · {u.categories?.join(" / ")}
           </small>
+          <Professional studio={u}/>
           <p>{u.bio}</p>
           <p>
             {u.services

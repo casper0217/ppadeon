@@ -98,7 +98,7 @@ use_images(json.loads((HERE / "images.json").read_text(encoding="utf-8")))
 def _pack(profile):
     code = profile.get("portfolioCode") or profile.get("imageCode")
     # 팀 테스트 계정은 원래 사진 묶음과 별도로 T01~T05 코드를 쓴다.
-    if profile.get("isQA"):
+    if profile.get("isQA") and profile.get("photoSource") != "local":
         return {"T01": "W01", "T02": "A01", "T03": "P01",
                 "T04": "O01", "T05": "K01"}.get(code, code)
     return code

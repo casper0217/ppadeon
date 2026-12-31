@@ -88,6 +88,15 @@ def init():
         CREATE TABLE IF NOT EXISTS support_request_receipts(brand_id INTEGER NOT NULL, request_id TEXT NOT NULL, payload_digest TEXT NOT NULL, PRIMARY KEY(brand_id,request_id));
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, brand INTEGER, studio INTEGER, doc TEXT);
+        CREATE TABLE IF NOT EXISTS shoot_posts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, brand INTEGER NOT NULL REFERENCES users(id),
+            request_key TEXT NOT NULL, deadline TEXT NOT NULL, brief TEXT NOT NULL,
+            job_id INTEGER UNIQUE REFERENCES jobs(id), cancelled INTEGER NOT NULL DEFAULT 0,
+            CHECK(job_id IS NULL OR cancelled=0), UNIQUE(brand,request_key));
+        CREATE TABLE IF NOT EXISTS shoot_bids(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL REFERENCES shoot_posts(id),
+            studio INTEGER NOT NULL REFERENCES users(id), proposal TEXT NOT NULL, UNIQUE(post_id,studio));
+        CREATE INDEX IF NOT EXISTS bids_by_studio ON shoot_bids(studio,post_id);
         CREATE TABLE IF NOT EXISTS project_messages(
             id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
             sender INTEGER NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
@@ -207,6 +216,10 @@ def me(req: Request, db=Depends(tx)):
         require(user["active"] and not is_qa(user))
     if user and user["role"] == "admin":
         require(cloud.admin_allowed(req))
+    # A new member has no market permissions until their one-time selection.
+    if user and user["role"] == "brand" and decode(user["profile"]).get("onboarding"):
+        require(req.url.path in ("/api/state", "/api/membership", "/api/password"),
+                "회원 정보에서 활동 유형을 먼저 선택해 주세요.")
     return user
 
 

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Download, ZoomIn, CheckCircle2 } from "lucide-react";
 
-type Version = { photo: string; result: string; note?: string };
+type Point = [number, number];
+type Version = { photo: string; result: string; note?: string; point?: Point };
 type Review = {
   job: {
     files: Version[][];
@@ -13,7 +14,7 @@ type Review = {
   brand: boolean;
   reviewEnabled: boolean;
   view: (url: string) => void;
-  decide: (i: number, approve: boolean, note: string) => void;
+  decide: (i: number, approve: boolean, note: string, point?: Point) => void;
 };
 
 export default function Inspection({
@@ -27,19 +28,56 @@ export default function Inspection({
   const next = latest.findIndex((f) => f.result === "대기");
   const [index, choose] = useState(next < 0 ? 0 : next);
   const [compare, mode] = useState("sample");
+  const [marking, mark] = useState(false);
+  const [point, place] = useState<Point>();
   const versions = job.files[index],
     file = latest[index];
   const old = versions.at(-2);
   const sample = job.samples.at(-1);
-  const prior = compare === "old" && old ? old : sample;
+  const prior =
+    compare === "sample" ? sample : versions[Number(compare)] || old || sample;
+  const editable =
+    brand &&
+    reviewEnabled &&
+    job.status === "납품 검수" &&
+    file.result === "대기";
   const approved = latest.filter((f) => f.result === "승인").length;
   const picture = (f: Version, title: string) => (
     <button
       type="button"
       className="comparisonPhoto"
-      onClick={() => view(f.photo)}
+      onClick={(e) => {
+        if (f !== file || !editable || !marking) return view(f.photo);
+        const rect = e.currentTarget
+          .querySelector("img")!
+          .getBoundingClientRect();
+        const pct = (v: number) =>
+          Math.max(0, Math.min(100, Math.round(v * 100)));
+        place(
+          e.detail
+            ? [
+                pct((e.clientX - rect.left) / rect.width),
+                pct((e.clientY - rect.top) / rect.height),
+              ]
+            : [50, 50],
+        );
+        mark(false);
+      }}
     >
-      <img src={f.photo} alt={title} />
+      <div
+        className={"markedPicture" + (f === file && marking ? " locating" : "")}
+      >
+        <img src={f.photo} alt={title} />
+        {(f.point || (f === file && point)) && (
+          <i
+            aria-label="수정 위치"
+            style={{
+              left: (f.point || point)![0] + "%",
+              top: (f.point || point)![1] + "%",
+            }}
+          />
+        )}
+      </div>
       <span>
         {title}
         <ZoomIn size={16} />
@@ -57,7 +95,16 @@ export default function Inspection({
       <progress value={approved} max={latest.length} />
       <div className="thumbs">
         {latest.map((v, i) => (
-          <button key={i} onClick={() => choose(i)} aria-pressed={index === i}>
+          <button
+            key={i}
+            onClick={() => {
+              choose(i);
+              place(undefined);
+              mark(false);
+              mode("sample");
+            }}
+            aria-pressed={index === i}
+          >
             <img loading="lazy" src={v.photo} alt="" />
             <span>
               {job.cuts[i]}
@@ -77,12 +124,18 @@ export default function Inspection({
             onChange={(e) => mode(e.target.value)}
           >
             <option value="sample">승인 테스트 촬영본 비교</option>
-            <option value="old">직전 버전 비교</option>
+            {versions.slice(0, -1).map((_, i) => (
+              <option key={i} value={i}>
+                v{i + 1} {i === versions.length - 2 ? "직전 버전" : "이전 버전"}{" "}
+                비교
+              </option>
+            ))}
           </select>
         )}
       </div>
       <div className="compare">
-        {prior && picture(prior, prior === sample ? "승인 테스트 촬영본" : "이전 버전")}
+        {prior &&
+          picture(prior, prior === sample ? "승인 테스트 촬영본" : "이전 버전")}
         {picture(file, "제출본 v" + versions.length)}
       </div>
       <p>
@@ -90,6 +143,36 @@ export default function Inspection({
         <br />
         {job.criteria}
       </p>
+      {prior?.note && <p>비교본 피드백 · {prior.note}</p>}
+      {editable && (
+        <div className="actions">
+          <button
+            type="button"
+            className="soft"
+            aria-pressed={marking}
+            onClick={() => mark(!marking)}
+          >
+            {marking
+              ? "위치 표시 취소"
+              : point
+                ? "수정 위치 변경"
+                : "수정 위치 표시"}
+          </button>
+          {marking && (
+            <small role="status">제출본에서 수정할 곳을 눌러 주세요.</small>
+          )}
+          {point && (
+            <button
+              onClick={() => {
+                place(undefined);
+                mark(false);
+              }}
+            >
+              표시 지우기
+            </button>
+          )}
+        </div>
+      )}
       {file.note && <p className="warn">{file.note}</p>}
       {brand && job.status === "납품 검수" && file.result === "대기" && (
         <form
@@ -101,6 +184,7 @@ export default function Inspection({
               index,
               false,
               String(new FormData(e.currentTarget).get("note")),
+              point,
             );
           }}
         >

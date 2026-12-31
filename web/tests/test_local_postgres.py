@@ -88,6 +88,15 @@ def test_local_server_scope(monkeypatch):
     app = FastAPI()
     app.add_middleware(WebPolicy)
 
+    @app.get("/profile")
+    def profile():
+        from fastapi.responses import HTMLResponse
+        return HTMLResponse("profile")
+
+    with TestClient(app, client=("192.168.12.17", 8080),
+                    base_url="https://192.168.12.5:8715") as c:
+        assert c.get("/profile").headers["cache-control"] == "no-store"
+
     @app.get("/{path:path}")
     def ok(path: str):
         return True
@@ -107,6 +116,10 @@ def test_local_server_scope(monkeypatch):
     monkeypatch.setenv("QA_ADMIN_IP", "192.168.12.17")
     assert status("192.168.12.17", "/admin") == 200
     assert status("192.168.12.18", "/admin") == 403
+    for private in ("/members", "/members/1", "/reviews", "/audit", "/api/admin/review"):
+        assert status("192.168.12.18", private) == 403
+    for public in ("/membership", "/freelance", "/creators", "/freelance-register"):
+        assert status("192.168.12.18", public) == 200
     assert status("192.168.12.17", "/api/admin/qa-login/1") == 403
     assert status("192.168.12.17", "/downloads/report") == 403
 

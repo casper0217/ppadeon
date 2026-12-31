@@ -64,6 +64,10 @@ try {
           }),
         ),
       );
+    const expand = async () => {
+      const more = page.locator(".moreResults");
+      while (await more.isVisible()) await more.click();
+    };
     const shown = (seen[device] = {});
 
     // 목록: 컷 종류를 고르면 대표 컷이 같은 사진만 나온다.
@@ -79,11 +83,13 @@ try {
       const button = page.locator(".cutTabs button").filter({ hasText: cut });
       await button.click();
       const expected = open.filter((r) => r.primary_label === cut);
+      await expand();
       const got = await sources(".cutGrid:not(.relatedGrid) .card img");
       assert.deepEqual(got.sort(), expected.map((r) => r.image_url).sort());
       await button.click();
     }
     await page.locator(".search input").fill("옷걸이 컷");
+    await expand();
     assert.equal(
       await page.locator(".cutGrid:not(.relatedGrid) .card").count(),
       open.filter((r) => r.cut_type === "hanger").length,

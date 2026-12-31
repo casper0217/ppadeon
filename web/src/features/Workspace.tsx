@@ -1,4 +1,5 @@
 import { displayStage } from "../components/fields";
+import { Planner, todayKorea } from "./Activity";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -29,6 +30,7 @@ type Job = {
 };
 type Props = {
   brand: boolean;
+  freelancer?: boolean;
   name: string;
   jobs: Job[];
   hasProfile: boolean;
@@ -90,6 +92,7 @@ const due = (j: Job) =>
   j.confirmedSchedule?.due || j.quotes.at(-1)?.due || j.due;
 export default function Workspace({
   brand,
+  freelancer,
   name,
   jobs,
   hasProfile,
@@ -101,11 +104,19 @@ export default function Workspace({
   chatButton,
 }: Props) {
   const [tab, choose] = useState(-1);
+  const [query, search] = useState("");
+  const today = todayKorea();
   const pending = !brand && (review === "pending" || review === "returned");
   const labels = brand
     ? ["견적 협의", "제품 전달 · 테스트", "본 촬영 · 검수", "납품 · 정산"]
     : ["견적 관리", "제품 수령 · 테스트", "본 촬영 · 납품", "납품 · 정산"];
   const rows = jobs
+    .filter((j) =>
+      [j.title, brand ? j.studio : j.brand, "#" + j.id]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+    )
     .filter(
       (j) =>
         tab === -1 ||
@@ -122,17 +133,19 @@ export default function Workspace({
       <div className="between">
         <div>
           <small>
-            {brand ? "브랜드" : "스튜디오"}　/　{name}
+            {brand ? "브랜드" : freelancer ? "프리랜서" : "스튜디오"}　/　{name}
           </small>
-          <h2>{brand ? "촬영 관리" : "작업 관리"}</h2>
+          <h2>{brand ? "내 프로젝트" : "작업 관리"}</h2>
         </div>
         <button className="primary" onClick={onCreate}>
           {brand ? <Plus size={18} /> : <Store size={18} />}
           {brand
             ? "새 촬영 의뢰"
-            : hasProfile
-              ? "입점 정보 관리"
-              : "스튜디오 입점 등록"}
+            : freelancer
+              ? "프리랜서 정보"
+              : hasProfile
+                ? "입점 정보 관리"
+                : "스튜디오 입점 등록"}
         </button>
       </div>
       <div className="stats">
@@ -152,6 +165,18 @@ export default function Workspace({
         })}
       </div>
       {controls}
+      {!!jobs.length && (
+        <>
+          <Planner jobs={jobs} brand={brand} onOpen={onOpen} />
+          <input
+            type="search"
+            aria-label="프로젝트 검색"
+            placeholder="프로젝트명, 거래처, 의뢰 번호 검색"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </>
+      )}
       <div className="queue between">
         <button aria-pressed={tab === -1} onClick={() => choose(-1)}>
           전체 {jobs.length}
@@ -171,7 +196,20 @@ export default function Workspace({
       {rows.map((j) => (
         <div className="projectEntry" key={j.id}>
           <button className="project line" onClick={() => onOpen(j.id)}>
-            <b>{j.title}</b>
+            <b>
+              {j.title}
+              {j.confirmedSchedule &&
+                !["완료", "거절", "철회"].includes(j.status) &&
+                Date.parse(due(j)) - Date.parse(today) <= 3 * 86400000 && (
+                  <small className="dueFlag">
+                    {due(j) < today
+                      ? "납기 지남"
+                      : due(j) === today
+                        ? "오늘 납기"
+                        : "납기 임박"}
+                  </small>
+                )}
+            </b>
             <span>{brand ? j.studio : j.brand}</span>
             <span>
               {!j.quotes.length
@@ -204,27 +242,40 @@ export default function Workspace({
                     : "입점 정보 보완 필요"
                   : hasProfile
                     ? "새 의뢰 대기 중"
-                    : "스튜디오 입점 준비"}
+                    : freelancer
+                      ? "프리랜서 등록 준비"
+                      : "스튜디오 입점 준비"}
           </h3>
           <p>
             {jobs.length
               ? "전체 프로젝트를 확인하세요."
               : brand
-                ? "제품별 필수 컷, 촬영 희망일과 예산을 입력하면 스튜디오에 견적을 요청할 수 있습니다."
+                ? "품목과 일정, 예산을 입력하고 스튜디오나 프리랜서에게 견적을 요청하세요."
                 : pending
-                  ? "입점 승인 후 브랜드가 스튜디오를 검색하고 새 의뢰를 보낼 수 있습니다."
+                  ? "승인 후 프로필이 공개되고 직접 의뢰와 공개 의뢰 지원이 가능합니다."
                   : hasProfile
                     ? "의뢰가 들어오면 여기서 견적과 일정을 제안할 수 있습니다."
                     : "활동명과 전문 분야, 서비스 금액, 소개글과 포트폴리오를 등록하세요."}
           </p>
-          <button onClick={jobs.length ? () => choose(-1) : onCreate}>
+          <button
+            onClick={
+              jobs.length
+                ? () => {
+                    choose(-1);
+                    search("");
+                  }
+                : onCreate
+            }
+          >
             {jobs.length
               ? "전체 보기"
               : brand
                 ? "의뢰서 작성"
                 : hasProfile
                   ? "소개 수정"
-                  : "입점 등록 시작"}
+                  : freelancer
+                    ? "프리랜서 등록 시작"
+                    : "입점 등록 시작"}
             <ArrowRight size={16} />
           </button>
         </div>

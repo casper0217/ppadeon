@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "web"), str(ROOT / "localqa")]
 
 from backend.packages import build_tool
-from backup import TABLES, delivery_keys
+from backup import TABLES, archive_tables, delivery_keys
 from database import MIGRATIONS, reset_sequences
 
 
@@ -72,9 +72,8 @@ def files(meta):
 
 def inspect_backup(z):
     meta = json.loads(z.read("manifest.json"))
-    need(meta["migrations"] == migrations(), "Migration versions differ")
-    need(set(meta["rows"]) == set(TABLES), "Unrecognized table set")
-    expected = {t + ".copy" for t in TABLES} | {"manifest.json"}
+    tables = archive_tables(meta, migrations())
+    expected = {t + ".copy" for t in tables} | {"manifest.json"}
     if meta.get("portfolio_map"):
         expected.add("portfolio-map.csv")
         with z.open("portfolio-map.csv") as src:
@@ -89,7 +88,7 @@ def inspect_backup(z):
         len(z.namelist()) == len(expected) and set(z.namelist()) == expected,
         "Duplicate or unexpected ZIP entries",
     )
-    for table in TABLES:
+    for table in tables:
         with z.open(table + ".copy") as src:
             need(sum(1 for _ in src) == meta["rows"][table], "Invalid COPY row count")
     count = sum(1 for _ in assets())
@@ -132,6 +131,8 @@ def load_schema(db):
 
 def load_rows(db, z, meta):
     for table in TABLES:
+        if table not in meta["rows"]:
+            continue  # The target schema is fresh. Pre-board archives start with no posts.
         name = sql.Identifier("ppadeon", table)
         with (
             db.cursor().copy(sql.SQL("COPY {} FROM STDIN").format(name)) as dst,

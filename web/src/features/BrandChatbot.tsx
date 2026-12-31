@@ -392,8 +392,9 @@ export default function BrandChatbot({
   if (!open) {
     return (
       <button
-        className="chatbotFab"
+        className="chatbotFab chatbotCami"
         aria-label="업무 도우미 챗봇 열기"
+        title="업무 도우미"
         onClick={() => {
           setMessages([GREETING]); setHistoryView(false); setSupportOpen(false);
           setCategoryAction(null);
@@ -523,7 +524,9 @@ export default function BrandChatbot({
                       disabled={busy || deletingId !== null}>
                       <img src={work.src} alt={work.note} />
                       <span><strong>{studio.name}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
-                        {(studio.portfolioCode || studio.demo) && <small>AI 생성 포트폴리오 예시</small>}
+                        {(studio.portfolioCode || studio.demo) && (
+                          <small>{studio.photoSource === "local" ? "포트폴리오 예시" : "AI 생성 포트폴리오 예시"}</small>
+                        )}
                         <small>견적 문의하기 ↗</small></span>
                     </button>
                   );
