@@ -123,6 +123,7 @@ def test_single_winner_and_private_chat(env):
     doc = selected.get("/api/state").json()["jobs"][0]
     assert doc["id"] == job and doc["status"] == "견적 요청" and not doc["quotes"]
     assert len(doc["cutDetails"]) == 2 and doc["selectedBid"]["budget"] == 650000
+    assert doc["events"][0]["note"] == "공개프로젝트에서 작업자를 선정했습니다."
     assert declined.get("/api/state").json()["jobs"] == []
     lost = declined.get("/api/board?view=applied").json()["items"][0]
     assert lost["status"] == "미선정" and "job" not in lost

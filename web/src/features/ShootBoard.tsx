@@ -90,10 +90,10 @@ export function RequestChoices({
         </svg>
       </button>
       <button className="postChoice" type="button" onClick={post}>
-        <strong>공개 의뢰로 제안 받기</strong>
+        <strong>공개프로젝트로 제안 받기</strong>
         <span>스튜디오와 프리랜서의 제안을 비교해요.</span>
         <b>
-          <span>공개 의뢰 등록</span> <ArrowRight size={17} />
+          <span>공개프로젝트 등록</span> <ArrowRight size={17} />
         </b>
         <svg className="choiceArt" aria-hidden="true" viewBox="0 0 120 116">
           <rect
@@ -276,10 +276,10 @@ export default function ShootBoard({
       stale = true;
     };
   }, [view, current, revision]);
-  const listing = applied ? "지원 내역" : brand ? "내 공개 의뢰" : "공개 의뢰";
+  const listing = applied ? "지원 내역" : brand ? "내 공개프로젝트" : "공개프로젝트";
   const refresh = (
     <button
-      aria-label="공개 의뢰 새로고침"
+      aria-label="공개프로젝트 새로고침"
       className="boardRefresh"
       onClick={() => reload((n) => n + 1)}
     >
@@ -321,7 +321,7 @@ export default function ShootBoard({
       {error}
     </p>
   ) : !data ? (
-    <p role="status">공개 의뢰를 불러오는 중…</p>
+    <p role="status">공개프로젝트를 불러오는 중…</p>
   ) : null;
   if (!current)
     return (
@@ -342,7 +342,7 @@ export default function ShootBoard({
         <div className="boardRow">
           {start ? (
             <h2>
-              {brand ? "모집 중인 내 공개 의뢰" : "모집 중인 공개 의뢰"}{" "}
+              {brand ? "모집 중인 내 공개프로젝트" : "모집 중인 공개프로젝트"}{" "}
               <em>{items.length}</em>
             </h2>
           ) : (
@@ -363,18 +363,18 @@ export default function ShootBoard({
                     disabled={!u.active}
                   >
                     <Plus size={16} />
-                    공개 의뢰 등록
+                    공개프로젝트 등록
                   </button>
                 ) : !u ? (
                   <button className="soft" onClick={publish}>
-                    브랜드 공개 의뢰 등록
+                    브랜드 공개프로젝트 등록
                   </button>
                 ) : (
                   <button
                     className="soft"
                     onClick={() => go(applied ? "board" : "applications")}
                   >
-                    {applied ? "공개 의뢰 찾기" : "내 지원 내역"}
+                    {applied ? "공개프로젝트 찾기" : "내 지원 내역"}
                   </button>
                 )}
               </>
@@ -400,7 +400,7 @@ export default function ShootBoard({
           <div className="flowTools">
             <input
               type="search"
-              aria-label="의뢰 검색"
+              aria-label="공개프로젝트 검색"
               placeholder="제목·촬영 분야 검색"
               value={word}
               onChange={(e) => search(e.target.value)}
@@ -436,7 +436,7 @@ export default function ShootBoard({
               />
             </label>
             <select
-              aria-label="의뢰 정렬"
+              aria-label="공개프로젝트 정렬"
               value={sort}
               onChange={(e) => order(e.target.value)}
             >
@@ -451,7 +451,7 @@ export default function ShootBoard({
                   checked={favorites}
                   onChange={(e) => onlyPins(e.target.checked)}
                 />
-                관심 의뢰만
+                관심 프로젝트만
               </label>
             )}
             <button
@@ -485,7 +485,7 @@ export default function ShootBoard({
                       (item.count > 1 ? "건 비교" : "건 보기")
                     : item.mine
                       ? "내 지원 보기"
-                      : "공개 의뢰 보기"}
+                      : "공개프로젝트 보기"}
               </button>
             </article>
           ))}
@@ -494,16 +494,16 @@ export default function ShootBoard({
               <FileText size={26} />
               <b>
                 {list.length
-                  ? "조건에 맞는 의뢰가 없어요."
+                  ? "조건에 맞는 공개프로젝트가 없어요."
                   : applied
-                    ? "아직 지원한 공개 의뢰가 없어요."
+                    ? "아직 지원한 공개프로젝트가 없어요."
                     : brand && !start
-                      ? "등록한 공개 의뢰가 없어요."
-                      : "현재 모집 중인 공개 의뢰가 없어요."}
+                      ? "등록한 공개프로젝트가 없어요."
+                      : "현재 모집 중인 공개프로젝트가 없어요."}
               </b>
               {applied ? (
                 <button className="soft" onClick={() => go("board")}>
-                  공개 의뢰 보기
+                  공개프로젝트 보기
                 </button>
               ) : (
                 !u && <button onClick={loginStudio}>작업자 로그인</button>
@@ -579,7 +579,7 @@ export default function ShootBoard({
             ? "받은 제안 비교"
             : item.mine
               ? "내 지원 내역"
-              : "공개 의뢰 상세"}
+              : "공개프로젝트 상세"}
         </h1>
         {studio && open && !applied && (
           <button
@@ -598,7 +598,7 @@ export default function ShootBoard({
               );
             }}
           >
-            {pins.includes(item.id) ? "★ 관심 해제" : "☆ 관심 의뢰 저장"}
+            {pins.includes(item.id) ? "★ 관심 해제" : "☆ 관심 프로젝트 저장"}
           </button>
         )}
         {item.job && u && (
@@ -641,11 +641,11 @@ export default function ShootBoard({
           <div className="boardButtons">
             {open && !item.offers?.length && (
               <button className="soft" onClick={() => reuse(item, true)}>
-                의뢰 수정
+                공개프로젝트 수정
               </button>
             )}
             <button className="soft" onClick={() => reuse(item, false)}>
-              같은 조건으로 새 의뢰
+              같은 조건으로 새 공개프로젝트
             </button>
           </div>
           <p role="status">{notice || "새 지원은 10초마다 확인해요."}</p>
@@ -721,7 +721,7 @@ export default function ShootBoard({
           </div>
           {pending && (
             <button className="boardBack" onClick={() => setConfirm("cancel")}>
-              공개 의뢰 취소
+              공개프로젝트 취소
             </button>
           )}
         </>
@@ -862,7 +862,7 @@ export default function ShootBoard({
             ? "이 제안으로 진행할까요?"
             : confirm === "withdraw"
               ? "지원을 취소할까요?"
-              : "공개 의뢰를 취소할까요?"}
+              : "공개프로젝트를 취소할까요?"}
         </h2>
         {selected ? (
           <>

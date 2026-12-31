@@ -436,7 +436,7 @@ function App() {
       ]
     : studio
       ? [
-          ["board", "공개 의뢰"],
+          ["board", "공개프로젝트"],
           ["applications", "지원 내역"],
           ["studio", "작업 관리"],
           ["profile", freelancer ? "프리랜서 정보" : u.cover ? "입점 정보" : "입점 등록"],
@@ -447,7 +447,7 @@ function App() {
         ? [
             ["explore", "스튜디오 찾기"],
             ["freelance", "프리랜서"],
-            ["board", "공개 의뢰"],
+            ["board", "공개프로젝트"],
             ["brand", "내 프로젝트"],
             ["guide", "이용 가이드"],
             ["new", "새 촬영 의뢰"],
@@ -455,7 +455,7 @@ function App() {
         : [
             ["explore", "스튜디오 찾기"],
             ["freelance", "프리랜서"],
-            ["board", "공개 의뢰"],
+            ["board", "공개프로젝트"],
             ["guide", "이용 가이드"],
           ];
   async function saveProfile(values, photos, progress) {

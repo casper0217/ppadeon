@@ -137,11 +137,11 @@ try {
   await field("budget", "650000");
   await field("criteria", "화이트 배경 · 자연광");
   await click(brand, "다음");
-  await click(brand, "공개 의뢰 등록하기");
+  await click(brand, "공개프로젝트 등록하기");
   await brand.locator(".briefSummary").waitFor();
   const guest = (active = await page(null, 390));
   await guest.goto("/board");
-  await click(guest, "공개 의뢰 보기");
+  await click(guest, "공개프로젝트 보기");
   await guest.locator(".briefSummary").waitFor();
   assert.equal(
     await guest.locator(".briefSummary details, .offerForm").count(),
@@ -243,13 +243,13 @@ try {
     await studio.goto("/board");
     await studio.locator(".briefList article").waitFor();
     await snap(studio, "list");
-    await click(studio, "공개 의뢰 보기");
+    await click(studio, "공개프로젝트 보기");
     await studio
       .locator(".offerForm [name=budget]")
       .fill(id === 1 ? "610000" : "620000");
     await studio.locator(".offerForm [name=scope]").fill("색상 보정 포함");
     await snap(studio, "apply");
-    await click(studio, "☆ 관심 의뢰 저장");
+    await click(studio, "☆ 관심 프로젝트 저장");
     await studio.reload();
     await studio.getByText("★ 관심 해제").waitFor();
     assert.equal(
@@ -276,7 +276,7 @@ try {
   await snap(brand, "confirm");
   await click(brand, "선정하고 프로젝트 시작");
   await brand
-    .getByText(/공개 의뢰 선정/)
+    .getByText(/공개프로젝트 선정/)
     .first()
     .waitFor();
   for (const [n, p] of studios.entries()) {

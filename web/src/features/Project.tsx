@@ -42,6 +42,11 @@ export default function Project({
     sample = j.samples.at(-1),
     last = j.events.at(-1),
     studio = !brand;
+  // Only the initial system message in older projects uses the previous label.
+  const eventNote = (event: { note: string }) =>
+    j.selectedBid && event === j.events[0] && event.note === "공개 의뢰에서 작업자를 선정했습니다."
+      ? "공개프로젝트에서 작업자를 선정했습니다."
+      : event.note;
   const reviewEnabled = brand && Boolean(u.active);
   const [method, setMethod] = useState("cuts");
   const zip = Boolean(j.deliveries?.length);
@@ -155,7 +160,7 @@ export default function Project({
       {j.selectedBid && (
         <details className="boardNotice">
           <summary>
-            공개 의뢰 선정 · {j.selectedBid.kind} · 지원 견적{" "}
+            공개프로젝트 선정 · {j.selectedBid.kind} · 지원 견적{" "}
             {won(j.selectedBid.budget)}
           </summary>
           <p>
@@ -230,7 +235,7 @@ export default function Project({
             )}
             {(!zip || st === "수정비 협의") && last.note && (
               <p className="warn">
-                {last.by} · {last.note}
+                {last.by} · {eventNote(last)}
               </p>
             )}
             {studio && inState("견적 요청", "재견적 요청") ? (
@@ -592,7 +597,7 @@ export default function Project({
                     {e.time} · {e.by}
                   </small>
                   <br />
-                  {displayStage(e.status)} {e.note}
+                    {displayStage(e.status)} {eventNote(e)}
                 </p>
               ))}
           </div>

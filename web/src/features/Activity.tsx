@@ -104,9 +104,9 @@ export function Opportunities({ activity, brand, go, user }) {
       <div className="between">
         <button type="button" onClick={() => go("board")}>
           {brand
-            ? "내 공개 의뢰"
+            ? "내 공개프로젝트"
             : relevant.length
-              ? "내 분야의 공개 의뢰"
+              ? "내 분야의 공개프로젝트"
               : "지원 가능한 일감 찾기"}{" "}
           <ArrowRight size={15} />
         </button>
