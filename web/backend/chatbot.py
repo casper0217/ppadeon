@@ -457,28 +457,39 @@ def _pinterest_references(query, search_term=None):
         return []
     plan = search_plan(query)
     terms = tuple(dict.fromkeys((search_term, *plan.terms)))[:2] if search_term else plan.terms
-    searches = [(f"site:pinterest.com {term}", True) for term in terms]
-    searches.append((f"{terms[0]} -site:pinterest.com", False))
-    for term, pinterest in searches:
+    # Retry one transient failure after the alternate term, within the original time budget.
+    pending = deque(f"site:pinterest.com {term}" for term in terms)
+    retry_available = True
+    deadline = time.monotonic() + 38
+    while True:
+        pinterest = bool(pending)
+        term = pending.popleft() if pinterest else f"{terms[0]} -site:pinterest.com"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return []
         try:
             response = httpx.get("https://serpapi.com/search", params={
                 "engine": "google_images", "q": term,
                 "hl": "en" if plan.product or plan.place_pattern else "ko",
                 "gl": "us" if plan.product or plan.place_pattern else "kr",
                 "api_key": key,
-            }, timeout=10 if pinterest else 18)
+            }, timeout=min(10 if pinterest else 18, remaining))
             if response.status_code == 400 and pinterest:
                 continue
             response.raise_for_status()
             items = response.json().get("images_results", [])
-        except httpx.TimeoutException:
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            if not pinterest or (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500):
+                return []
+            if retry_available:
+                pending.append(term)
+                retry_available = False
             continue
         except (httpx.HTTPError, ValueError, AttributeError):
             return []
         references = _rank_pinterest_results(items, plan) if pinterest else _google_image_cards(items)
-        if references:
+        if references or not pinterest:
             return references
-    return []
 
 
 def _search_thumbnail(url):
