@@ -18,7 +18,7 @@ public sealed class Training68 : Form
     public Training68(string root)
     {
         home=root;
-        Text="옷결 9.1.1  |  학습센터";
+        Text="옷결 9.3.0  |  학습센터";
         BackColor=Color.White;
         Font=new Font("Malgun Gothic",11);
         ForeColor=Color.FromArgb(23,56,59);

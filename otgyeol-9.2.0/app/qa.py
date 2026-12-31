@@ -248,7 +248,7 @@ class Audit:
 section{overflow:auto;background:white;border-radius:12px}table{border-collapse:collapse;width:100%}th,td{padding:12px;text-align:left;white-space:nowrap;border-bottom:1px solid #d7e2e2}
 th{background:#174953;color:white}td:last-child{white-space:normal;min-width:260px}
 td.warn{background:#fff1d4;color:#854209}button{padding:8px 16px;margin:10px 0;border-radius:8px;border:1px solid #92aeba;background:white;cursor:pointer}</style>
-<h1>옷결 9.1.1 · 작업 검수</h1>
+<h1>옷결 9.3.0 · 작업 검수</h1>
 <p>정상 · 실시 항목 이상 없음 ｜ 제한 검수 · 일부 판정 불가 ｜ 주의 · 보정 이력 또는 참고 사항 ｜ 확인 필요 · 개별 검토 대상</p><p>기본 검사는 출력 파일의 디코딩·해상도·ICC와 프레임 접촉을 확인합니다. 원단·로고 손상과 상품 색상은 직접 확인하세요. 모든 사진은 제출 전 승인이 필요합니다.</p>
 <button onclick="for(const r of document.querySelectorAll('tbody tr'))r.hidden=this.dataset.f!=='1'&&r.cells[6].textContent!=='개별 확인';this.dataset.f=this.dataset.f==='1'?'0':'1';this.textContent=this.dataset.f==='1'?'전체 보기':'개별 확인만 보기'">개별 확인만 보기</button><section><table><thead><tr>"""
         page+=''.join('<th>'+html.escape(x)+'</th>' for x in rows[0])+'</tr></thead><tbody>'
@@ -258,7 +258,7 @@ td.warn{background:#fff1d4;color:#854209}button{padding:8px 16px;margin:10px 0;b
                 cls='warn' if x in ('분류 확인','주의','제한 검수','확인 필요','편집 실패','처리 실패','실패','일부 파일 저장','중단','개별 확인','미실시','경고','제출 불가') else ''
                 page+=f'<td class="{cls}">'+html.escape(x)+'</td>'
             page+='</tr>'
-        if partial:page=page.replace('<h1>옷결 9.1.1 · 작업 검수</h1>','<h1>부분 검수 · 저장 완료 사진만 표시</h1>')
+        if partial:page=page.replace('<h1>옷결 9.3.0 · 작업 검수</h1>','<h1>부분 검수 · 저장 완료 사진만 표시</h1>')
         atomic(self.root/'검수결과.html',page+'</tbody></table></section></html>')
         import control6
         try:

@@ -15,7 +15,7 @@ def render(root,items):
     page=['''<!doctype html><html lang="ko"><meta charset="utf-8"><title>옷결 · 원단 대조</title>
 <style>
 body{background:#edf2f5;color:#143338;margin:0;font:15px/1.6 "Malgun Gothic",sans-serif}header{position:sticky;top:0;z-index:2;background:#16383d;color:white;padding:15px 4vw}button,select{font:inherit;cursor:pointer;border-radius:6px;border:0;padding:6px 13px;margin:3px;background:white;color:#143338}header a{color:white}article{margin:2vw auto;width:min(94vw,1500px);background:white;border-radius:18px;padding:18px;box-sizing:border-box}h2{margin:0}section{display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0}div.pic{height:clamp(300px,60vh,800px);overflow:hidden;background:var(--bg,#596674);position:relative}img{width:100%;height:100%;object-fit:contain}div.pic img{position:absolute;transform-origin:0 0;pointer-events:none}.refs{display:flex;gap:16px;flex-wrap:wrap}.refs img{width:95px;height:105px;vertical-align:middle}a{color:#106c65;text-decoration:none}strong{color:#9a4d26}details{margin:10px 0}small{color:#53616b}
-</style><header><b>옷결 9.1.1　 원단 대조</b>　<a href="검수센터.html">검수센터</a>　배경
+</style><header><b>옷결 9.3.0　 원단 대조</b>　<a href="검수센터.html">검수센터</a>　배경
 <button onclick="bg('#111')">검정</button><button onclick="bg('#596674')">회색</button><button onclick="bg('#fff')">흰색</button>　<select onchange="show(this.value)">''']
     sections=[]
     for group,items in groups.items():

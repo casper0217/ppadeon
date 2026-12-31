@@ -4,6 +4,8 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
+[assembly:System.Reflection.AssemblyVersion("9.3.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("9.3.0.0")]
 class Tether:Form {
  static void OpenCenter(string path){
   string app=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"매무새.exe");
@@ -420,7 +422,7 @@ class Tether:Form {
  int profile84=0;
  void Configure84(){
   using(var box=new Form()){
-   box.Text="옷결 9.1.1 · 처리 설정";box.Font=Font;box.ClientSize=new Size(536,348);box.StartPosition=FormStartPosition.CenterParent;
+   box.Text="옷결 9.3.0 · 처리 설정";box.Font=Font;box.ClientSize=new Size(536,348);box.StartPosition=FormStartPosition.CenterParent;
    box.FormBorderStyle=FormBorderStyle.FixedDialog;box.MaximizeBox=false;
    var profiles=new ComboBox{Left=20,Top=50,Width=494,DropDownStyle=ComboBoxStyle.DropDownList};
    profiles.Items.AddRange(new object[]{"자동 감지 · RAM 32GB 및 VRAM 8GB급부터 표준형","일반형 · CPU / FashionSigLIP","표준형 · GPU / FashionSigLIP + SigLIP 2"});
@@ -444,9 +446,9 @@ class Tether:Form {
 
  Tether(){
 #if PHOTOSHOP
-  Text="옷결 9.1.1 데뮤즈 Photoshop | 촬영 에이전트 · 시험판";Font=new Font("Malgun Gothic",10);
+  Text="옷결 9.3.0 데뮤즈 Photoshop | 촬영 에이전트";Font=new Font("Malgun Gothic",10);
 #else
-  Text="옷결 9.1.1  |  촬영 · 상품 검수 시험판";Font=new Font("Malgun Gothic",10);
+  Text="옷결 9.3.0  |  촬영 · 상품 검수";Font=new Font("Malgun Gothic",10);
 #endif
   BackColor=Color.White;ClientSize=new Size(760,680);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   var symbol=(Label)add(new Label(),"",23,9,38,41);
@@ -530,6 +532,10 @@ class Tether:Form {
   Application.EnableVisualStyles();
   string root=AppDomain.CurrentDomain.BaseDirectory;
   string shared=Path.Combine(root,"..","옷결_공용");
+  if(Directory.Exists(Path.Combine(shared,"learning"))){
+   try{Directory.CreateDirectory(Path.Combine(shared,"models"));if(!FirstRun.Ensure(shared))return;}
+   catch(Exception ex){MessageBox.Show("모델 폴더 준비 실패 · "+ex.Message);return;}
+  }
   if(!Directory.Exists(Path.Combine(shared,"models")) || !File.Exists(Path.Combine(shared,"learning","list.json"))){
    MessageBox.Show("옷결_공용 폴더에서 모델과 학습 목록을 찾을 수 없습니다. 프로그램 폴더 옆에 기존 공용 폴더를 두세요.");return;
   }

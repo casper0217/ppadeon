@@ -68,7 +68,7 @@ public class Review : Form
     }
     public Review(string root)
     {
-        home=Path.GetFullPath(root);Text="옷결 9.1.1   |   수정본 검수";
+        home=Path.GetFullPath(root);Text="옷결 9.3.0   |   수정본 검수";
         Font=new Font("Malgun Gothic",10);ForeColor=ink;BackColor=Color.FromArgb(240,244,245);
         StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(850,620);
         var work=Screen.PrimaryScreen.WorkingArea;

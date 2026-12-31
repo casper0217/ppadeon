@@ -41,7 +41,7 @@ internal static class FirstRun {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         using (var client = new WebClient())
         using (var dialog = new Form()) {
-            dialog.Text = "옷결 9.2.1  |  첫 실행";
+            dialog.Text = "옷결 9.3.0  |  첫 실행";
             dialog.StartPosition = FormStartPosition.CenterScreen;
             dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
             dialog.MaximizeBox = false;
@@ -53,7 +53,7 @@ internal static class FirstRun {
             bool done = false;
             cancel.Click += (s,e) => client.CancelAsync();
             dialog.FormClosing += (s,e) => { if (!done) { e.Cancel = true; client.CancelAsync(); } };
-            client.Headers[HttpRequestHeader.UserAgent] = "Otgyeol/9.2.1";
+            client.Headers[HttpRequestHeader.UserAgent] = "Otgyeol/9.3.0";
             client.DownloadProgressChanged += (s,e) => bar.Value = (int)Math.Min(100, e.BytesReceived * 100 / long.Parse(entry[1]));
             dialog.Shown += async (s,e) => {
                 bool ok = false;
