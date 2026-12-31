@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 const python =
   process.env.PYTHON ||
@@ -99,7 +99,7 @@ try {
 
     await p.locator(".project").first().waitFor();
     assert.equal(
-      await p.locator("nav").getByText("촬영 의뢰", { exact: true }).count(),
+      await p.locator("nav").getByText("새 촬영 의뢰", { exact: true }).count(),
       role === "브랜드" ? 1 : 0,
     );
     if (process.env.PREVIEW)
@@ -121,14 +121,14 @@ try {
   await p.waitForURL("**/brand");
 
   await p.goto(url);
-  await p.waitForURL("**/brand");
+  await p.locator(".edition").waitFor();
   await p.goto(url + "/studio");
   await p
     .getByText("이 페이지에 접근할 수 없습니다.", { exact: false })
     .waitFor();
   await p.locator(".logo").click();
-  await p.waitForURL("**/brand");
-  await click("스튜디오");
+  await p.locator(".edition").waitFor();
+  await click("스튜디오 찾기");
   await click("스튜디오 온도 북마크");
   await wait();
   await p.reload();
@@ -137,6 +137,7 @@ try {
   assert.equal(await p.locator(".card").count(), 1);
   await p.locator(".logo").click();
   await click("새 촬영 의뢰");
+  await click("바로 의뢰서 작성");
   await p.locator("[name=studio]").selectOption("1");
   const wizard = p.locator(".wizard");
   const brandField = wizard.getByLabel("브랜드명 또는 업체명");
@@ -191,6 +192,12 @@ try {
   const projects = (await (await p.request.get(url + "/api/state")).json()).jobs;
   assert.deepEqual(projects.filter((job) => job.title === "온빛 코스메틱").map((job) => job.id), [created]);
   console.log("PASS: retry after lost creation response kept one project");
+  await p.locator(".work .projectChatOpen").click();
+  await p.locator(".pcForm input[type=file]").setInputFiles(first);
+  await p.getByLabel("메시지 입력").fill("테스트 구도 참고");
+  await p.locator(".pcForm button[type=submit]").click();
+  await p.locator(".pcMsg img").evaluate(el => el.decode());
+  await p.keyboard.press("Escape");
   await switchTo("스튜디오");
   await p.locator(".logo").click();
   await p.locator(".hero").waitFor();
@@ -205,6 +212,13 @@ try {
   await p.goto(url + "/product#1-1");
   await p.locator(".studioPage .ordering").waitFor();
   assert.equal(await p.locator("#order-form, .studioBar").count(), 0);
+  await p.setViewportSize({ width: 844, height: 390 });
+  await click("메뉴");
+  const menu = await p.locator("nav.expanded").boundingBox();
+  const header = await p.locator("header").first().boundingBox();
+  assert.ok(menu.y >= header.y + header.height - 1 && menu.y + menu.height <= 390);
+  await p.locator(".navDismiss").click({ position: { x: 10, y: 290 } });
+  assert.equal(await p.locator(".menu").getAttribute("aria-expanded"), "false");
   await p.setViewportSize({ width: 390, height: 844 });
   await click("메뉴");
   await click("홈");
@@ -230,8 +244,14 @@ try {
   await p.getByText("기타 추가비용 사유 · 배경 합성").waitFor();
   assert.equal(await p.getByText(/유효기한|유효기간/).count(), 0);
   await click("테스트 일정·견적 확정");
+  await fill("carrier", "테스트 택배");
+  await fill("tracking", "TEST-123");
   await click("제품 전달 완료");
   await switchTo("스튜디오");
+  await p.getByText("테스트 택배 · TEST-123").waitFor();
+  await p.locator(".work .projectChatOpen").click();
+  await p.locator(".pcMsg img").evaluate(el => el.decode());
+  await p.keyboard.press("Escape");
   await click("제품 상태 확인 · 수령 완료");
   await upload(0);
   await click("테스트 촬영본 제출");
@@ -292,7 +312,7 @@ try {
   assert.deepEqual(sampleBytes, first.buffer);
 
   // Use the real loopback HTTP handler without starting the image models.
-  editorServer = spawn(python, ["-u", "-c", [
+  editorServer = spawn(process.env.PYTHON || resolve(python), ["-u", "-c", [
     "import start",
     "server = start.ThreadingHTTPServer(('127.0.0.1', 0), start.Handler)",
     "start.host = '127.0.0.1:' + str(server.server_port)",
@@ -403,9 +423,14 @@ try {
   await click("이 컷 승인");
   await wait();
   const rejectionReason = "구도가 승인 테스트 촬영본과 다릅니다.";
+  await click("수정 위치 표시");
+  await p.locator(".locating img").click();
+  await p.locator(".markedPicture i").waitFor();
   await fill("note", rejectionReason);
   await click("반려");
   await switchTo("스튜디오");
+  await p.locator(".thumbs button").last().click();
+  await p.locator(".markedPicture i").waitFor();
   const { order: revisionOrder, input: revisionFile } = await downloadOrder();
   assert.equal(revisionOrder.stage, "revision");
   assert.ok(revisionOrder.revision > originalOrder.revision);
@@ -436,6 +461,14 @@ try {
   await wait();
   await p.getByText("모든 컷이 승인되었습니다.", { exact: false }).waitFor();
   assert.equal(await p.getByText("승인본 다운로드").count(), 2);
+  await click("이전 조건으로 새 의뢰");
+  assert.ok(await p.locator(".wizard input[name=product0]").inputValue());
+  await p.keyboard.press("Escape");
+  await p.locator("select[name=stars]").selectOption("5");
+  await fill("body", "촬영 가이드를 잘 지켜주셨어요.");
+  await p.locator("input[name=publish]").check();
+  await click("후기 등록");
+  await p.getByText("촬영 가이드를 잘 지켜주셨어요.", {exact:true}).waitFor();
   await p.getByLabel("스튜디오에 지급을 마쳤습니다.").check();
   await click("지급 완료 기록");
   await switchTo("스튜디오");
@@ -488,8 +521,28 @@ try {
   await fill("passwordAgain", "test-password-123");
   await p.locator("[name=agree]").check();
   await click("가입하고 시작하기");
+  await p.locator(".memberTypes").getByText("브랜드",{exact:true}).click();
+  await click("회원 정보 저장");
   await p.waitForURL("**/brand");
   await click("새 촬영 의뢰");
+  await click("바로 의뢰서 작성");
+  assert.ok(await p.locator(".chatbotFab").isHidden());
+  // 휴대폰 키보드가 열려도 입력 중인 필드와 '다음' 버튼이 모두 보여야 한다.
+  const itemField = p.locator(".sku input").first();
+  await itemField.focus();
+  await p.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { value: 360, configurable: true });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await p.waitForFunction(() => {
+    const item = document.querySelector(".sku input").getBoundingClientRect();
+    const next = document.querySelector(".wizardFoot .primary").getBoundingClientRect();
+    return item.top >= 0 && item.bottom <= next.top && next.bottom <= visualViewport.height;
+  });
+  await p.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
   if (process.env.PREVIEW)
     await p.screenshot({ path: "data/mobile-request.png" });
   assert.equal(
@@ -517,7 +570,7 @@ try {
   await p.locator(".account").click();
   await click("로그아웃");
   await p.setViewportSize({ width: 1400, height: 950 });
-  await click("기업 서비스");
+  await p.locator(".businessButton").click();
   await p.waitForURL("**/business");
   await p.locator(".bizHero").waitFor();
   if (process.env.PREVIEW) await p.screenshot({ path: "data/business.png" });
@@ -527,20 +580,21 @@ try {
   await p.locator("[name=agree]").check();
   await click("문의 보내기");
   await p.getByText(/문의가 접수되었습니다/).waitFor();
-  await click("기업 회원가입");
+  await click("브랜드 회원가입");
+  await fill("name", "가입자");
+  await fill("email", "studio@example.test");
+  await fill("password", "test-password-123");
+  await fill("passwordAgain", "test-password-123");
+  await p.locator("[name=agree]").check();
+  await click("가입하고 시작하기");
+  await p.locator(".memberTypes").getByText("사업자 스튜디오",{exact:true}).click();
   await fill("name", "비공개 법인");
   await fill("registration", "1234567890");
   await p
     .locator("select[name=industry]")
     .selectOption({ label: "사진·영상 스튜디오" });
   await p.locator("select[name=size]").selectOption({ label: "1인" });
-  await click("계속하기");
-  await click("스튜디오 · 촬영 제공");
-  await fill("email", "studio@example.test");
-  await fill("password", "test-password-123");
-  await fill("passwordAgain", "test-password-123");
-  await p.locator("[name=agree]").check();
-  await click("가입하고 시작하기");
+  await click("회원 정보 저장");
   await p.waitForURL("**/profile");
   assert.equal(await p.locator("[name=activityName]").inputValue(), "");
   await fill("activityName", "테스트 촬영실");
@@ -566,6 +620,16 @@ try {
   await p.locator(".galleryEdit img").first().waitFor();
   for (const width of [320, 390, 820, 1400]) {
     await p.setViewportSize({ width, height: 950 });
+    if (width <= 820) {
+      const fields = await p.locator(".galleryEdit > div").first().evaluate((card) =>
+        [...card.querySelectorAll("img, select")].map((el) => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return { top, bottom };
+        }),
+      );
+      assert.equal(fields.length, 3);
+      assert.ok(fields[0].bottom <= fields[1].top && fields[1].bottom <= fields[2].top);
+    }
     assert.ok(
       await p.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -598,7 +662,7 @@ try {
   );
   await p.locator(".account").click();
   await click("로그아웃");
-  await click("스튜디오");
+  await click("스튜디오 찾기");
   await p.locator(".search input").fill("#여행복");
   await p.getByRole("button", { name: "테스트 촬영실 상품 2개 보기" }).click();
   await p.waitForURL("**/studios#*");
@@ -709,7 +773,10 @@ try {
       assert.equal(await choices.count(), 0);
     }
     if (["의류", "잡화 (ACC)"].includes(category)) {
-      await p.locator(".card").filter({ hasText: "테스트 촬영실" }).waitFor();
+      const listing = p.locator(".card").filter({ hasText: "테스트 촬영실" });
+      while (!(await listing.count()) && await p.locator(".moreResults").isVisible())
+        await p.locator(".moreResults").click();
+      await listing.waitFor();
       assert.ok((await p.locator(".card").count()) >= 9);
     }
     await p.locator(".logo").click();

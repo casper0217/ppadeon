@@ -1,0 +1,433 @@
+/* 브라우저의 안전 영역과 고정 메뉴 높이를 공통으로 사용한다. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --bar-height: 70px;
+  --header-height: calc(var(--safe-top) + var(--bar-height) + 1px);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  padding-inline: var(--safe-left) var(--safe-right);
+}
+#root > header {
+  padding-top: var(--safe-top);
+}
+#root > footer {
+  padding-bottom: calc(35px + var(--safe-bottom));
+}
+.navDismiss, .bar .account svg, .chatbotFab > svg {
+  display: none;
+}
+body:has(.veil, dialog[open]) .chatbotFab {
+  display: none;
+}
+.veil {
+  z-index: 25;
+  top: var(--visible-top, 0px);
+  height: var(--visible-height, 100dvh);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right))
+    max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+}
+.veil .modal {
+  max-width: 100%;
+  max-height: min(100%, 92dvh);
+  overscroll-behavior: contain;
+}
+.studioBar {
+  padding-inline: var(--safe-left) var(--safe-right);
+}
+.studioTabs {
+  top: var(--header-height);
+}
+.tabTop {
+  scroll-margin-top: var(--header-height);
+}
+.cuts, .cuts legend, .ordering > aside, .studioHead > div, .accessCard {
+  min-width: 0;
+}
+.account span {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.galleryEdit > div:has(select + select) select + select {
+  top: 44px;
+}
+
+@media (max-width: 980px), (pointer: coarse) {
+  html {
+    scroll-padding-bottom: calc(96px + var(--safe-bottom));
+  }
+  /* 입력할 때도 16px 이상을 유지한다. */
+  #root :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+    font-size: max(16px, 1rem);
+    min-width: 0;
+    scroll-margin-block: 80px;
+  }
+  :is(input, select, textarea) { max-width: 100%; }
+  select { text-overflow: ellipsis; }
+  /* WebKit에서 기기 회전 후 이전 fieldset 너비가 남지 않게 한다. */
+  .cuts legend {
+    width: auto;
+    gap: 6px;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .cuts legend span { margin-left: 8px; }
+  #root input[type="date"] {
+    min-height: 46px;
+  }
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  .studioPage, .workspace, .card, .panel, .modal {
+    overflow-wrap: anywhere;
+  }
+  .studioHead {
+    gap: 12px;
+  }
+  .studioPage .back, .studioBar button, .workspace .primary,
+  .actions button, .accessLinks button, .orderForm .cuts label,
+  .projectChatOpen, .wizardFoot button, .account, .access .backLink {
+    min-height: 44px;
+  }
+  .studioBar .wrap {
+    min-width: 0;
+  }
+  .quoteSheet {
+    max-height: calc(var(--visible-height, 100dvh) - var(--safe-top) - 8px);
+    padding-bottom: calc(18px + var(--safe-bottom));
+    overscroll-behavior: contain;
+  }
+  .quoteSheet[open] {
+    top: var(--visible-top, 0px);
+    margin-block: auto;
+    bottom: calc(100dvh - var(--visible-height, 100dvh) - var(--visible-top, 0px));
+  }
+  .studioBar .barPrice, .barName {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .chatbotFab {
+    right: calc(14px + var(--safe-right));
+    bottom: calc(16px + var(--safe-bottom));
+    width: 48px;
+    height: 48px;
+    padding: 4px;
+    background: #fff;
+    color: #254461;
+    border: 1px solid #dbe3ec;
+    box-shadow: 0 4px 16px #142d4933;
+  }
+  .chatbotFab > span { display: none; }
+  .chatbotFab > svg { display: block; }
+  #root:has(.studioBar) .chatbotFab {
+    bottom: calc(90px + var(--safe-bottom));
+  }
+  [data-keyboard] :is(.studioBar, .chatbotFab) {
+    display: none;
+  }
+  .modal.wide { scroll-padding-bottom: 94px; }
+  .wizardFoot .row { gap: 12px; }
+  .wizardFoot { flex-wrap: wrap; }
+  .wizard .viewRow input[type="number"] { max-width: 70px; }
+  .sku, .wizard form { grid-template-columns: minmax(0, 1fr); }
+  .portfolio .kindPicker label { min-height: 36px; }
+  .galleryEdit > div {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 6px;
+    aspect-ratio: auto;
+    border-radius: 10px;
+    background: #f2f5f9;
+    padding-bottom: 6px;
+  }
+  .galleryEdit img {
+    position: static;
+    height: auto;
+    aspect-ratio: 4/5;
+    object-fit: contain;
+    border-radius: 10px 10px 0 0;
+  }
+  .galleryEdit :is(select, .setcover, em, small) {
+    position: static;
+    width: calc(100% - 12px);
+    max-width: 100%;
+    align-self: center;
+    min-height: 40px;
+    margin: 0;
+    text-align: center;
+  }
+  .galleryEdit :is(em, small) { display: grid; place-content: center; }
+  .galleryEdit .remove { width: 36px; height: 36px; box-shadow: 0 1px 6px #10283f25; }
+  .galleryEdit .setcover { background: #fff; color: #324d69; }
+  .galleryEdit > label { width: 100%; align-self: start; }
+}
+
+@media (max-width: 900px) {
+  :root { --bar-height: 58px; }
+  .bar {
+    height: var(--bar-height);
+    gap: 4px;
+  }
+  .bar nav:not(.expanded) { display: none; }
+  .bar .right .menu { display: inline-flex; }
+  .bar .right > button:not(.account, .businessButton, .join) {
+    width: 40px;
+    height: 44px;
+  }
+  .bar .right, .bar:has(.account) .right { gap: 2px; }
+  .bar nav.expanded, .bar:has(.businessMenu) nav.expanded {
+    position: absolute;
+    display: grid;
+    inset-inline: 0;
+    background: white;
+    top: 100%;
+    z-index: 2;
+    max-height: calc(100dvh - var(--header-height) - var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 4% 14px;
+    gap: 1px;
+    border-radius: 0 0 18px 18px;
+    box-shadow: 0 10px 24px #172f5117;
+  }
+  .bar nav.expanded button {
+    min-height: 46px;
+    padding: 0 14px;
+    justify-content: flex-start;
+    border-radius: 10px;
+  }
+  .bar nav.expanded .selected { background: #eaf0f6; }
+  .bar .navDismiss {
+    display: block;
+    position: fixed;
+    inset: var(--header-height) 0 0;
+    background: #10294255;
+    z-index: 1;
+  }
+  body:has(.bar nav.expanded) { overflow: hidden; }
+  body:has(.bar nav.expanded) .chatbotFab { display: none; }
+}
+
+@media (max-width: 700px) {
+  .wrap { width: calc(100% - 32px); }
+  .bar .right { margin-right: -7px; }
+  .bar .logo, .bar:has(.businessMenu) .logo, .bar:has(.account) .logo {
+    font-size: clamp(18px, 5.6vw, 23px);
+    gap: 4px;
+    letter-spacing: -1px;
+  }
+  .bar .logo img, .bar:has(.businessMenu) .logo img, .bar:has(.account) .logo img {
+    width: 23px;
+  }
+  .bar .right :is(.join,.businessButton) {
+    min-height: 38px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .bar .account {
+    padding: 0;
+    min-height: 38px;
+    width: 38px;
+    border-radius: 50%;
+    display: inline-flex;
+  }
+  .bar .account span { display:none; }
+  .bar .account svg { display:block; }
+  .bar:has(.account) .right svg { width: 21px; }
+  .bar:has(.businessMenu) .right > button[aria-label="검색"] { display:none; }
+  .studioSearch { margin-top: 0; }
+  .studioSearch .search {
+    gap: 10px;
+    padding: 2px 13px;
+    margin: 14px 0;
+  }
+  .studioSearch .between select {
+    padding: 8px 10px;
+    min-height: 42px;
+    background-color: white;
+  }
+  .studioSearch .tabs {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .studioSearch .tabs button {
+    flex: 1 0 auto;
+    padding: 0 6px;
+    min-height: 40px;
+    font-size: clamp(12px,3.5vw,14px);
+  }
+  .studioSearch .cutTabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 12px 0;
+  }
+  .studioSearch .cutTabs button {
+    padding: 0 3px;
+    min-height: 39px;
+    gap: 5px;
+  }
+  .studioSearch .cutTabs small { font-size: 12px; }
+  .grid { gap: 24px 12px; }
+  .card h3 { line-height: 1.35; }
+  .card .sampleBadge { margin-top: 3px; }
+  .bookmark {
+    display: flex;
+    width: 42px;
+    height: 42px;
+    top: 0;
+    right: 0;
+  }
+  .studioPage { padding: 0 0 calc(48px + var(--safe-bottom)); }
+  .studioTabs { margin-top: 12px; }
+  .studioTabs button, .ordering .studioTabs button {
+    font-size: clamp(13px, 3.5vw, 15px);
+    padding: 0;
+    min-height: 54px;
+  }
+  .studioBody, .ordering .studioPanel { padding-top: 22px; }
+  .studioHead .studioBio { margin-bottom: 10px; }
+  .studioPage h1 { font-size: 24px; }
+  .studioPage .back { margin-bottom: 8px; }
+  .orderForm, .orderForm .calendar { padding: 12px; }
+  .orderForm { grid-template-columns: minmax(0, 1fr); }
+  .orderForm .cuts label { font-size: 14px; padding: 0 6px; }
+  .orderForm .pair { grid-template-columns: minmax(0, 1fr); }
+  .galleryEdit { gap: 10px; }
+  .portfolio .panel { padding: 16px 12px; }
+  .portfolio .between { flex-wrap: wrap; }
+  .portfolio .panel h3 { font-size: 18px; }
+  .team-pair { padding: 12px; }
+  .accessCard .accessLinks { margin-top: 24px; }
+  .accessBody.chooser { padding-block: 28px calc(28px + var(--safe-bottom)); }
+  .accessBody.chooser .accessCard > p { margin-bottom: 28px; }
+  .access header { height: calc(54px + var(--safe-top)); padding-top: var(--safe-top); }
+  .access { padding-bottom: var(--safe-bottom); }
+  .bizNav { padding-top: var(--safe-top); }
+  .bizHero { padding-top: 100px; min-height: max(520px, 85svh); align-content: center; }
+  .bizNav button { min-height: 40px; }
+  .big .hero { height: clamp(340px, 51svh, 470px); }
+  .big .hero .heroimg {
+    object-position: 94% center;
+    mask-image: linear-gradient(0deg, #0002, #000 78%);
+    -webkit-mask-image: linear-gradient(0deg, #0002, #000 78%);
+  }
+  .big .slide0 .heroimg { object-position: 90% center; }
+  .big .copy { bottom: 7%; text-shadow: 0 1px 10px #10213952; }
+  .big .copy h1 { margin: 9px 0; }
+  .big .copy p { margin-bottom: 15px; }
+  .big .copy button { min-height: 44px; border-radius: 7px; }
+  .big .slider { bottom: 7%; gap: 3px; padding: 2px; }
+  .big .slider button { width: 36px; height: 40px; }
+  .edition .shortcuts { margin: 22px auto 30px; }
+  .edition .shortcuts button { font-size: clamp(12px,3.3vw,15px); gap: 7px; }
+  .edition > section { margin-bottom: 40px; }
+  .edition .card h3 { font-size: 16px; }
+  .edition .optic svg { width: min(15.5vw, 80px); }
+  .accessCard, .accessCard form { min-width: 0; }
+  .accessCard form { grid-template-columns: minmax(0, 1fr); }
+  .modal .close { width: 42px; height: 42px; top: 9px; right: 9px; }
+  .veil .modal.wide {
+    padding: 18px 14px 0;
+    max-height: 100%;
+    width: 100%;
+  }
+  .wizardFoot { bottom: 0; gap: 6px; padding-block: 10px; }
+  .wizardFoot > b { font-size: 13px; }
+  .wizardFoot .row { margin-left: auto; }
+  .wizard .sku { padding: 12px; }
+  .wizard .steps { margin: 18px 0; }
+  .wizard .steps button { min-width: 0; white-space: normal; }
+  .wizard .steps b { flex-shrink: 0; }
+  .wizard .viewRow { gap: 6px; }
+  .viewRow button, .wizard .subaction { min-height: 40px; }
+}
+@media (max-width: 700px), (max-height: 500px) and (max-width: 980px) {
+  .chatbotPanel, dialog.projectChat {
+    position: fixed;
+    inset: var(--visible-top, 0px) var(--safe-right) auto var(--safe-left);
+    height: var(--visible-height, 100dvh);
+    max-height: var(--visible-height, 100dvh);
+    width: auto;
+    margin: 0;
+    padding: var(--safe-top) 0 var(--safe-bottom);
+    border-width: 0;
+    border-radius: 0;
+  }
+  .chatbotPanel { overflow-y: auto; overscroll-behavior: contain; }
+  body:has(.chatbotPanel) { overflow: hidden; }
+  .chatbotHeader { padding: 10px 12px; }
+  .chatbotHeaderActions button { min-height: 42px; min-width: 38px; }
+  .chatbotHeaderActions button span { display: none; }
+  .chatbotHeader small { font-size: 12px; }
+  .chatbotIdentity { gap: 7px; }
+  .chatbotHeader strong { font-size: 16px; }
+  .pcHead { padding: 12px; }
+  .pcHead button { min-width: 40px; min-height: 40px; }
+  .pcForm { padding-bottom: 12px; }
+  .pcForm button { min-height: 44px; }
+  .chatbotSupport { overflow-y: auto; }
+  .chatbotForm, .pcForm { margin: 0; }
+  .chatbotNote { font-size: 12px; padding-bottom: 8px; }
+  .chatbotForm textarea { min-height: 44px; }
+  .pcThread { overscroll-behavior: contain; }
+  .chatbotMessages { min-height: 70px; }
+  [data-keyboard] .chatbotPanel:has(.chatbotForm textarea:focus) .chatbotQuick,
+  [data-keyboard] .chatbotPanel:has(.chatbotForm textarea:focus) .chatbotNote {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .wrap { width: calc(100% - 24px); }
+  .bar .right :is(.join, .businessButton) { padding: 0 6px; font-size: 12px; }
+  .bar .right > button:not(.account,.join,.businessButton) { width: 36px; }
+  .bar:has(.businessMenu) .right { gap: 3px; }
+  .bar .right, .bar:has(.account) .right { gap: 1px; }
+  .studioSearch .tabs button { padding: 0 3px; }
+  .studioSearch .cutTabs button { font-size: 12px; gap: 3px; }
+  .studioBar .wrap { gap: 5px; }
+  .studioBar .save { min-width: 48px; }
+  .studioBar .primary { padding: 0 9px; }
+  .steps button { flex-direction: column; }
+  .wizard .steps { gap: 2px; }
+  .quoteButton { gap: 6px; padding: 10px; }
+  .sku .viewRow input[type="number"] { max-width: 60px; }
+  .wizardFoot > b { font-size: 12px; }
+}
+@media (max-height: 500px) and (max-width: 980px) {
+  .big .hero { height: 300px; }
+  .big .hero .copy h1 { font-size: 46px; }
+  .bar nav.expanded { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chatbotHeader { padding-block: 4px; }
+  [data-keyboard] .chatbotMessages { min-height: 0; padding-block: 4px; }
+  [data-keyboard] .chatbotPanel:has(.chatbotForm textarea:focus) .chatbotVoiceStatus {
+    display: none;
+  }
+  .chatbotQuick { display: flex; overflow-x: auto; padding-top: 4px; flex-shrink: 0; }
+  .chatbotQuick button { white-space: nowrap; flex-shrink: 0; }
+  .chatbotForm textarea { height: 44px; }
+  .pcHead { padding: 4px 12px; }
+  .pcForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 4px 12px;
+    gap: 8px;
+  }
+  .pcForm [role="alert"] { grid-column: 1 / -1; }
+  .pcForm textarea { height: 44px; min-height: 44px; margin: 0; }
+  .pcForm small { display: none; }
+  .pcBody { overflow-y: auto; }
+  .pcThread { min-height: 42px; }
+  .studioTabs { position: static; }
+  .studioBar { padding-block: 5px calc(5px + var(--safe-bottom)); }
+  .studioBar .primary, .studioBar .save { height: 42px; }
+}

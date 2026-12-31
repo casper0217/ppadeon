@@ -191,7 +191,7 @@ def callback(provider: str, request: Request, state: str = "", code: str = ""):
 
 @router.post("/complete")
 def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
-    check(b.get("role") in ("brand", "studio") and b.get("agree") is True)
+    check(b.get("role") in ("brand", "studio", "member") and b.get("agree") is True)
     flow = db.execute(
         "DELETE FROM social_flows WHERE token=? AND subject IS NOT NULL AND expires>? RETURNING provider,subject",
         (digest(request.cookies.get(COOKIE, "")), time.time()),
@@ -206,8 +206,10 @@ def complete(b: dict, request: Request, res: Response, db=Depends(tx)):
     )
     uid = db.execute(
         "INSERT INTO users(name,role) VALUES(?,?) RETURNING id",
-        (string(b, "name", 40), b["role"]),
+        (string(b, "name", 40), "brand" if b["role"] == "member" else b["role"]),
     ).fetchone()["id"]
+    if b["role"] == "member":
+        db.execute("UPDATE users SET profile=? WHERE id=?", ('{"onboarding":true}', uid))
     mark_local_signup(db, uid)
     db.execute(
         "INSERT INTO social_accounts VALUES(?,?,?)",

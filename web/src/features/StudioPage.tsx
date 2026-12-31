@@ -1,3 +1,4 @@
+import { Professional } from "./Freelance";
 import { testCopy } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -31,6 +32,7 @@ const TABS = [
   ["products", "상품"],
   ["works", "컷 예시"],
   ["price", "가격·작업 방식"],
+  ["reviews", "촬영 후기"],
   ["questions", "문의"],
 ];
 const PRODUCT_TABS = [...TABS.slice(1), ["products", "다른 상품"]];
@@ -135,9 +137,7 @@ function Works({ studio, start, product }) {
                 }}
               >
                 {c || "모든 컷"}{" "}
-                <small>
-                  {inKind.filter((w) => !c || w.cut === c).length}
-                </small>
+                <small>{inKind.filter((w) => !c || w.cut === c).length}</small>
               </button>
             ))}
           </div>
@@ -387,6 +387,7 @@ export default function StudioPage({
   }
   const counts = {
     products: (studio.services?.length || 0) - (product ? 1 : 0),
+    reviews: talk?.reviews?.length,
     questions: talk?.questions.length,
   };
   const save = (label: string) => (
@@ -422,7 +423,13 @@ export default function StudioPage({
     <div className="studioHead">
       <div>
         <h1>{product || studio.name}</h1>
-          {studio.portfolioCode && <small>테스트 스튜디오 · {studio.portfolioCode} · AI 생성 예시</small>}
+        <Professional studio={studio} />
+        {studio.portfolioCode && (
+          <small>
+            테스트 스튜디오 · {studio.portfolioCode} ·{" "}
+            {studio.photoSource === "local" ? "촬영 예시" : "AI 생성 예시"}
+          </small>
+        )}
         <p className="row">
           <MapPin size={16} />
           {[product && studio.name, studio.city, ...categoriesOf(studio)]
@@ -517,6 +524,41 @@ export default function StudioPage({
         <Works key={product} studio={studio} start={start} product={product} />
       )}
       {tab === "price" && <PriceAndProcess studio={studio} />}
+      {tab === "reviews" && (
+        <section>
+          <h2>촬영 후기</h2>
+          {failed ? (
+            <p className="warn">
+              {failed} <button onClick={refresh}>다시 시도</button>
+            </p>
+          ) : !talk ? (
+            <p>불러오는 중…</p>
+          ) : !talk.reviews?.length ? (
+            <p>
+              아직 등록된 후기가 없어요. 납품을 완료한 브랜드가 후기를 남길 수
+              있어요.
+            </p>
+          ) : (
+            <>
+              <p>
+                완료된 프로젝트 후기 {talk.reviews.length}건 · 평균{" "}
+                {(
+                  talk.reviews.reduce((s, r) => s + r.stars, 0) /
+                  talk.reviews.length
+                ).toFixed(1)}
+                점 / 5점
+              </p>
+              {talk.reviews.map((r, i) => (
+                <article className="flowNotice" key={i}>
+                  <b aria-label={r.stars + "점"}>{"★".repeat(r.stars)}</b> ·{" "}
+                  {r.date}
+                  <p>{r.body}</p>
+                </article>
+              ))}
+            </>
+          )}
+        </section>
+      )}
       {tab === "questions" && (
         <section>
           <div className="between">
@@ -637,43 +679,45 @@ export default function StudioPage({
           </div>
         </div>
       )}
-      {canRequest && <dialog
-        ref={sheet}
-        className="quoteSheet"
-        aria-label="모의 견적"
-        onClick={(e) => {
-          if (e.target === sheet.current) sheet.current.close();
-        }}
-      >
-        <button
-          className="close"
-          aria-label="닫기"
-          onClick={() => sheet.current?.close()}
+      {canRequest && (
+        <dialog
+          ref={sheet}
+          className="quoteSheet"
+          aria-label="모의 견적"
+          onClick={(e) => {
+            if (e.target === sheet.current) sheet.current.close();
+          }}
         >
-          <X />
-        </button>
-        {product ? (
-          <>
-            <QuoteBuilder studio={studio} quote={quote} change={change} />
-            <button
-              className="primary"
-              onClick={() => {
-                sheet.current?.close();
-                document.getElementById("order-form")?.scrollIntoView();
-              }}
-            >
-              이 조건으로 신청서 작성하기
-            </button>
-          </>
-        ) : (
-          <>
-            <Estimate studio={studio} quote={quote} change={change} />
-            <button className="primary" onClick={ask}>
-              이 조건으로 의뢰하기
-            </button>
-          </>
-        )}
-      </dialog>}
+          <button
+            className="close"
+            aria-label="닫기"
+            onClick={() => sheet.current?.close()}
+          >
+            <X />
+          </button>
+          {product ? (
+            <>
+              <QuoteBuilder studio={studio} quote={quote} change={change} />
+              <button
+                className="primary"
+                onClick={() => {
+                  sheet.current?.close();
+                  document.getElementById("order-form")?.scrollIntoView();
+                }}
+              >
+                이 조건으로 신청서 작성하기
+              </button>
+            </>
+          ) : (
+            <>
+              <Estimate studio={studio} quote={quote} change={change} />
+              <button className="primary" onClick={ask}>
+                이 조건으로 의뢰하기
+              </button>
+            </>
+          )}
+        </dialog>
+      )}
     </article>
   );
 }

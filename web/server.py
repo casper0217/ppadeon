@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 
 from backend import (
     accounts,
+    board,
     auth,
     chatbot,
     cloud,
@@ -20,6 +21,7 @@ from backend import (
     messages,
     projects,
     questions,
+    recovery,
     report,
     social,
     storage,
@@ -77,7 +79,7 @@ async def unexpected_request_error(request: Request, exc: Exception):
     return PlainTextResponse("Internal Server Error", status_code=500, headers=headers)
 
 
-for module in (auth, accounts, chatbot, deliveries, media, messages, projects, questions, social):
+for module in (auth, recovery, accounts, board, chatbot, deliveries, media, messages, projects, questions, social):
     app.include_router(module.router)
 
 
@@ -120,6 +122,13 @@ def local_routes():
                 "studios",
                 "product",
                 "projects",
+                "requests",
+                "board",
+                "membership",
+                "freelance",
+                "freelance-register",
+                "creators",
+                "applications",
                 "saved",
                 "login",
                 "business",

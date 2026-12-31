@@ -245,7 +245,9 @@ export default function Admin({
   const members = data.users.filter(
     (a) =>
       inScope(a, scope) &&
-      (kind === "all" || kind === a.role || (kind === "paused" && !a.active)) &&
+      (kind === "all" || (kind === "studio" ? a.role==="studio"&&a.memberType!=="freelancer" :
+        kind === "freelancer" ? a.memberType==="freelancer" : kind==="pending" ? a.onboarding :
+        kind==="paused" ? !a.active : kind===a.role&&!a.onboarding)) &&
       (/^#\d+$/.test(query.trim())
         ? "#" + a.id === query.trim()
         : [a.name, "#" + a.id, a.qaLogin, a.portfolioCode]
@@ -323,6 +325,8 @@ export default function Admin({
                 <option value="all">전체 회원</option>
                 <option value="brand">브랜드</option>
                 <option value="studio">스튜디오</option>
+                <option value="freelancer">프리랜서</option>
+                <option value="pending">회원 정보 미등록</option>
                 <option value="paused">구독 중지</option>
               </select>
             </div>
@@ -391,7 +395,7 @@ export default function Admin({
                   )}
                 </b>
                 <span>
-                  {labels[a.role]} · {a.active ? "활성" : "중지"}
+                  {a.onboarding?"회원 정보 미등록":a.memberType==="freelancer"?"프리랜서":a.memberType==="business"?"사업자 · "+labels[a.role]:labels[a.role]} · {a.active ? "활성" : "중지"}
                 </span>
                 <button className="soft" onClick={() => dialog("toggle", a)}>
                   {a.active ? "구독 중지" : "복구"}

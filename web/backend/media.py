@@ -28,6 +28,7 @@ from .core import (
     tx,
 )
 from .media_trace import request_trace
+from .freelance import professional_info
 
 router = APIRouter()
 MAX_PHOTOS = 100  # 대표 사진 포함
@@ -165,7 +166,10 @@ def prepare_upload(file, job, u, db, trace):
             in ["샘플 촬영", "샘플 수정", "본 촬영", "수정 요청"]
         )
     trace.stage = "photo_validation"
-    limit = core.PROJECT_PHOTO_BYTES if job else core.PORTFOLIO_BYTES
+    return validated_photo(file, core.PROJECT_PHOTO_BYTES if job else core.PORTFOLIO_BYTES, clean_copy=not job)
+
+
+def validated_photo(file, limit, *, clean_copy):
     raw = file.file.read(limit + 1)
     check(len(raw) <= limit, f"사진은 {limit // 1_000_000}MB 이하로 올려 주세요.")
     try:
@@ -175,8 +179,8 @@ def prepare_upload(file, job, u, db, trace):
             not getattr(im, "is_animated", False), "움직이는 이미지는 올릴 수 없습니다."
         )
         im.load()
-        if not job:
-            # Public portfolio derivatives contain no original metadata.
+        if clean_copy:
+            # Portfolio and chat previews contain no original metadata.
             clean = ImageOps.exif_transpose(im).convert("RGB")
             clean.thumbnail((1920, 1920))
             clean.info.clear()
@@ -185,7 +189,7 @@ def prepare_upload(file, job, u, db, trace):
             raw = buf.getvalue()
     except (OSError, Image.DecompressionBombError, ValueError):
         check(False, "정상적인 JPG 또는 PNG 파일을 선택해 주세요.")
-    return raw, ".jpg" if not job or im.format == "JPEG" else ".png"
+    return raw, ".jpg" if clean_copy or im.format == "JPEG" else ".png"
 
 
 @router.get("/api/photo/{key}")
@@ -209,6 +213,10 @@ def photo(key: str, u=Depends(me), db=Depends(tx)):
         visible = owner and ((owner["review_status"] == "approved" and owner["active"])
                              or (u and u["role"] == "admin" and f["job"] == 0))
     require(f and (visible or u and (u["id"] == f["owner"] or submitted)))
+    return photo_response(key)
+
+
+def photo_response(key):
     media_type = storage.content_type(key)
     try:
         body = storage.get(key) if cloud.remote_storage() else (core.DATA / key).read_bytes()
@@ -505,6 +513,12 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
     if operations.review_enabled():
         u = db.execute(core.locked("SELECT * FROM users WHERE id=?"), (u["id"],)).fetchone()
     current = cuts.with_catalog_photos(public(u))
+    personal = current.get("memberType") == "freelancer"
+    if personal:
+        require(u["active"])
+        professional = professional_info(b.get("freelance"))
+    else:
+        check("freelance" not in b, "회원 정보를 먼저 확인하세요.")
 
     def owned_photo(path):
         if (
@@ -554,6 +568,10 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         ),
         "사진마다 컷 종류를 선택하세요.",
     )
+    if personal:
+        check(len(rates) == 1 and rates[0]["specialty"] in shots,
+              "대표 컷 종류와 일치하는 포트폴리오 사진이 필요합니다.")
+        string(b, "city", 40)
     files = b.get("workFiles", [""] * len(paths))
     check(isinstance(files, list) and len(files) == len(paths))
     for i, (file, shot, path) in enumerate(zip(files, shots, paths), 1):
@@ -579,12 +597,17 @@ def profile(b: dict, u=Depends(me), db=Depends(tx)):
         "bio": string(b, "bio", 300),
         **studio_page(b, current),
     }
+    info["memberType"] = "freelancer" if personal else "business"
+    if personal:
+        info["freelance"] = professional
     if known:
         info["workImages"] = [known.get(path) for path in paths]
         if current.get("imageCode"):
             info["imageCode"] = current["imageCode"]
     if current.get("isQA") and current.get("portfolioCode"):
         info["portfolioCode"] = current["portfolioCode"]
+        if current.get("photoSource") == "local":
+            info["photoSource"] = "local"
     db.execute("UPDATE photos SET public=0 WHERE owner=? AND job=0", (u["id"],))
     db.executemany(
         "UPDATE photos SET public=1 WHERE id=? AND owner=? AND job=0",

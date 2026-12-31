@@ -130,6 +130,20 @@ def test_zip_revision_fee_and_settlement(job):
     assert saved["settlement"] == {"state": "정산 대기", "amount": 55000}
 
 
+def test_receipt_does_not_authorize_or_approve(job):
+    _, client = job
+    studio, brand = client(1), client(9)
+    key = upload(studio, archive()).json()["id"]
+    data = dict(id=1, action="ackZip", version=1, packageId=key)
+    assert studio.post("/api/job", json=data).status_code == 403
+    assert brand.post("/api/job", json=dict(data, packageId="wrong")).status_code == 403
+    assert brand.post("/api/job", json=data).is_success
+    doc = studio.get("/api/state").json()["jobs"][-1]
+    assert doc["status"] == "납품 검수" and doc["deliveries"][0]["received"]
+    assert brand.post("/api/job", json=dict(data, version=2)).status_code == 400
+    assert brand.post("/api/job", json=dict(data, version=2, action="approveZip")).is_success
+
+
 def test_review_and_replacement(job):
     _, client = job
     studio, brand = client(1), client(9)

@@ -22,6 +22,8 @@ type Member = {
   role: string;
   name: string;
   provider: string;
+  memberType?: string;
+  onboarding?: boolean;
   isQA?: boolean;
   review: string;
   cover?: string;
@@ -188,7 +190,10 @@ export default function AdminDashboard({
   const today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
   const people: Member[] = data.users.filter((m) => inScope(m, scope));
   const map = new Map(people.map((m) => [m.id, m]));
-  const brands = people.filter((m) => m.role === "brand").length;
+  const brands = people.filter((m) => m.role === "brand" && !m.onboarding).length;
+  const studios = people.filter((m) => m.role === "studio" && m.memberType !== "freelancer").length;
+  const freelancers = people.filter((m) => m.memberType === "freelancer").length;
+  const missing = people.filter((m) => m.onboarding).length;
   const waiting = people.filter(
     (m) => m.role === "studio" && m.cover && m.review === "pending",
   );
@@ -246,7 +251,7 @@ export default function AdminDashboard({
         scope === "qa" ? "QA 회원" : scope === "real" ? "실회원" : "전체 회원",
       number: people.length,
       unit: "명",
-      note: "브랜드 " + brands + " · 스튜디오 " + (people.length - brands),
+      note: `브랜드 ${brands} · 스튜디오 ${studios} · 프리랜서 ${freelancers} · 미등록 ${missing}`,
       icon: Users,
       click: () => members("all"),
     },
@@ -459,7 +464,9 @@ export default function AdminDashboard({
             <div className="adSplit">
               {[
                 ["brand", "브랜드", brands],
-                ["studio", "스튜디오", people.length - brands],
+                ["studio", "스튜디오", studios],
+                ["freelancer", "프리랜서", freelancers],
+                ["pending", "정보 미등록", missing],
               ].map(([key, label, n]) => (
                 <button key={key} onClick={() => members(key)}>
                   {label}

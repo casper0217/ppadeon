@@ -1,5 +1,7 @@
 # 빠던 팀 개발 가이드
 
+**브랜치를 고를 때** [작업 유형별 기준](../README.md#팀-작업과-브랜치-선택)과 [실제 브랜치별 역할·병합 기록](branches.md)을 확인해. 이전 PR이 병합됐다면 같은 분야의 후속 작업도 최신 `main`에서 새 브랜치를 만들어 시작해.
+
 > **공동 테스트**　[내부망 QA 가이드](local-qa.md)를 참고해. 팀원은 서버 담당자가 공유한 HTTPS 주소로 접속하면 돼. 코드만 Git에서 받고 DB, 사진 원본, 계정 파일, 인증서 개인 키는 올리지 않아. 팀 테스트 서버에는 로그인한 계정의 변경 사항이 저장돼.
 
 [저장소](https://github.com/casper0217/ppadeon) · [열린 PR](https://github.com/casper0217/ppadeon/pulls) · [새 PR 만들기](https://github.com/casper0217/ppadeon/compare) · [백업 브랜치](https://github.com/casper0217/ppadeon/branches/all?query=backup%2F) · [운영 웹](https://seasac-86bb2.web.app) · [로컬 시연](http://127.0.0.1:8715/)

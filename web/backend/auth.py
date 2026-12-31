@@ -14,6 +14,9 @@ from .core import (
     COOKIE,
     DEMO,
     check,
+    decode,
+    encode,
+    locked,
     demo_viewer_password,
     hasher,
     me,
@@ -56,7 +59,7 @@ class Login(BaseModel):
         None, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
     )
     password: str | None = Field(None, max_length=128)
-    role: Literal["brand", "studio"] | None = None
+    role: Literal["brand", "studio", "member"] | None = None
     name: str | None = Field(None, max_length=40)
     agree: bool = False
     id: int | None = Field(None, ge=1, le=max(demo_catalog.STUDIO_IDS))
@@ -81,9 +84,11 @@ def verify(row, password):
     return hmac.compare_digest(value, legacy.hex())
 
 
-def throttle(req: Request, identity: str = ""):
+def throttle(req: Request, identity: str = "", *, maximum=15, recovery=False):
     client = req.client.host if req.client else "unknown"
-    if (cloud.CLOUD or cloud.LOCAL_POSTGRES) and identity:
+    if recovery:
+        client = "recovery:" + hashlib.sha256(identity.lower().encode()).hexdigest()
+    elif (cloud.CLOUD or cloud.LOCAL_POSTGRES) and identity:
         # A shared reverse proxy is not a unique client.
         client = hashlib.sha256(identity.lower().encode()).hexdigest()
     now = time.time()
@@ -94,7 +99,7 @@ def throttle(req: Request, identity: str = ""):
         attempts = db.execute(
             "SELECT count(*) AS total FROM auth_attempts WHERE client=?", (client,)
         ).fetchone()["total"]
-        require(attempts < 15, "잠시 후 다시 로그인해 주세요.", 429)
+        require(attempts < maximum, "잠시 후 다시 시도해 주세요." if recovery else "잠시 후 다시 로그인해 주세요.", 429)
         db.execute("INSERT INTO auth_attempts VALUES(?,?)", (client, now))
 
 
@@ -141,6 +146,38 @@ def mark_local_signup(db, uid):
         db.execute("UPDATE users SET is_qa=1 WHERE id=? AND role IN ('brand','studio')", (uid,))
 
 
+class Membership(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["brand", "freelancer", "business"]
+    company: Company | None = None
+
+
+def save_company(db, uid, c):
+    check(c.overseas == (c.registration == ""), "사업자 등록번호를 확인해 주세요.")
+    db.execute(
+        "INSERT INTO companies VALUES(?,?,?,?,?,?,?)",
+        (uid, c.name, c.registration or None, int(c.overseas), c.industry, c.size, c.referrer),
+    )
+
+
+@router.post("/api/membership")
+def membership(b: Membership, u=Depends(me), db=Depends(tx)):
+    require(u and u["active"] and u["role"] == "brand")
+    row = db.execute(locked("SELECT * FROM users WHERE id=?"), (u["id"],)).fetchone()
+    require(row["active"] and row["role"] == "brand" and decode(row["profile"]).get("onboarding"),
+            "이미 회원 정보가 등록되어 있습니다.", 409)
+    if b.kind == "business":
+        check(b.company, "사업자 정보가 필요합니다.")
+    if b.company:
+        check(b.kind != "freelancer")
+        save_company(db, row["id"], b.company)
+    role = "brand" if b.kind == "brand" else "studio"
+    member_type = "business" if b.company else b.kind
+    db.execute("UPDATE users SET role=?,profile=? WHERE id=?",
+               (role, encode({"memberType": member_type}), row["id"]))
+    return {"role": role, "memberType": member_type}
+
+
 @router.post("/api/auth")
 def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depends(tx)):
     if b.mode == "admin":
@@ -184,6 +221,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
         email = b.email.lower()
         if b.mode == "join":
             check(b.agree and b.role and b.name and b.name.strip())
+            check(b.role != "member" or not b.company)
             check(len(b.password.strip()) >= 12, "비밀번호는 12자 이상 입력해 주세요.")
             check(email != "admin@ppadeon.local")
             if cloud.LOCAL_POSTGRES:
@@ -196,13 +234,16 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                     "입점 준비 중"
                     if b.company and b.role == "studio"
                     else b.name.strip(),
-                    b.role,
+                    "brand" if b.role == "member" else b.role,
                     hasher.hash(b.password),
                 ),
             )
             new_user = created.fetchone()
             check(new_user, "해당 이메일로 가입할 수 없습니다.")
             mark_local_signup(db, new_user["id"])
+            if b.role == "member":
+                db.execute("UPDATE users SET profile=? WHERE id=?",
+                           (encode({"onboarding": True}), new_user["id"]))
         user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         if b.mode == "join" and b.company:
             c = b.company
@@ -210,18 +251,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
                 c.name == b.name.strip() and (c.overseas == (c.registration == "")),
                 "기업명과 사업자 등록번호를 확인해 주세요.",
             )
-            db.execute(
-                "INSERT INTO companies VALUES(?,?,?,?,?,?,?)",
-                (
-                    user["id"],
-                    c.name,
-                    c.registration or None,
-                    int(c.overseas),
-                    c.industry,
-                    c.size,
-                    c.referrer,
-                ),
-            )
+            save_company(db, user["id"], c)
         if b.mode != "join":
             require(
                 verify(user, b.password)
