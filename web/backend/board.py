@@ -54,7 +54,7 @@ def matching_post(db, post_id):
     row = db.execute(
         locked("SELECT * FROM shoot_posts WHERE id=?"), (positive_id(post_id),)
     ).fetchone()
-    require(row, "공개 의뢰를 찾을 수 없습니다.", 404)
+    require(row, "공개프로젝트를 찾을 수 없습니다.", 404)
     return row
 
 
@@ -104,7 +104,7 @@ def edit(post_id: int, b: dict, u=viewer, db=unit_of_work):
     require(post["brand"] == u["id"])
     require(
         not post["job_id"] and not post["cancelled"] and post["deadline"] >= today(),
-        "모집이 끝난 의뢰입니다.",
+        "모집이 끝난 공개프로젝트입니다.",
         409,
     )
     require(
@@ -116,7 +116,7 @@ def edit(post_id: int, b: dict, u=viewer, db=unit_of_work):
     )
     version = decode(post["brief"]).get("revision", 0)
     require(
-        b.get("revision") == version, "의뢰가 변경됐습니다. 다시 확인해 주세요.", 409
+        b.get("revision") == version, "공개프로젝트가 변경됐습니다. 다시 확인해 주세요.", 409
     )
     brief = dict(validate_brief(b), revision=version + 1)
     db.execute(
@@ -144,7 +144,7 @@ def publish(b: dict, u=viewer, db=unit_of_work):
         ).fetchone()
         require(
             decode(row["brief"]) == brief,
-            "이미 등록한 공개 의뢰입니다. 내 공개 의뢰를 확인하세요.",
+            "이미 등록한 공개프로젝트입니다. 내 공개프로젝트를 확인하세요.",
             409,
         )
     return row["id"]
@@ -239,7 +239,7 @@ def browse(
             item["mine"] = dict(id=row["my_id"], **decode(row["my_offer"]))
         result.append(item)
     if post:
-        require(result, "공개 의뢰가 마감되었거나 접근할 수 없습니다.", 404)
+        require(result, "공개프로젝트가 마감되었거나 접근할 수 없습니다.", 404)
     return {"items": result, "canBid": can_bid, "today": day}
 
 
@@ -253,12 +253,12 @@ def apply(post_id: int, b: dict, u=viewer, db=unit_of_work):
     require(author["active"] and is_qa(u) == is_qa(author))
     require(
         not row["job_id"] and not row["cancelled"] and row["deadline"] >= today(),
-        "모집이 종료된 공개 의뢰입니다.",
+        "모집이 종료된 공개프로젝트입니다.",
         409,
     )
     require(
         b.get("revision", 0) == decode(row["brief"]).get("revision", 0),
-        "브랜드가 의뢰 조건을 변경했습니다. 새로고침 후 확인해 주세요.",
+        "브랜드가 공개프로젝트 조건을 변경했습니다. 새로고침 후 확인해 주세요.",
         409,
     )
     dates = schedule(b, ["sample", "due"])
@@ -278,7 +278,7 @@ def apply(post_id: int, b: dict, u=viewer, db=unit_of_work):
            ON CONFLICT(post_id,studio) DO NOTHING RETURNING id""",
         (post_id, u["id"], encode(proposal)),
     ).fetchone()
-    require(added, "이미 지원한 공개 의뢰입니다. 지원 내역을 확인하세요.", 409)
+    require(added, "이미 지원한 공개프로젝트입니다. 지원 내역을 확인하세요.", 409)
     return added["id"]
 
 
@@ -304,7 +304,7 @@ def cancel(post_id: int, u=viewer, db=unit_of_work):
     must_be(u, "brand")
     post = matching_post(db, post_id)
     require(post["brand"] == u["id"])
-    require(not post["job_id"], "선정한 공개 의뢰는 취소할 수 없습니다.", 409)
+    require(not post["job_id"], "선정한 공개프로젝트는 취소할 수 없습니다.", 409)
     db.execute("UPDATE shoot_posts SET cancelled=1 WHERE id=?", (post_id,))
     return True
 
@@ -332,7 +332,7 @@ def select(post_id: int, b: dict, req: Request, u=viewer, db=unit_of_work):
     brief, proposal = decode(post["brief"]), decode(offer["proposal"])
     check(
         min(proposal["sample"], brief["sample"]) >= today(),
-        "테스트 촬영일이 지났습니다. 새 일정으로 공개 의뢰를 등록하세요.",
+        "테스트 촬영일이 지났습니다. 새 일정으로 공개프로젝트를 등록하세요.",
     )
     # Keep the proposal as a reference, not a confirmed price or schedule.
     job_id = update_job(

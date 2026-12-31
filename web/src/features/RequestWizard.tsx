@@ -181,7 +181,9 @@ export default function RequestWizard({
       )
         return setError("공백만 입력한 항목을 확인하세요.");
       if (count > 30)
-        return setError("한 의뢰에 최대 30컷까지 담을 수 있습니다.");
+        return setError(posting
+          ? "공개프로젝트 하나에 최대 30컷까지 담을 수 있습니다."
+          : "한 의뢰에 최대 30컷까지 담을 수 있습니다.");
       if (
         new Set(products.map((p) => p.name.trim().toLowerCase())).size !==
         products.length
@@ -228,9 +230,9 @@ export default function RequestWizard({
     <div className="wizard" data-dirty={saved === null ? undefined : "true"}>
       <h2>
         {repeat?.editing
-          ? "공개 의뢰 수정"
+          ? "공개프로젝트 수정"
           : posting
-            ? "공개 의뢰 등록"
+            ? "공개프로젝트 등록"
             : "새 촬영 의뢰"}
       </h2>
       {saved !== null && (
@@ -317,7 +319,7 @@ export default function RequestWizard({
               </>
             )}
             <label>
-              {posting ? "공개 의뢰 제목" : "브랜드명 또는 업체명"}
+              {posting ? "공개프로젝트 제목" : "브랜드명 또는 업체명"}
               <input
                 name="title"
                 required
@@ -547,7 +549,7 @@ export default function RequestWizard({
               )
             )}
             <div className="between">
-              {posting ? "공개 의뢰 제목" : "브랜드명 또는 업체명"}{" "}
+              {posting ? "공개프로젝트 제목" : "브랜드명 또는 업체명"}{" "}
               <b>{draft.title}</b>
             </div>
             <h3>촬영 품목</h3>
@@ -604,7 +606,7 @@ export default function RequestWizard({
                   {repeat?.editing
                     ? "변경 사항 저장"
                     : posting
-                      ? "공개 의뢰 등록하기"
+                      ? "공개프로젝트 등록하기"
                       : "견적 문의 보내기"}
                 </>
               ) : (

@@ -718,7 +718,7 @@ export default function Discover({
             <section className="homeBriefs">
               <div className="between">
                 <h2>
-                  {viewer?.role === "brand" ? "내 공개 의뢰" : "최근 공개 의뢰"}
+                  {viewer?.role === "brand" ? "내 공개프로젝트" : "최근 공개프로젝트"}
                 </h2>
                 <button className="more" onClick={() => go("board")}>
                   전체보기 <ChevronRight size={16} />

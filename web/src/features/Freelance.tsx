@@ -73,9 +73,9 @@ export function Talent({
         </button>
         <button onClick={() => go("creators")}>프리랜서 찾기</button>
         <button onClick={() => go("board")}>
-          {u?.role === "brand" ? "내 공개 의뢰" : "일감 찾기"}
+          {u?.role === "brand" ? "내 공개프로젝트" : "일감 찾기"}
         </button>
-        {!provider && <button onClick={publish}>공개 의뢰 등록</button>}
+        {!provider && <button onClick={publish}>공개프로젝트 등록</button>}
       </div>
       {!list && (
         <>
@@ -89,7 +89,7 @@ export function Talent({
               </h1>
               <p>
                 제품 촬영부터 스타일링, 사진 보정까지.
-                <br />내 전문 분야와 일정에 맞는 의뢰를 찾아보세요.
+                <br />내 전문 분야와 일정에 맞는 공개프로젝트를 찾아보세요.
               </p>
               <button onClick={register}>
                 {u?.memberType === "freelancer" && u.cover
@@ -204,7 +204,7 @@ export function Talent({
               </button>
             )}
             <button onClick={() => go("board")}>
-              공개 의뢰 보기 <ArrowRight size={16} />
+              공개프로젝트 보기 <ArrowRight size={16} />
             </button>
           </div>
         )}
@@ -543,7 +543,7 @@ export function RegisterTalent({
               <>
                 <h2>어떤 조건으로 일할 수 있나요?</h2>
                 <p className="talentTip">
-                  희망 단가는 프로필에 표시돼요. 공개 의뢰에 지원할 때는 작업
+                  희망 단가는 프로필에 표시돼요. 공개프로젝트에 지원할 때는 작업
                   범위에 맞춰 총 견적을 따로 제안해요.
                 </p>
                 {menu("작업 방식", "workplace", choices.workplaces)}

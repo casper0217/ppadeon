@@ -363,7 +363,7 @@ def update_job(b, u, db, trace, *, selected_bid=None):
         )
         if selected_bid is not None:
             j["selectedBid"] = selected_bid
-            workflow_note = "공개 의뢰에서 작업자를 선정했습니다."
+            workflow_note = "공개프로젝트에서 작업자를 선정했습니다."
         if creation:
             j.update(creation)
         id = db.execute(
