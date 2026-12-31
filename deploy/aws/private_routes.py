@@ -1,4 +1,4 @@
-"""Routing rules for the EC2 HTTPS relay. Only direct office peers can use QA."""
+"""Routing rules for the EC2 HTTPS relay."""
 from ipaddress import ip_address
 import re
 
@@ -9,6 +9,13 @@ PROVIDERS = {
     "kakao": "https://kauth.kakao.com/oauth/authorize",
     "naver": "https://nid.naver.com/oauth2.0/authorize",
 }
+
+
+def public_host(host, method):
+    # The relay redirects the alias before forwarding any request to the app.
+    return host == CANONICAL or (
+        host == "www." + CANONICAL and method in ("GET", "HEAD")
+    )
 
 
 def upstream_headers(headers, allowed, peer, network):

@@ -234,8 +234,9 @@ def aws_account_allowed(user, req):
         return True
     if not cloud.internal_qa_login() or user["role"] not in ("brand", "studio"):
         return False
-    # Only the loopback gateway sets this marker, after checking the socket peer.
-    if req.headers.getlist("x-ppa-office") != ["1"]:
+    # External access changes only the network check for the allowlist below.
+    # Apply it on every session check as well as when issuing a new session.
+    if os.getenv("PPA_QA_EXTERNAL_LOGIN") != "1" and req.headers.getlist("x-ppa-office") != ["1"]:
         return False
     role, email = user["role"], user["email"]
     # Existing QA personas only. A separate opt-in lets us suspend shared team credentials.
