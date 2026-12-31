@@ -44,7 +44,8 @@ services:
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    # Keep plain HTTP on loopback until an ingress policy explicitly enables it.
+    ports: ["${PPA_HTTP_BIND:-127.0.0.1}:80:80", "443:443"]
     depends_on:
       api:
         condition: service_healthy

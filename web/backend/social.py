@@ -36,6 +36,13 @@ COOKIE = "__session" if cloud.CLOUD and not cloud.AWS else ("ppd_flow_demo" if D
 BASE = os.getenv("PPA_PUBLIC_URL", "http://127.0.0.1:8715").rstrip("/")
 
 
+def callback_base():
+    # Private AWS relay checks POST Origin separately. Never trust a client-supplied Host.
+    if cloud.AWS and os.getenv("PPA_SOCIAL_ORIGIN") == "https://ppadeon.com":
+        return "https://ppadeon.com"
+    return BASE
+
+
 def credentials(provider):
     prefix = "PPA_" + provider.upper()
     return os.getenv(prefix + "_CLIENT_ID", "").strip(), os.getenv(
@@ -54,7 +61,7 @@ def digest(value):
 
 def login_origin(request):
     if cloud.CLOUD:
-        return BASE
+        return callback_base()
     current = str(request.base_url).rstrip("/")
     if current == BASE:
         return BASE
@@ -94,7 +101,7 @@ def start(provider: str, request: Request, role: str = "brand"):
     origin = login_origin(request)
     if not origin:
         return RedirectResponse("/login?social=origin", 303)
-    if provider == "google" and origin != BASE:
+    if provider == "google" and origin != callback_base():
         return RedirectResponse("/login?social=google_lan", 303)
     parts = urlsplit(origin)
     require(parts.scheme == "https" or parts.hostname in ("localhost", "127.0.0.1"))

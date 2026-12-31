@@ -54,7 +54,7 @@ try {
   };
 
   await page.setViewportSize({ width: 1280, height: 850 });
-  await page.goto("/brand");
+  await page.goto("/");
   await open.waitFor();
   await page.locator(".hero h1").filter({ hasText: /Street\s*Focus/ }).waitFor();
   await page.locator(".hero h1").filter({ hasText: /Fine\s*Details/ }).waitFor({ timeout: 10000 });
@@ -84,7 +84,9 @@ try {
   await signIn(10, "/admin");
   await page.getByRole("button", { name: "로그아웃하고 홈으로" }).click();
   await page.waitForURL(url => url.pathname === "/");
-  await page.getByRole("button", { name: "촬영 의뢰", exact: true }).first().click();
+  await page.goto("/studios#1");
+  await page.getByRole("tab", { name: /^문의/ }).click();
+  await page.getByRole("button", { name: "견적 문의", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/login");
   await page.getByRole("button", { name: "브랜드", exact: true }).click();
   await page.getByRole("heading", { name: "새 촬영 의뢰" }).waitFor();

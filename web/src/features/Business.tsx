@@ -18,7 +18,7 @@ export function Business({ u, go }) {
     <div className="businessPage">
       <header>
         <div className="bizNav">
-          <button className="bizLogo" onClick={() => go("")}>
+          <button className="bizLogo" aria-label="빠던 홈" onClick={() => go("")}>
             <Aperture />
             ppadeon <span>브랜드</span>
           </button>

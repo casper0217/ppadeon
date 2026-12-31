@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import cloud, demo_catalog
 from .core import (
     COOKIE,
+    aws_account_allowed,
     DEMO,
     check,
     decode,
@@ -109,8 +110,8 @@ def limit(req: Request):
 
 def issue(db, res, req, uid, *, joined=False, login=True):
     if cloud.AWS:
-        account = db.execute("SELECT active,is_qa FROM users WHERE id=?", (uid,)).fetchone()
-        require(account and account["active"] and not account["is_qa"], "운영 계정만 로그인할 수 있습니다.")
+        account = db.execute("SELECT active,is_qa,role,email FROM users WHERE id=?", (uid,)).fetchone()
+        require(aws_account_allowed(account), "이 환경에서 사용할 수 없는 계정입니다.")
     if login and not cloud.DEMO_POSTGRES:
         now = time.time()
         db.execute("UPDATE users SET login_at=?, joined_at=COALESCE(?,joined_at) WHERE id=?",
@@ -224,7 +225,7 @@ def auth(res: Response, req: Request, b: Login = Depends(limit_login), db=Depend
             check(b.role != "member" or not b.company)
             check(len(b.password.strip()) >= 12, "비밀번호는 12자 이상 입력해 주세요.")
             check(email != "admin@ppadeon.local")
-            if cloud.LOCAL_POSTGRES:
+            if cloud.LOCAL_POSTGRES or cloud.AWS:
                 check(not email.endswith("@qa.ppadeon.example"),
                       "기본 테스트 계정 전용 주소입니다. 다른 이메일을 입력해 주세요.")
             created = db.execute(
