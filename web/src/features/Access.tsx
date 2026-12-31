@@ -1,5 +1,6 @@
+import BrandLogo from "../components/BrandLogo";
 import { useState } from "react";
-import { Aperture, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import { Field } from "../components/fields";
 import { api } from "../api";
 import { DemoButtons } from "./Login";
@@ -37,7 +38,7 @@ export function MemberSetup({ u, initial, submit, busy, error, logout }) {
     <main className="memberSetup">
       <div className="talentTop">
         <b>
-          <Aperture /> ppadeon
+          <BrandLogo />
         </b>
         <button onClick={logout}>로그아웃</button>
       </div>
@@ -405,8 +406,7 @@ export default function Access({
     <div className="access">
       <header>
         <button onClick={() => go("")}>
-          <Aperture />
-          빠던 통합 로그인
+          <BrandLogo /> 통합 로그인
         </button>
       </header>
       <div className={"accessBody " + (page === "login" ? "chooser" : "")}>

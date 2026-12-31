@@ -99,12 +99,8 @@ header .bar button {
   gap: 4px;
   letter-spacing: -1.4px;
 }
-.bizLogo span {
+.bizLogo .bizLabel {
   font-size: 19px;
-}
-.bizLogo svg,
-.access header svg {
-  color: var(--accent);
 }
 .bizLinks {
   gap: clamp(12px, 2vw, 35px);
@@ -288,6 +284,9 @@ header .bar button {
   position: static;
 }
 .access header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 17px;
   font-weight: 720;
 }
@@ -501,11 +500,11 @@ header .bar button {
   .bizLogo {
     font-size: 18px;
   }
-  .bizLogo span {
+  .bizLogo .bizLabel {
     font-size: 15px;
   }
-  .bizLogo svg {
-    display: none;
+  .bizLogo .brandFilmLogo {
+    font-size: 16px;
   }
   .bizActions > * {
     padding: 0 10px;
