@@ -18,7 +18,11 @@ export type StudioProfile = {
   /** 사진 설명. 없으면 컷 상품 이름을 보여 준다. */
   workNotes?: string[];
   portfolioCode?: string;
+  /** 시연용 가상 스튜디오 */
+  demo?: boolean;
   price?: number | null;
+  services?: Product[];
+  savedCount?: number;
 };
 
 export type Work = {
@@ -98,18 +102,69 @@ export function kindsFor(studio: StudioProfile, product: string) {
     : categoriesOf(studio);
 }
 
-/** 촬영하는 의류가 많이 겹치고 가격대가 비슷한 스튜디오를 고른다. */
+/**
+ * 추천 카드에 쓰는 대표 사진. 스튜디오가 직접 올린 대표 사진을 먼저 쓰고, 시연용이나
+ * 테스트 스튜디오처럼 지정한 사진이 없으면 가로형인 기획전컷, 연출컷 순으로 고른다.
+ */
+export function representativeWork(s: StudioProfile): Work {
+  const works = worksOf(s);
+  const chosen = !s.demo && !s.portfolioCode && works[0];
+  return (
+    chosen ||
+    works.find((w) => w.cut === "기획전컷") ||
+    works.find((w) => w.cut === "연출컷") ||
+    works[0]
+  );
+}
+
+/** 두 목록이 얼마나 겹치는지 0~1로 나타낸다. */
+const overlap = (a: string[], b: string[]) => {
+  const all = new Set([...a, ...b]);
+  return all.size ? a.filter((x) => b.includes(x)).length / all.size : 0;
+};
+
+/**
+ * 함께 보면 좋은 스튜디오. 분류, 촬영 방식, 상품 태그로 본 스타일, 가격, 저장 수 순으로
+ * 비교한다. 같은 분류가 모자라면 큰 분류가 같은 곳, 나머지 스튜디오 순으로 넓힌다.
+ */
 export function similarStudios<T extends StudioProfile>(
   studios: T[],
   current: T,
+  saved: number[] = [],
   limit = 3,
 ): T[] {
-  const mine = categoriesOf(current);
-  const shared = (s: T) =>
-    categoriesOf(s).filter((c) => mine.includes(c)).length;
-  const gap = (s: T) => Math.abs((s.price || 0) - (current.price || 0));
-  return studios
-    .filter((s) => s.id !== current.id && shared(s) > 0)
-    .sort((a, b) => shared(b) - shared(a) || gap(a) - gap(b))
+  const cuts = (s: T) => heldCuts(s).map((c) => c.name);
+  const tags = (s: T) => [
+    ...new Set((s.services || []).flatMap((r) => r.tags || [])),
+  ];
+  const groups = (s: T) => categoriesOf(s).map((c) => c.split(" ")[0]);
+  const liked = studios.filter((s) => saved.includes(s.id)).flatMap(categoriesOf);
+  const score = (s: T) => [
+    overlap(categoriesOf(s), categoriesOf(current)),
+    overlap(groups(s), groups(current)),
+    overlap(cuts(s), cuts(current)),
+    overlap(tags(s), tags(current)),
+    -Math.abs((s.price || 0) - (current.price || 0)),
+    categoriesOf(s).filter((c) => liked.includes(c)).length,
+    s.savedCount || 0,
+  ];
+  const ranked = studios
+    .filter((s) => s.id !== current.id && s.cover)
+    .map((s) => ({ s, score: score(s) }))
+    .sort((a, b) => {
+      const i = a.score.findIndex((n, k) => n !== b.score[k]);
+      return i < 0 ? a.s.id - b.s.id : b.score[i] - a.score[i];
+    });
+  const ids = new Set<number>();
+  const photos = new Set([representativeWork(current)?.src]);
+  return ranked
+    .map(({ s }) => s)
+    .filter((s) => {
+      const photo = representativeWork(s).src;
+      if (ids.has(s.id) || photos.has(photo)) return false;
+      ids.add(s.id);
+      photos.add(photo);
+      return true;
+    })
     .slice(0, limit);
 }

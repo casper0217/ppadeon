@@ -215,35 +215,6 @@
   margin: 12px 0 0;
   font-size: 13px;
 }
-.similar {
-  margin-top: 20px;
-}
-.similar button {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  justify-content: start;
-  gap: 12px;
-  width: 100%;
-  padding: 5px 0;
-  text-align: left;
-}
-.similar img {
-  width: 44px;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 8px;
-}
-.similar span {
-  display: grid;
-  gap: 3px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #5e6e81;
-}
-.similar b {
-  font-size: 15px;
-  color: #394f68;
-}
 .studioPanel table {
   width: 100%;
   border-collapse: collapse;

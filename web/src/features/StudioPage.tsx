@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { startingPrice } from "../components/ServicePrices";
+import StudioRecommendationCard from "../components/StudioRecommendationCard";
 import { won } from "../components/fields";
 import {
   captionOf,
@@ -59,20 +60,22 @@ function Lines({ title, items }: { title: string; items?: string[] }) {
   );
 }
 
-function Similar({ studios, open }) {
+function Recommended({ studios, saved, open, bookmark }) {
   if (!studios.length) return null;
   return (
-    <section className="similar" aria-label="함께 보면 좋은 스튜디오">
-      <h2>함께 보면 좋은 스튜디오</h2>
-      {studios.map((s) => (
-        <button key={s.id} onClick={() => open(s)}>
-          <img src={s.cover} alt="" loading="lazy" />
-          <span>
-            <b>{s.name}</b>
-            {categoriesOf(s).join(" · ")}
-          </span>
-        </button>
-      ))}
+    <section className="recommend" aria-labelledby="recommend-title">
+      <h2 id="recommend-title">함께 보면 좋은 스튜디오</h2>
+      <ul>
+        {studios.map((s) => (
+          <StudioRecommendationCard
+            key={s.id}
+            studio={s}
+            saved={saved.includes(s.id)}
+            open={() => open(s)}
+            bookmark={bookmark && (() => bookmark(s.id))}
+          />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -335,7 +338,7 @@ export default function StudioPage({
   openProduct,
   toStudio,
   sample,
-  marked,
+  saved,
   savedCount,
   canRequest,
   u,
@@ -360,7 +363,14 @@ export default function StudioPage({
   const sheet = useRef<HTMLDialogElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const price = priceOf(studio, quote);
-  const similar = similarStudios<any>(studios, studio);
+  const marked = saved.includes(studio.id);
+  // 저장한 스튜디오가 바뀌어도 보고 있던 추천 순서는 그대로 둔다.
+  const [similarIds] = useState(() =>
+    similarStudios<any>(studios, studio, saved).map((s) => s.id),
+  );
+  const similar = similarIds.flatMap(
+    (id) => studios.find((s) => s.id === id) || [],
+  );
 
   async function reload() {
     load(await api("studios/" + studio.id));
@@ -395,7 +405,7 @@ export default function StudioPage({
       className="save"
       aria-pressed={marked}
       aria-label={`${label} ${savedCount}`}
-      onClick={bookmark}
+      onClick={() => bookmark(studio.id)}
     >
       <Bookmark size={22} fill={marked ? "currentColor" : "none"} />
       {savedCount.toLocaleString("ko-KR")}
@@ -641,9 +651,14 @@ export default function StudioPage({
             {panel}
             <aside className="studioSide">
               <Estimate studio={studio} quote={quote} change={change} />
-              <Similar studios={similar} open={open} />
             </aside>
           </div>
+          <Recommended
+            studios={similar}
+            saved={saved}
+            open={open}
+            bookmark={canRequest && bookmark}
+          />
         </>
       )}
 

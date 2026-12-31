@@ -61,10 +61,9 @@ try {
   const slider = page.getByRole("slider", { name: "보정 전후 비교" });
   await slider.fill("70");
   assert.equal(await page.locator(".wipe span").evaluate(el => el.style.left), "70%");
-  await page.locator(".works button").first().click();
-  await page.locator("dialog.print[open] img").waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator("dialog.print").waitFor({ state: "hidden" });
+  const newcomers = page.locator(".newStudios");
+  await newcomers.getByRole("button", { name: "다음 신규 스튜디오" }).click();
+  await newcomers.locator('button[aria-label="이전 신규 스튜디오"]:enabled').waitFor();
   await page.locator(".shortcuts").getByRole("button", { name: "아웃도어", exact: true }).click();
   await page.waitForURL(url => url.pathname === "/explore");
   await page.getByRole("button", { name: "아웃도어", exact: true, pressed: true }).waitFor();

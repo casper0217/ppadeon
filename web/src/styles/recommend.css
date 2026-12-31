@@ -1,0 +1,101 @@
+/* 함께 보면 좋은 스튜디오 */
+.recommend {
+  margin-top: 72px;
+}
+.studioPage .recommend h2 {
+  margin: 0 0 24px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.recommend ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recommendCard {
+  position: relative;
+  min-width: 0;
+}
+.recommendLink {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: 16px;
+  text-align: left;
+}
+.recommendLink:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+.recommendCard .focusPhoto {
+  aspect-ratio: 3 / 2;
+  border-radius: 16px;
+}
+.recommendLink > b,
+.recommendMeta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recommendLink > b {
+  margin-top: 14px;
+  color: #191f28;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.recommendMeta {
+  margin-top: 5px;
+  color: #777;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.recommendMeta svg {
+  margin-right: -1px;
+  vertical-align: -2px;
+}
+@media (max-width: 980px) {
+  .recommend {
+    margin-top: 56px;
+  }
+  .recommend ul {
+    gap: 16px;
+  }
+  .recommendLink > b {
+    font-size: clamp(16px, 2.2vw, 18px);
+  }
+  .recommendMeta {
+    font-size: 14px;
+  }
+}
+/* 휴대폰에서는 옆으로 넘겨 보고 다음 카드가 조금 보인다. */
+@media (max-width: 620px) {
+  .recommend ul {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 74%;
+    /* 화면 양쪽 여백(4%)까지 카드가 지나가게 한다. */
+    margin: -6px -4.35%;
+    padding: 6px 4.35%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 4%;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .recommend ul::-webkit-scrollbar {
+    display: none;
+  }
+  .recommendCard {
+    scroll-snap-align: start;
+  }
+  .recommendLink > b {
+    font-size: 18px;
+  }
+}
