@@ -17,6 +17,7 @@ import { StudioTools } from "./features/StudioTools";
 import { useRef, useEffect, useState as state } from "react";
 import { createRoot } from "react-dom/client";
 import lens from "./components/lens.svg";
+import BrandLogo from "./components/BrandLogo";
 import { Bell, Search, Bookmark, X, Menu } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable.css";
 import "./styles/style.css";
@@ -552,8 +553,14 @@ function App() {
       <header>
         <div className="wrap bar">
           <button className="logo" onClick={() => go(studio ? "" : u?.role || "")}>
-            <img src={lens} alt="" />
-            ppadeon
+            {page === "brand" ? (
+              <BrandLogo />
+            ) : (
+              <>
+                <img src={lens} alt="" />
+                ppadeon
+              </>
+            )}
           </button>
           <nav className={expanded ? "expanded" : ""}>
             {nav.map(([p, l]) => (

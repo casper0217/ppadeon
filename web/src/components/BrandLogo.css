@@ -1,0 +1,74 @@
+.brandFilmLogo {
+  color: #223b4d;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+@media (max-width: 350px) {
+  .brandFilmLogo {
+    font-size: 17px;
+  }
+}
+.filmCamera {
+  width: 1.75em;
+  height: auto;
+  overflow: visible;
+  margin-top: -0.27em;
+}
+.filmWordmark {
+  width: 4.12em;
+  height: auto;
+}
+.filmSpark,
+.filmGlint {
+  filter: drop-shadow(0 3px 7px #193949b3);
+}
+.filmGlow,
+.filmGlint {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filmCamera {
+    --snap-cycle: 2s ease-in-out infinite;
+  }
+  .filmShutter {
+    animation: pressShutter var(--snap-cycle);
+  }
+  .filmSpark {
+    animation: cameraSpark var(--snap-cycle);
+  }
+  .filmGlow {
+    animation: cameraGlow var(--snap-cycle);
+  }
+  .filmGlint {
+    animation: cameraGlow var(--snap-cycle) 120ms;
+  }
+}
+@keyframes pressShutter {
+  5% {
+    transform: translateY(9px);
+  }
+  13% {
+    transform: translateY(0);
+  }
+}
+@keyframes cameraSpark {
+  5% {
+    transform: scale(0.68);
+  }
+  12% {
+    transform: scale(1.32);
+  }
+  38% {
+    transform: scale(1);
+  }
+}
+@keyframes cameraGlow {
+  3%,
+  35% {
+    opacity: 0;
+  }
+  11% {
+    opacity: 1;
+  }
+}
