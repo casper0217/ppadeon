@@ -16,6 +16,16 @@ def test_office_marker_comes_from_socket_only():
     assert forward({}, {"accept"}, "192.0.2.1", network) == {"x-ppa-office": "1"}
 
 
+def test_public_alias_only_for_navigation():
+    check = rules["public_host"]
+    assert check("ppadeon.com", "POST")
+    assert check("www.ppadeon.com", "GET")
+    assert check("www.ppadeon.com", "HEAD")
+    assert not check("www.ppadeon.com", "POST")
+    assert not check("www.ppadeon.com.invalid", "GET")
+    assert not check("other.invalid", "GET")
+
+
 def test_alias_keeps_encoded_path_and_query():
     scope = {"raw_path": b"/explore/%EC%82%AC", "query_string": b"a=1&a=2&b=x%2By"}
     assert rules["canonical_target"](scope) == "https://ppadeon.com/explore/%EC%82%AC?a=1&a=2&b=x%2By"

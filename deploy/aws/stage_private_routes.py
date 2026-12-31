@@ -29,7 +29,7 @@ def home():
     content = content.replace("{HOST, DOMAIN}", '{HOST, DOMAIN, "www." + DOMAIN}')
     content = content.replace("or ipaddress.ip_address(req.client.host) not in NETWORK",
         'or (ipaddress.ip_address(req.client.host) not in NETWORK and '
-        '(host != DOMAIN or os.getenv("PPA_PUBLIC_HTTPS") != "1"))')
+        '(not routes.public_host(host, req.method) or os.getenv("PPA_PUBLIC_HTTPS") != "1"))')
     content = content.replace("headers = {k:v for k,v in h.items() if k in FORWARD}",
         "headers = routes.upstream_headers(h, FORWARD, req.client.host, NETWORK)")
     # The installer API still enforces an active studio role.
