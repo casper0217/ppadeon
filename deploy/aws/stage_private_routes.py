@@ -14,8 +14,12 @@ def checked(path, digest):
 def stage(web, relay):
     inner = web / "internal_web.py"
     content = checked(inner, "d141b667337bf50259940388b3e1f982b954e097c0a2300f09e4ec0d47e7f747")
-    content = content.replace('@site.get("/{page}")', '@site.api_route("/", methods=["GET", "HEAD"])\n@site.api_route("/{page}", methods=["GET", "HEAD"])')
-    content = content.replace("def page(page: str):", 'def page(page: str = ""):').replace('{"brand",', '{"","brand",')
+    content = content.replace('@site.get("/{page}")', '''@site.api_route("/", methods=["GET", "HEAD"])
+def home():
+    return page("")
+
+@site.api_route("/{page}", methods=["GET", "HEAD"])''')
+    content = content.replace('{"brand",', '{"","brand",')
     compile(content, str(inner), "exec")
     inner.write_text(content)
 
@@ -23,6 +27,8 @@ def stage(web, relay):
     content = checked(outer, "fd38ea89b94cc2e616912f2368e3b294b594e072d56ab26d9e17929bef26d1b2")
     content = content.replace("import uvicorn", "import uvicorn\nimport sys\nsys.path.insert(0, str(Path(__file__).resolve().parent))\nimport private_routes as routes")
     content = content.replace("{HOST, DOMAIN}", '{HOST, DOMAIN, "www." + DOMAIN}')
+    # The installer API still enforces an active studio role.
+    content = content.replace('"downloads","studio-tools"', '"downloads"')
     content = content.replace("elif name != DOMAIN:", 'elif name not in {DOMAIN, "www." + DOMAIN}:')
     content = content.replace('or path.startswith(("/api/admin","/api/social/")) and path != "/api/social/providers"):',
         'or path.startswith("/api/admin")\n        or (path.startswith("/api/social/") and not routes.social_allowed(host, path, req.method))):')
