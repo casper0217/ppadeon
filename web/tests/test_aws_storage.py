@@ -39,6 +39,18 @@ def bucket(monkeypatch):
         yield target
 
 
+def test_release_sample_keys_match_catalog():
+    from backend.aws_store import validate
+    from backend.cuts import IMAGES
+
+    for image in IMAGES.values():
+        name = image["image_url"].rsplit("/", 1)[-1]
+        validate("releases/qa/samples/" + name, "image/webp")
+    for invalid in ("../K01_MD_001.webp", "K01_MD_01.webp", "K01_unknown.webp"):
+        with pytest.raises(HTTPException):
+            validate("releases/qa/samples/" + invalid, "image/webp")
+
+
 def test_s3_private_storage_and_no_overwrite(bucket, monkeypatch):
     from backend import cloud, storage
 
