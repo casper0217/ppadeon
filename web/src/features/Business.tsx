@@ -1,6 +1,6 @@
+import BrandLogo from "../components/BrandLogo";
 import { useState } from "react";
 import {
-  Aperture,
   ArrowRight,
   ClipboardList,
   Camera,
@@ -19,8 +19,7 @@ export function Business({ u, go }) {
       <header>
         <div className="bizNav">
           <button className="bizLogo" aria-label="빠던 홈" onClick={() => go("")}>
-            <Aperture />
-            ppadeon <span>브랜드</span>
+            <BrandLogo /> <span className="bizLabel">브랜드</span>
           </button>
           <div className="bizLinks">
             <a href="#solution">촬영 솔루션</a>

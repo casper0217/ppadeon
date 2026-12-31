@@ -1,6 +1,8 @@
+import { useId } from "react";
 import "./BrandLogo.css";
 
 export default function BrandLogo() {
+  const id = useId();
   return (
     <span
       role="img"
@@ -22,10 +24,10 @@ export default function BrandLogo() {
       >
         <defs>
           <path
-            id="brandSpark"
+            id={id + "-spark"}
             d="M0 -106C3 -92 12 -28 19 -20C27 -13 84 -4 107 0C84 4 27 13 19 20C12 28 3 92 0 106C-4 86 -12 28 -20 20C-28 12 -84 4 -107 0C-84 -4 -28 -12 -20 -20C-12 -28 -4 -86 0 -106Z"
           />
-          <radialGradient id="brandGlow">
+          <radialGradient id={id + "-glow"}>
             <stop stopColor="white" />
             <stop offset="1" stopColor="white" stopOpacity="0" />
           </radialGradient>
@@ -61,12 +63,12 @@ export default function BrandLogo() {
           />
         </g>
         <g transform="translate(447 148)" fill="white">
-          <circle className="filmGlow" r="154" fill="url(#brandGlow)" />
+          <circle className="filmGlow" r="154" fill={"url(#" + id + "-glow)"} />
           <g transform="rotate(12)">
-            <use href="#brandSpark" className="filmSpark" />
+            <use href={"#" + id + "-spark"} className="filmSpark" />
           </g>
           <g transform="translate(78 -59) scale(.23)">
-            <use href="#brandSpark" className="filmGlint" />
+            <use href={"#" + id + "-spark"} className="filmGlint" />
           </g>
         </g>
       </svg>
