@@ -1,7 +1,7 @@
 import { testCopy } from "../components/fields";
 import { useEffect, useRef, useState } from "react";
 import { Headset, History, Send, X } from "lucide-react";
-import lensIcon from "./chatbot-lens.webp";
+import camiLauncher from "./cami-hover.gif";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, ApiError } from "../api";
@@ -392,8 +392,9 @@ export default function BrandChatbot({
   if (!open) {
     return (
       <button
-        className="chatbotFab"
+        className="chatbotFab chatbotCami"
         aria-label="업무 도우미 챗봇 열기"
+        title="업무 도우미"
         onClick={() => {
           setMessages([GREETING]); setHistoryView(false); setSupportOpen(false);
           setCategoryAction(null);
@@ -402,8 +403,7 @@ export default function BrandChatbot({
           setOpen(true);
         }}
       >
-        <img className="chatbotAvatar" src={lensIcon} alt="" />
-        <span>업무 도우미</span>
+        <img src={camiLauncher} alt="" />
       </button>
     );
   }
@@ -415,7 +415,7 @@ export default function BrandChatbot({
       aria-label="브랜드 업무 도우미 챗봇"
     >
       <header className="chatbotHeader">
-        <div className="chatbotIdentity"><img className="chatbotAvatar" src={lensIcon} alt="" /><div>
+        <div className="chatbotIdentity"><img className="chatbotAvatar" src={camiLauncher} alt="" /><div>
           <strong>업무 도우미</strong>
           <small>빠던 브랜드 파트너</small>
         </div></div>

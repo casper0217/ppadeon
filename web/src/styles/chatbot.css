@@ -13,6 +13,26 @@
   box-shadow: 0 12px 32px rgb(23 25 29 / 22%);
   font-size: 15px;
 }
+.chatbotCami {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+}
+.chatbotCami img {
+  /* The camera circle fills the middle 240px of the 360px-wide GIF. */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 150%;
+  max-width: none;
+  height: auto;
+}
+.chatbotFab:focus-visible {
+  outline: 2px solid #106577;
+  outline-offset: 4px;
+}
 .chatbotFab:hover {
   color: #106577;
   filter: brightness(1.06);
@@ -50,15 +70,13 @@
   gap: 10px;
 }
 .chatbotAvatar {
-  display: grid;
-  place-items: center;
   width: 38px;
   height: 38px;
+  flex: 0 0 38px;
+  object-fit: cover;
+  object-position: center;
   border-radius: 50%;
-  background: var(--blue);
-  color: white;
-  font-size: 17px;
-  font-weight: 800;
+  background: white;
 }
 .chatbotHeader strong {
   display: block;
