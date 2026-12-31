@@ -58,6 +58,9 @@ def test_internal_qa_session(env, monkeypatch, role):
     assert not core.aws_account_allowed(dict(role=role, active=0, is_qa=1), office)
     del c.headers["x-ppa-office"]
     assert c.get("/api/state").status_code == 403
+    if role == "brand":
+        monkeypatch.setattr("backend.chatbot._check_rate_limit", lambda *_: pytest.fail("QA reached chatbot"))
+        assert c.post("/api/chatbot", json={"message": "test"}).status_code == 403
     assert login().status_code == 403
     c.headers["x-ppa-office"] = "1"
     assert c.get("/api/state").status_code == 200
