@@ -1,0 +1,67 @@
+/* 해시태그로 추천받기 */
+.hashtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.hashtags button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d6dee7;
+  border-radius: 18px;
+  background: white;
+  color: #50647b;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hashtags button[aria-pressed="true"] {
+  border-color: #394f68;
+  background: #394f68;
+  color: white;
+}
+.hashtags button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.studioSearch .hashtags {
+  margin: 0 0 18px;
+}
+.hashtagNote {
+  margin: 14px 0 0;
+  color: #50647b;
+  font-size: 14px;
+}
+.hashtagNote button {
+  margin-left: 8px;
+  color: var(--blue);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card .cardTags {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+/* 휴대폰에서는 옆으로 넘겨 고른다. */
+@media (max-width: 580px) {
+  .hashtags {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -4.35%;
+    padding-inline: 4.35%;
+    scrollbar-width: none;
+  }
+  .hashtags::-webkit-scrollbar {
+    display: none;
+  }
+  .hashtags button {
+    flex: none;
+    min-height: 40px;
+  }
+  .studioSearch .hashtags {
+    margin-inline: -4.35%;
+  }
+}

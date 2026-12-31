@@ -6,6 +6,8 @@ import groups, {
 } from "../components/FashionGroups";
 import { Options, Compare } from "./Magazine";
 import NewStudiosSection from "./NewStudiosSection";
+import HashtagPicker from "../components/HashtagPicker";
+import { choices, recommend } from "../components/hashtags";
 import SectionNavigation from "../components/SectionNavigation";
 import {
   CUTS,
@@ -93,9 +95,33 @@ export default function Discover({
   const key = "compare:" + (viewer?.id || 0);
   const [compared, mark] = state<number[]>(() => readDraft(key) || []);
   const picked = studios.filter((s) => compared.includes(s.id));
+  // 고른 해시태그는 이 탭에서 메인페이지와 스튜디오 찾기가 함께 쓴다.
+  const tagKey = "tags:" + (viewer?.id || 0);
+  const [wish, setWish] = state<string[]>(() => readDraft(tagKey) || []);
+  const tagChoices = studioViewer ? [] : choices(studios);
+  const pickedTags = wish.filter((tag) => tagChoices.includes(tag));
+  const pickTags = (values: string[]) => {
+    setWish(values);
+    writeDraft(tagKey, values);
+    shift(0);
+  };
   const recent = (readDraft("recent:" + (viewer?.id || 0)) || [])
     .map((id) => studios.find((s) => s.id === id))
     .filter(Boolean);
+  // 북마크를 누르는 동안 추천 순서가 바뀌지 않도록, 화면을 열었을 때의 취향을 계속 쓴다.
+  const liked = useRef({ key: "", clicked: false, list: [] as any[] });
+  const likedKey = page + ":" + (viewer?.id || 0);
+  if (liked.current.key !== likedKey || !liked.current.clicked)
+    liked.current = {
+      key: likedKey,
+      clicked: false,
+      list: studios.flatMap((studio) => {
+        const weight =
+          (saved.includes(studio.id) ? 1 : 0) +
+          (recent.includes(studio) ? 0.5 : 0);
+        return weight ? [{ studio, weight }] : [];
+      }),
+    };
   const newcomers = studios
     .filter((s) => s.isNewStudio)
     .sort((a, b) => a.newStudioOrder - b.newStudioOrder);
@@ -191,7 +217,7 @@ export default function Discover({
     filter(category);
   }
 
-  function card(a, photo = -1) {
+  function card(a, photo = -1, reasons: string[] = []) {
     const marked = saved.includes(a.id);
     // 분야를 고르면 그 분야의 작업 사진을 보여 준다.
     const works = worksOf(a);
@@ -240,6 +266,11 @@ export default function Discover({
             {a.city && <small>{a.city}</small>} <b>{priceText(a)}</b>
           </div>
           <p>{photo < 0 ? a.bio : works[start].note}</p>
+          {reasons.length > 0 && (
+            <p className="cardTags">
+              {reasons.map((tag) => "#" + tag).join(" ")}
+            </p>
+          )}
           {page && (
             <p className="cutChips">
               {photo < 0 ? (
@@ -288,7 +319,10 @@ export default function Discover({
             className="bookmark"
             aria-label={a.name + " 북마크"}
             aria-pressed={marked}
-            onClick={() => bookmark(a.id)}
+            onClick={() => {
+              liked.current.clicked = true;
+              bookmark(a.id);
+            }}
           >
             <Bookmark
               size={24}
@@ -341,6 +375,13 @@ export default function Discover({
       ).includes(words),
     );
     if (home && !arr.length) return null;
+    // 해시태그를 골랐으면 맞는 곳만, 메인페이지에서는 저장하고 본 곳과 비슷한 순서로 보여 준다.
+    const tagRanked =
+      studioViewer || page === "saved" || (!home && !pickedTags.length)
+        ? null
+        : recommend<any>(arr, pickedTags, liked.current.list);
+    const reasons = new Map(tagRanked?.map((r) => [r.studio.id, r.tags]));
+    if (tagRanked) arr = tagRanked.map((r) => r.studio);
     arr.sort((a, b) => Number(!!a.isQA) - Number(!!b.isQA));
     if (!home && onlyNew && order === "추천순")
       arr.sort((a, b) => a.newStudioOrder - b.newStudioOrder);
@@ -394,6 +435,25 @@ export default function Discover({
             </select>
           )}
         </div>
+        {home && (
+          <>
+            <HashtagPicker
+              tags={tagChoices}
+              picked={pickedTags}
+              pick={pickTags}
+            />
+            {tagRanked && (
+              <p className="hashtagNote" aria-live="polite">
+                {pickedTags.length
+                  ? `고른 해시태그에 맞는 스튜디오 ${arr.length}곳이에요.`
+                  : "저장하거나 본 스튜디오와 해시태그나 분야가 비슷한 곳이에요."}
+                {pickedTags.length > 0 && (
+                  <button onClick={() => pickTags([])}>선택 해제</button>
+                )}
+              </p>
+            )}
+          </>
+        )}
         {!home && (
           <>
             <label className="search">
@@ -515,6 +575,13 @@ export default function Discover({
                 </button>
               ))}
             </div>
+            {page !== "saved" && (
+              <HashtagPicker
+                tags={tagChoices}
+                picked={pickedTags}
+                pick={pickTags}
+              />
+            )}
           </>
         )}
         {!home && arr.length > 0 && (
@@ -530,6 +597,7 @@ export default function Discover({
         {!home &&
           !!(
             onlyNew ||
+            (page !== "saved" && pickedTags.length) ||
             area ||
             min ||
             fee ||
@@ -544,6 +612,7 @@ export default function Discover({
               className="compareToggle"
               onClick={() => {
                 showOnlyNew(false);
+                pickTags([]);
                 region("");
                 type("");
                 maxPrice("");
@@ -606,7 +675,7 @@ export default function Discover({
             {(home
               ? [...arr.slice(row), ...arr.slice(0, row)].slice(0, 4)
               : arr.slice(0, limit)
-            ).map((a) => card(a))}
+            ).map((a) => card(a, -1, reasons.get(a.id)))}
           </div>
         )}
         {!home && (wanted ? photos : arr).length > limit && (

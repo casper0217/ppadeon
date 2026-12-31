@@ -101,7 +101,7 @@ try {
       .click();
     await cards.first().waitFor();
     await chat
-      .getByText("아웃도어 분야의 테스트 스튜디오를 찾았어요.")
+      .getByText("아웃도어 분야의 추천 스튜디오예요.")
       .waitFor();
     assert.equal(await chat.getByText(/견적을 문의/).count(), 0);
     if (process.env.SHOTS) {

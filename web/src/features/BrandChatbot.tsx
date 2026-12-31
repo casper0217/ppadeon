@@ -18,6 +18,8 @@ type ChatAction = {
   studioId?: number;
   /** 의뢰할 수 없는 테스트 스튜디오라 포트폴리오만 연다. */
   view?: boolean;
+  /** 질문과 맞는, 스튜디오가 적은 해시태그 */
+  tags?: string[];
   cut?: string;
   url?: string;
   support?: boolean;
@@ -530,6 +532,7 @@ export default function BrandChatbot({
                       disabled={busy || deletingId !== null}>
                       <img src={work.src} alt={work.note} />
                       <span><strong>{studio.name}{" "}{action.view && <small className="sampleBadge">테스트</small>}</strong><span>{[work.note, work.cut].filter(Boolean).join(" · ")}</span>
+                        {!!action.tags?.length && <small>{action.tags.map((tag) => "#" + tag).join(" ")}</small>}
                         {(studio.portfolioCode || studio.demo) && (
                           <small>{studio.photoSource === "local" ? "포트폴리오 예시" : "AI 생성 포트폴리오 예시"}</small>
                         )}
